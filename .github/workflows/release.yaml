@@ -15,3 +15,6 @@ jobs:
     uses: devantler-tech/.github/.github/workflows/create-release.yaml@832e6d37bfd0c0b39c855496efc128d2fdc2be2c # v22.9.0
     with:
       disable-issue-side-effects: true
+      # Refuse every outbound host but the release job's measured allow-list
+      # (devantler-tech/.github#912). Remove this line if a release is refused a host.
+      block-egress: true
