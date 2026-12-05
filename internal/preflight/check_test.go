@@ -290,7 +290,11 @@ func TestBundleIdentityAndNamespace(t *testing.T) {
 	}
 	requireCode(
 		t,
-		CheckFiles(context.Background(), []io.Reader{strings.NewReader(bundle(t, p))}, "BAD/NAMESPACE"),
+		CheckFiles(
+			context.Background(),
+			[]io.Reader{strings.NewReader(bundle(t, p))},
+			"BAD/NAMESPACE",
+		),
 		"InvalidNamespace",
 	)
 }

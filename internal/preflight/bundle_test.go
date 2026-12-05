@@ -61,7 +61,11 @@ func TestBundlePhysicalProvenanceAndIndexedDependency(t *testing.T) {
 	if r.Products != 2 || r.Sources[1].Documents != 3 || r.Plan != nil || len(r.Descriptors) != 0 {
 		t.Fatalf("incomplete selection exposed a plan: %+v", r)
 	}
-	legacy := CheckFiles(context.Background(), []io.Reader{strings.NewReader("null\n---\n" + bundle(t, p))}, "")
+	legacy := CheckFiles(
+		context.Background(),
+		[]io.Reader{strings.NewReader("null\n---\n" + bundle(t, p))},
+		"",
+	)
 	if len(legacy.Diagnostics) != 1 || legacy.Diagnostics[0].Document != 1 ||
 		legacy.Diagnostics[0].Path != "spec.inputs" {
 		t.Fatalf("v1 diagnostic contract changed: %+v", legacy.Diagnostics)

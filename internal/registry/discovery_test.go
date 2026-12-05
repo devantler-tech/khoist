@@ -410,7 +410,11 @@ func TestLegacyReadFailurePreservesCompatibility(t *testing.T) {
 			return errors.New("private-sentinel")
 		},
 	}
-	response := discoveryRequest(t, NewHandlerWithOptions(reader, HandlerOptions{}), "/api/v1/products")
+	response := discoveryRequest(
+		t,
+		NewHandlerWithOptions(reader, HandlerOptions{}),
+		"/api/v1/products",
+	)
 	if response.Code != http.StatusInternalServerError ||
 		strings.Contains(response.Body.String(), "private-sentinel") {
 		t.Fatalf("legacy error changed or leaked: %d %s", response.Code, response.Body.String())
