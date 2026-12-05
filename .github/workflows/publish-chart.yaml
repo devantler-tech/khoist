@@ -17,6 +17,7 @@ jobs:
     # Image-acceptance proof tags have no matching controller release.
     if: ${{ !startsWith(github.ref_name, 'v0.0.0-age-proof.') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read # Checkout the tagged chart source.
       packages: write # Publish the packaged Helm chart to this repository's GHCR namespace.
@@ -25,6 +26,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Install Cosign
@@ -35,13 +37,58 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
           RELEASE_TAG: ${{ github.ref_name }}
+          SOURCE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ || ! "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]; then
+            echo 'chart publication needs a release tag and source commit' >&2
+            exit 1
+          fi
           version="${RELEASE_TAG#v}"
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          export DOCKER_CONFIG="$work/docker"
+          export HELM_REGISTRY_CONFIG="$work/helm-registry.json"
+          mkdir "$DOCKER_CONFIG"
+          printf '{"auths":{}}\n' >"$DOCKER_CONFIG/config.json"
+
+          # Cosign resolves the tag and checks the signed manifest digest itself.
+          # Use the digest from the verified claims so the tag is never resolved again.
+          controller="ghcr.io/devantler-tech/khoist"
+          provenance=(
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+            --certificate-github-workflow-repository devantler-tech/khoist
+            --certificate-github-workflow-ref "refs/tags/$RELEASE_TAG"
+            --certificate-github-workflow-sha "$SOURCE_SHA"
+          )
+          controller_digest=''
+          for attempt in {1..30}; do
+            if evidence=$(timeout --kill-after=5s 25s cosign verify --output json \
+                --certificate-identity "https://github.com/devantler-tech/khoist/.github/workflows/cd.yaml@refs/tags/$RELEASE_TAG" \
+                "${provenance[@]}" "$controller:$version" 2>/dev/null) &&
+              controller_digest=$(jq -ser '
+                select(length == 1 and (.[0] | type == "array")) |
+                [.[0][].critical.image["docker-manifest-digest"]] | unique |
+                select(length == 1) | .[0] |
+                select(type == "string" and test("^sha256:[a-f0-9]{64}$"))' <<<"$evidence" 2>/dev/null); then
+              break
+            fi
+            if (( attempt < 30 )); then sleep 20; fi
+          done
+          if [[ ! "$controller_digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo 'no controller image verified for this release tag and source commit' >&2
+            exit 1
+          fi
+
+          cp -R charts/data-product-controller "$work/chart"
+          RELEASE_DIGEST="$controller_digest" yq -i '.image.releaseDigest = strenv(RELEASE_DIGEST)' "$work/chart/values.yaml"
+          helm package "$work/chart" --destination "$work" --version "$version" --app-version "$version"
+          archive="$work/khoist-${version}.tgz"
+          helm show values "$archive" |
+            RELEASE_DIGEST="$controller_digest" yq -e '.image.releaseDigest == strenv(RELEASE_DIGEST)' >/dev/null
           printf '%s' "$GHCR_TOKEN" | helm registry login ghcr.io --username "$GHCR_USER" --password-stdin
           printf '%s' "$GHCR_TOKEN" | cosign login ghcr.io --username "$GHCR_USER" --password-stdin
-          helm package charts/data-product-controller --version "$version" --app-version "$version"
-          push_output=$(helm push "khoist-${version}.tgz" oci://ghcr.io/devantler-tech/charts 2>&1)
+          push_output=$(helm push "$archive" oci://ghcr.io/devantler-tech/charts 2>&1)
           printf '%s\n' "$push_output"
           digest=$(printf '%s\n' "$push_output" | awk '$1 == "Digest:" {print $2}')
           if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
@@ -52,5 +99,6 @@ jobs:
           cosign sign --yes "$artifact"
           cosign verify \
             --certificate-identity "https://github.com/$GITHUB_WORKFLOW_REF" \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            "$artifact"
+            "${provenance[@]}" "$artifact"
+          printf '### Helm release\n\n- Source %s\n- Controller %s@%s\n- Chart %s\n' \
+            "$SOURCE_SHA" "$controller" "$controller_digest" "$artifact" >> "$GITHUB_STEP_SUMMARY"
