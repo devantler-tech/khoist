@@ -35,7 +35,7 @@ func TestRegistryWorkspace(t *testing.T) {
 	}
 	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(product, other).Build()
 	server := httptest.NewTLSServer(
-		registry.NewHandler(reader),
+		registry.NewHandlerWithOptions(reader, registry.HandlerOptions{}),
 	)
 	t.Cleanup(server.Close)
 	page := contractBrowser(t).MustPage().MustNavigate(server.URL).MustWaitLoad()
@@ -100,7 +100,7 @@ func TestRegistryRetry(t *testing.T) {
 		WithScheme(scheme).
 		WithObjects(workspaceProduct("https://example.com")).
 		Build()
-	handler := registry.NewHandler(reader)
+	handler := registry.NewHandlerWithOptions(reader, registry.HandlerOptions{})
 	var fail atomic.Bool
 	fail.Store(true)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

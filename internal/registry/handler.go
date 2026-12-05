@@ -26,11 +26,6 @@ type HandlerOptions struct {
 	InputCompatibility func(datav1alpha1.InputPort, *datav1alpha1.DataProduct) string
 }
 
-// NewHandler builds the API-only registry workspace and public metadata API.
-func NewHandler(reader client.Reader) http.Handler {
-	return NewHandlerWithOptions(reader, HandlerOptions{})
-}
-
 // NewHandlerWithOptions builds the registry with independently evaluated discovery gates.
 func NewHandlerWithOptions(reader client.Reader, options HandlerOptions) http.Handler {
 	bundle, bundleErr := uibundle.Load(

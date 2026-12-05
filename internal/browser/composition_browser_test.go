@@ -61,7 +61,7 @@ func TestThreeProductComposition(t *testing.T) {
 		}
 	}
 	server := httptest.NewServer(
-		registry.NewHandler(reader),
+		registry.NewHandlerWithOptions(reader, registry.HandlerOptions{}),
 	)
 	t.Cleanup(server.Close)
 	// Check the public descriptor handler directly; the browser below exercises

@@ -129,7 +129,7 @@ func TestRegistryWorkspaceConfiguration(t *testing.T) {
 		t.Run("retired-"+method, func(t *testing.T) {
 			t.Parallel()
 			response := httptest.NewRecorder()
-			NewHandler(nil).ServeHTTP(response,
+			NewHandlerWithOptions(nil, HandlerOptions{}).ServeHTTP(response,
 				httptest.NewRequestWithContext(t.Context(), method, "/api/v1/ui-config", nil))
 			if response.Code != http.StatusNotFound {
 				t.Fatalf("retired configuration = %d, want 404", response.Code)
@@ -143,7 +143,7 @@ func TestRegistryWorkspaceConfiguration(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			handler := NewHandler(nil)
+			handler := NewHandlerWithOptions(nil, HandlerOptions{})
 			if enabled {
 				handler = traceHandler(nil)
 			}

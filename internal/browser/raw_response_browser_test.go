@@ -35,9 +35,9 @@ func TestRegistryRawResponseAdmission(t *testing.T) {
 						if err := data.AddToScheme(scheme); err != nil {
 							t.Fatal(err)
 						}
-						assets := registry.NewHandler(
-							fake.NewClientBuilder().WithScheme(scheme).Build(),
-						)
+						assets := registry.NewHandlerWithOptions(
+							fake.NewClientBuilder().WithScheme(scheme).Build(), registry.HandlerOptions{})
+
 						first := discoveryProduct("harbour")
 						second := discoveryProduct("summary")
 						envelope := func(p map[string]any, cursor string) string {

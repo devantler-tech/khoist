@@ -43,14 +43,6 @@ var observations = []observation{
 // HandlerOptions binds published endpoints to publisher-owned configuration.
 type HandlerOptions struct{ PublicBaseURL string }
 
-// NewHandler returns the sample API and independent release browser.
-func NewHandler() http.Handler { return newHandler(HandlerOptions{}) }
-
-// NewHandlerWithPublicURL validates an explicitly published public endpoint.
-func NewHandlerWithPublicURL(baseURL string) (http.Handler, error) {
-	return NewHandlerWithOptions(HandlerOptions{PublicBaseURL: baseURL})
-}
-
 // NewHandlerWithOptions validates publication settings before serving.
 func NewHandlerWithOptions(options HandlerOptions) (http.Handler, error) {
 	baseURL := options.PublicBaseURL
@@ -72,13 +64,13 @@ func NewHandlerWithOptions(options HandlerOptions) (http.Handler, error) {
 			)
 		}
 	}
-	return newHandler(options), nil
+	return NewHandler(), nil
 }
 
 var publicPath = regexp.MustCompile(`^(/[A-Za-z0-9_-]+)*$`)
 
-// newHandler serves the public API and a separate consumer application.
-func newHandler(_ HandlerOptions) http.Handler {
+// NewHandler serves the public API and a separate consumer application.
+func NewHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/observations", observationsHandler)
 	mux.HandleFunc("/openapi.json", openAPIHandler)

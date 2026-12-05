@@ -28,7 +28,7 @@ func TestWorkspaceConfigurationRollback(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			var rolledBack atomic.Bool
 			var legacyReads atomic.Int64
-			assets := registry.NewHandler(nil)
+			assets := registry.NewHandlerWithOptions(nil, registry.HandlerOptions{})
 			product := discoveryProduct("harbour")
 			server := httptest.NewServer(
 				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -121,7 +121,7 @@ func TestRegistryDeniesFrames(t *testing.T) {
 		t.Fatal(err)
 	}
 	catalog := httptest.NewTLSServer(
-		registry.NewHandler(fake.NewClientBuilder().WithScheme(scheme).Build()),
+		registry.NewHandlerWithOptions(fake.NewClientBuilder().WithScheme(scheme).Build(), registry.HandlerOptions{}),
 	)
 	t.Cleanup(catalog.Close)
 	page := contractBrowser(t).MustPage().Timeout(15 * time.Second).

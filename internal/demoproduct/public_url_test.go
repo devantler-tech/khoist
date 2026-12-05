@@ -14,7 +14,7 @@ func TestPublicURLPolicy(t *testing.T) {
 	for _, base := range []string{"https://sample.example", "https://sample.example:8443/products/harbour"} {
 		t.Run(base, func(t *testing.T) {
 			t.Parallel()
-			handler, err := demoproduct.NewHandlerWithPublicURL(base)
+			handler, err := demoproduct.NewHandlerWithOptions(demoproduct.HandlerOptions{PublicBaseURL: base})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -56,13 +56,13 @@ func TestPublicURLValidation(t *testing.T) {
 	} {
 		t.Run(value, func(t *testing.T) {
 			t.Parallel()
-			handler, err := demoproduct.NewHandlerWithPublicURL(value)
+			handler, err := demoproduct.NewHandlerWithOptions(demoproduct.HandlerOptions{PublicBaseURL: value})
 			if err == nil || handler != nil {
 				t.Fatal("invalid public URL admitted")
 			}
 		})
 	}
-	handler, err := demoproduct.NewHandlerWithPublicURL("")
+	handler, err := demoproduct.NewHandlerWithOptions(demoproduct.HandlerOptions{PublicBaseURL: ""})
 	if err != nil {
 		t.Fatal(err)
 	}
