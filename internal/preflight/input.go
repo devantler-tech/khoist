@@ -29,12 +29,6 @@ type document struct {
 // uiDeclarationVisitor observes only the safe location of a canonical non-null UI field.
 type uiDeclarationVisitor func(number int, position Position)
 
-// readDocuments rejects ambiguous input before decoding values or evaluating the schema.
-func readDocuments(in io.Reader) ([]document, string, int) {
-	documents, _, code, number, _ := readSelected(context.Background(), []io.Reader{in})
-	return documents, code, number
-}
-
 type cancelReader struct {
 	ctx    context.Context
 	reader io.Reader

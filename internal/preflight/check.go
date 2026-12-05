@@ -47,11 +47,6 @@ type Report struct {
 	apiOnly          bool
 }
 
-// Check is the offline publisher boundary.
-func Check(ctx context.Context, in io.Reader, namespace string) Report {
-	return CheckFiles(ctx, []io.Reader{in}, namespace)
-}
-
 // checkSelected shares admission, projection and dependency budgets across the entire selection.
 func checkSelected(
 	ctx context.Context,

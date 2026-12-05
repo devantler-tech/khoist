@@ -116,7 +116,7 @@ func themeWorkspace(
 		Capabilities: []datav1alpha1.UICapability{"status", "resize", "appearance"},
 	}
 	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(published).Build()
-	registryHandler = registry.NewHandler(reader)
+	registryHandler = registry.NewHandlerWithOptions(reader, registry.HandlerOptions{})
 	var err error
 	handler, err = demoproduct.NewHandlerWithOptions(demoproduct.HandlerOptions{
 		PublicBaseURL: product.URL,

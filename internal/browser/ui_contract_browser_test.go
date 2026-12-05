@@ -21,11 +21,10 @@ func TestUIManifestValidation(t *testing.T) {
 	if err := datav1alpha1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewTLSServer(registry.NewHandler(
+	server := httptest.NewTLSServer(registry.NewHandlerWithOptions(
 		fake.NewClientBuilder().
 			WithScheme(scheme).
-			Build(),
-	))
+			Build(), registry.HandlerOptions{}))
 	t.Cleanup(server.Close)
 	browser := contractBrowser(t)
 	page := browser.MustPage().Timeout(20 * time.Second).MustNavigate(server.URL).MustWaitLoad()

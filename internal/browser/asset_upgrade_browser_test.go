@@ -30,7 +30,7 @@ func TestUIUpgrade(t *testing.T) {
 		scripts           []string
 		handler           http.Handler
 	}{
-		{"registry", "/", "registry.css", []string{"registry.js", "metadata.js", "descriptor.js", "lineage.js"}, registry.NewHandler(reader)},
+		{"registry", "/", "registry.css", []string{"registry.js", "metadata.js", "descriptor.js", "lineage.js"}, registry.NewHandlerWithOptions(reader, registry.HandlerOptions{})},
 		{"releases", "/ksail-releases/ui", "product.css", []string{"product.js"}, demoproduct.NewHandler()},
 	} {
 		t.Run(test.name, func(t *testing.T) {

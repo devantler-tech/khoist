@@ -75,7 +75,7 @@ func TestAuthenticatedWorkspace(t *testing.T) {
 				t.Fatal(err)
 			}
 			reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(published).Build()
-			registryHandler = registry.NewHandler(reader)
+			registryHandler = registry.NewHandlerWithOptions(reader, registry.HandlerOptions{})
 			var err error
 			productHandler, err = demoproduct.NewHandlerWithOptions(demoproduct.HandlerOptions{
 				PublicBaseURL: productOrigin,

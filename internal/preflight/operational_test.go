@@ -25,7 +25,7 @@ func TestRetiredUIRequestsNoRuntimeGates(t *testing.T) {
 				},
 			}
 			wire := bundle(t, p)
-			legacy := Check(t.Context(), strings.NewReader(wire), "")
+			legacy := CheckFiles(t.Context(), []io.Reader{strings.NewReader(wire)}, "")
 			current := CheckBundle(t.Context(), []io.Reader{strings.NewReader(wire)}, "")
 			if legacy.Valid || legacy.Complete || current.Valid || current.Complete ||
 				len(
@@ -63,7 +63,7 @@ func TestUnknownFieldKeepsSafeContainerProvenance(t *testing.T) {
 	if strings.Contains(string(encoded), "PRIVATE_") {
 		t.Fatalf("unknown submitted field escaped report: %s", encoded)
 	}
-	legacy := Check(t.Context(), strings.NewReader(input), "")
+	legacy := CheckFiles(t.Context(), []io.Reader{strings.NewReader(input)}, "")
 	if len(legacy.Diagnostics) != 1 || legacy.Diagnostics[0].Code != "UnknownField" ||
 		legacy.Diagnostics[0].Document != 1 ||
 		legacy.Diagnostics[0].Path != "" {

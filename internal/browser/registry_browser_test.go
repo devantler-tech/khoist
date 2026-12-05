@@ -55,7 +55,7 @@ func TestRegistryOpensPublicAPIOnExplicitAction(t *testing.T) {
 	}
 	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(product).Build()
 	registryServer := httptest.NewTLSServer(
-		registry.NewHandler(reader),
+		registry.NewHandlerWithOptions(reader, registry.HandlerOptions{}),
 	)
 	t.Cleanup(registryServer.Close)
 

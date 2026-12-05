@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"strings"
@@ -52,7 +53,7 @@ func bundle(t *testing.T, products ...data.DataProduct) string {
 
 func check(t *testing.T, text string) Report {
 	t.Helper()
-	return Check(context.Background(), strings.NewReader(text), "")
+	return CheckFiles(context.Background(), []io.Reader{strings.NewReader(text)}, "")
 }
 
 func requireCode(t *testing.T, report Report, code string) {
@@ -282,14 +283,18 @@ func TestBundleIdentityAndNamespace(t *testing.T) {
 	}
 	p.Namespace = ""
 	requireCode(t, check(t, bundle(t, p)), "NamespaceRequired")
-	r := Check(context.Background(), strings.NewReader(bundle(t, p)), "selected")
+	r := CheckFiles(context.Background(), []io.Reader{strings.NewReader(bundle(t, p))}, "selected")
 	if !r.Valid || !r.Complete ||
 		!strings.Contains(string(r.Descriptors[0]), "\"namespace\":\"selected\"") {
 		t.Fatalf("explicit namespace failed: %+v", r)
 	}
 	requireCode(
 		t,
-		Check(context.Background(), strings.NewReader(bundle(t, p)), "BAD/NAMESPACE"),
+		CheckFiles(
+			context.Background(),
+			[]io.Reader{strings.NewReader(bundle(t, p))},
+			"BAD/NAMESPACE",
+		),
 		"InvalidNamespace",
 	)
 }
@@ -514,7 +519,7 @@ func TestCancellationProducesNoPreview(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	r := Check(ctx, strings.NewReader(bundle(t, product("one"))), "")
+	r := CheckFiles(ctx, []io.Reader{strings.NewReader(bundle(t, product("one")))}, "")
 	requireCode(t, r, "ValidationLimit")
 	if r.Valid || len(r.Descriptors) != 0 {
 		t.Fatal("canceled check asserted successful preview")
@@ -609,7 +614,7 @@ func TestCompleteReportBudget(t *testing.T) {
 func TestYAMLScalarPublication(t *testing.T) {
 	t.Parallel()
 	input := scalarFixture(t)
-	documents, code, _ := readDocuments(strings.NewReader(input))
+	documents, _, code, _, _ := readSelected(t.Context(), []io.Reader{strings.NewReader(input)})
 	if code != "" || len(documents) != 1 {
 		t.Fatalf("scalar declarations rejected: %s", code)
 	}

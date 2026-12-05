@@ -31,7 +31,10 @@ func discoveryFixture(t *testing.T) (*httptest.Server, *atomic.Bool, *atomic.Int
 	if err := datav1alpha1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
-	assets := registry.NewHandler(fake.NewClientBuilder().WithScheme(scheme).Build())
+	assets := registry.NewHandlerWithOptions(
+		fake.NewClientBuilder().WithScheme(scheme).Build(),
+		registry.HandlerOptions{},
+	)
 	unavailable := &atomic.Bool{}
 	catalogStatus := &atomic.Int64{}
 	first := discoveryProduct("summary")
@@ -107,7 +110,10 @@ func TestDiscoveryReportsRejectedProducts(t *testing.T) {
 	if err := datav1alpha1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
-	assets := registry.NewHandler(fake.NewClientBuilder().WithScheme(scheme).Build())
+	assets := registry.NewHandlerWithOptions(
+		fake.NewClientBuilder().WithScheme(scheme).Build(),
+		registry.HandlerOptions{},
+	)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
