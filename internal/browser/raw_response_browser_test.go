@@ -36,7 +36,11 @@ func TestRegistryRawResponseAdmission(t *testing.T) {
 							t.Fatal(err)
 						}
 						assets := registry.NewHandlerWithOptions(
-							fake.NewClientBuilder().WithScheme(scheme).Build(), registry.HandlerOptions{})
+							fake.NewClientBuilder().
+								WithScheme(scheme).
+								Build(),
+							registry.HandlerOptions{},
+						)
 
 						first := discoveryProduct("harbour")
 						second := discoveryProduct("summary")
