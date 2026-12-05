@@ -12,9 +12,6 @@ jobs:
     permissions:
       contents: write # Create the release commit, tag, and GitHub release.
       id-token: write # Mint the reusable workflow's GitHub App identity.
-    uses: devantler-tech/.github/.github/workflows/create-release.yaml@e5b1fd39b507da8e13fbd9493fb2abcb53956396 # v23.17.1
+    uses: devantler-tech/.github/.github/workflows/create-release.yaml@5be4605057ef23abf1fb3dd13cfbec911e32871d # v24.0.4
     with:
       disable-issue-side-effects: true
-      # Refuse every outbound host but the release job's measured allow-list
-      # (devantler-tech/.github#912). Remove this line if a release is refused a host.
-      block-egress: true
