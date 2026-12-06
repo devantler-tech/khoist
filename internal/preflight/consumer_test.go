@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	data "github.com/devantler-tech/khoist/api/v1alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -72,19 +71,17 @@ func TestIndependentPublisherReportReader(t *testing.T) {
 		output.Name = fmt.Sprintf("output-%d", index)
 		many.Spec.Outputs = append(many.Spec.Outputs, output)
 	}
-	unicodeTitle := product("unicode")
-	unicodeTitle.Spec.UI = &data.ProductUI{
-		URL:   "https://ui.example.test/view",
-		Title: strings.Repeat("ø", 200),
-	}
+	unicodeTitle := bundleWithRetiredUI(t, product("unicode"), map[string]any{
+		"url": "https://ui.example.test/view", "title": strings.Repeat("ø", 200),
+	})
 	deleting := product("deleting")
 	now := metav1.Now()
 	deleting.DeletionTimestamp = &now
 	for index, report := range []BundleReport{
-		complete, selected(t, bundle(t, c)), selected(t, "apiVersion: ["), selected(t, bundle(t, many)), selected(t, bundle(t, unicodeTitle)), selected(t, bundle(t, deleting)),
+		complete, selected(t, bundle(t, c)), selected(t, "apiVersion: ["), selected(t, bundle(t, many)), selected(t, unicodeTitle), selected(t, bundle(t, deleting)),
 		CheckAPIOnlyBundle(t.Context(), []io.Reader{strings.NewReader(bundle(t, p, c))}, ""),
 		CheckAPIOnlyBundle(t.Context(), []io.Reader{strings.NewReader(bundle(t, c))}, ""),
-		CheckAPIOnlyBundle(t.Context(), []io.Reader{strings.NewReader(bundle(t, unicodeTitle))}, ""),
+		CheckAPIOnlyBundle(t.Context(), []io.Reader{strings.NewReader(unicodeTitle)}, ""),
 	} {
 		t.Run(fmt.Sprintf("emitted-%d", index), func(t *testing.T) {
 			encoded, err := json.Marshal(report)

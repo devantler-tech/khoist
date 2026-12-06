@@ -149,8 +149,8 @@ type productDescriptor struct {
 	DocumentationURL string                    `json:"documentationUrl,omitempty"`
 	Inputs           []datav1alpha1.InputPort  `json:"inputs,omitempty"`
 	Outputs          []datav1alpha1.OutputPort `json:"outputs"`
-	// UI is populated only for compatible historical publisher reports, never registry responses.
-	UI          *datav1alpha1.ProductUI    `json:"ui,omitempty"`
+	// UI is read only when validating saved version 1 descriptors.
+	UI          *LegacyDescriptorUI        `json:"ui,omitempty"`
 	Ready       bool                       `json:"ready"`
 	Readiness   readinessDescriptor        `json:"readiness"`
 	Composition *readinessDescriptor       `json:"composition,omitempty"`

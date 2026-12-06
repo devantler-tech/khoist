@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	data "github.com/devantler-tech/khoist/api/v1alpha1"
+	"github.com/devantler-tech/khoist/internal/registry"
 )
 
 // Removing the delivered field-level rejection must not let either publisher
@@ -24,24 +24,24 @@ func TestDeliveredSchemaRejectsNewUIDeclarations(t *testing.T) {
 			if r := selected(t, control); !r.Valid || !r.Complete || len(r.Descriptors) != 1 {
 				t.Fatalf("UI-free v2 declaration rejected: %+v", r)
 			}
-			p.Spec.UI = &data.ProductUI{
+			ui := registry.LegacyDescriptorUI{
 				URL: "https://ui.example.test/PRIVATE_PATH", Title: "PRIVATE_TITLE",
 			}
 			if version != "" {
-				p.Spec.UI.Contract = &data.UIContract{
+				ui.Contract = &registry.LegacyDescriptorUIContract{
 					APIVersion:   version,
-					HostOrigins:  []data.UIHostOrigin{"https://host.example.test"},
-					Capabilities: []data.UICapability{"status", "resize"},
+					HostOrigins:  []string{"https://host.example.test"},
+					Capabilities: []string{"status", "resize"},
 				}
 			}
-			selection := bundle(t, p)
+			selection := bundleWithRetiredUI(t, p, ui)
 			v1 := check(t, selection)
 			if v1.Valid || len(v1.Descriptors) != 0 {
 				t.Fatalf("delivered schema accepted new legacy UI in v1: %+v", v1)
 			}
-			requireCode(t, v1, "AdmissionInvalid")
+			requireCode(t, v1, "UnknownField")
 			v2 := selected(t, selection)
-			diagnostic := richCode(t, v2, "CrossFieldInvalid")
+			diagnostic := richCode(t, v2, "UnknownField")
 			if v2.Valid || len(v2.Descriptors) != 0 || v2.Plan != nil ||
 				diagnostic.Path != "/spec/ui" {
 				t.Fatalf("delivered schema accepted or misidentified new legacy UI in v2: %+v", v2)
@@ -85,7 +85,7 @@ func historicalUIReport(t *testing.T, protocol string) BundleReport {
 		t.Fatal("historical fixture is not a complete v2 publisher report")
 	}
 	var descriptor struct {
-		UI *data.ProductUI `json:"ui"`
+		UI *registry.LegacyDescriptorUI `json:"ui"`
 	}
 	if err := json.Unmarshal(report.Descriptors[0], &descriptor); err != nil {
 		t.Fatal(err)

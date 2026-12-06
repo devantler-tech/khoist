@@ -1,7 +1,6 @@
 package registry
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -62,24 +61,30 @@ func assertNoLegacyUI(t *testing.T, value any) {
 	}
 }
 
-// TestPublisherPreviewPreservesLegacyUI prevents registry retirement from silently changing reports.
-func TestPublisherPreviewPreservesLegacyUI(t *testing.T) {
+// TestPublisherPreviewOmitsLegacyUI checks new previews and older version 1 descriptors.
+func TestPublisherPreviewOmitsLegacyUI(t *testing.T) {
 	t.Parallel()
 	product := registryProduct()
-	expected, err := json.Marshal(product.Spec.UI)
-	if err != nil {
-		t.Fatal(err)
-	}
 	preview, err := PublicationPreview(product)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var descriptor map[string]json.RawMessage
-	if err := json.Unmarshal(preview, &descriptor); err != nil {
+	var wire any
+	if err := json.Unmarshal(preview, &wire); err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(descriptor["ui"], expected) {
-		t.Fatalf("publisher UI changed: got %s, want %s", descriptor["ui"], expected)
+	assertNoLegacyUI(t, wire)
+
+	historical := portableDescriptorFor(product)
+	historical.UI = &LegacyDescriptorUI{
+		URL: "https://example.test/customer-catalog/ui", Title: "Explore customer data",
+		Contract: &LegacyDescriptorUIContract{
+			APIVersion: "data-product-ui/v2", HostOrigins: []string{"https://registry.example.test"},
+			Capabilities: []string{"status", "resize", "appearance"},
+		},
+	}
+	if _, err := encodeDescriptor(historical); err != nil {
+		t.Fatalf("historical descriptor no longer passes validation: %v", err)
 	}
 }
 
@@ -88,25 +93,27 @@ func TestPublisherRejectsInvalidLegacyUI(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
 		name   string
-		mutate func(*datav1alpha1.DataProduct)
+		mutate func(*LegacyDescriptorUI)
 	}{
-		{"backslash-url", func(p *datav1alpha1.DataProduct) {
-			p.Spec.UI.URL = "https://example.test/path\\tail"
+		{"backslash-url", func(ui *LegacyDescriptorUI) {
+			ui.URL = "https://example.test/path\\tail"
 		}},
-		{"blank-ui-title", func(p *datav1alpha1.DataProduct) { p.Spec.UI.Title = " " }},
-		{"long-ui-title", func(p *datav1alpha1.DataProduct) { p.Spec.UI.Title = strings.Repeat("x", 201) }},
-		{"long-utf16-ui-title", func(p *datav1alpha1.DataProduct) {
-			p.Spec.UI.Title = strings.Repeat("🌊", 101)
+		{"blank-ui-title", func(ui *LegacyDescriptorUI) { ui.Title = " " }},
+		{"long-ui-title", func(ui *LegacyDescriptorUI) { ui.Title = strings.Repeat("x", 201) }},
+		{"long-utf16-ui-title", func(ui *LegacyDescriptorUI) {
+			ui.Title = strings.Repeat("🌊", 101)
 		}},
-		{"long-ui-url", func(p *datav1alpha1.DataProduct) {
-			p.Spec.UI.URL = "https://example.test/" + strings.Repeat("x", 2048)
+		{"long-ui-url", func(ui *LegacyDescriptorUI) {
+			ui.URL = "https://example.test/" + strings.Repeat("x", 2048)
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			product := registryProduct()
-			test.mutate(product)
-			if _, err := PublicationPreview(product); err == nil {
+			historical := portableDescriptorFor(product)
+			historical.UI = &LegacyDescriptorUI{Title: "Explore", URL: "https://example.test/ui"}
+			test.mutate(historical.UI)
+			if _, err := encodeDescriptor(historical); err == nil {
 				t.Fatal("publisher accepted invalid legacy UI metadata")
 			}
 			data, err := encodePortableDescriptor(product)

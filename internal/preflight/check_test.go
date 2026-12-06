@@ -51,6 +51,16 @@ func bundle(t *testing.T, products ...data.DataProduct) string {
 	return strings.Join(documents, "\n---\n")
 }
 
+// bundleWithRetiredUI adds a wire-only field that no longer exists in Go declarations.
+func bundleWithRetiredUI(t *testing.T, product data.DataProduct, ui any) string {
+	t.Helper()
+	field, err := json.Marshal(ui)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Replace(bundle(t, product), `"spec":{`, `"spec":{"ui":`+string(field)+`,`, 1)
+}
+
 func check(t *testing.T, text string) Report {
 	t.Helper()
 	return CheckFiles(context.Background(), []io.Reader{strings.NewReader(text)}, "")
@@ -197,16 +207,6 @@ func TestGeneratedAdmissionRules(t *testing.T) {
 			"duplicate outputs",
 			func(p *data.DataProduct) { p.Spec.Outputs = append(p.Spec.Outputs, p.Spec.Outputs[0]) },
 		},
-		{"UI cross-field CEL", func(p *data.DataProduct) {
-			p.Spec.UI = &data.ProductUI{
-				URL: "https://ui.example.test", Title: "Explore",
-				Contract: &data.UIContract{
-					APIVersion:   "data-product-ui/v1",
-					HostOrigins:  []data.UIHostOrigin{"https://host.example.test"},
-					Capabilities: []data.UICapability{"appearance"},
-				},
-			}
-		}},
 		{"engine matrix CEL", func(p *data.DataProduct) {
 			p.Spec.Source = &data.ProvisionedSource{
 				Adapter: "crossplane/v1",
@@ -322,10 +322,6 @@ func TestPublicPublicationProfile(t *testing.T) {
 			p.Spec.Owner.Name = strings.Repeat("x", 16000)
 			p.Spec.Outputs[0].MediaType = strings.Repeat("x", 16000)
 			p.Spec.Outputs[0].ContractURL = "https://api.example.test/" + strings.Repeat("x", 16000)
-		}},
-		{"retired UI with blank title", "AdmissionInvalid", func(p *data.DataProduct) { p.Spec.UI = &data.ProductUI{URL: "https://ui.example.test", Title: "   "} }},
-		{"retired UI with noncanonical origin", "AdmissionInvalid", func(p *data.DataProduct) {
-			p.Spec.UI = &data.ProductUI{URL: "https://ui.example.test", Title: "Explore", Contract: &data.UIContract{APIVersion: "data-product-ui/v2", HostOrigins: []data.UIHostOrigin{"https://host.example.test:443"}, Capabilities: []data.UICapability{"status"}}}
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

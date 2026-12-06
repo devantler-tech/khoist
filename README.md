@@ -363,7 +363,9 @@ helm show crds oci://ghcr.io/devantler-tech/charts/khoist --version <version> \
   | kubectl apply -f -
 ```
 
-`v1alpha1` is deliberately small and expected to change, so plan for this on schema-changing releases.
+The API-only `v1alpha1` schema removes `spec.ui`. Before applying it, verify that
+no stored DataProduct in any namespace declares the field and remove any remaining
+uses from GitOps manifests. Previously exported version 1 descriptors remain readable.
 
 The registry workspace is available by default on the registry listener. Public routing remains
 opt-in; the platform owns authentication and access policy.

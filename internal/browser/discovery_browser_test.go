@@ -403,11 +403,6 @@ func assertDiscoveryExportImports(t *testing.T, description string) {
 			URL: "https://example.test/data", ContractURL: "https://example.test/openapi.json",
 		}
 	}
-	product.Spec.UI.Contract = &datav1alpha1.UIContract{
-		APIVersion:   "data-product-ui/v1",
-		HostOrigins:  []datav1alpha1.UIHostOrigin{datav1alpha1.UIHostOrigin(kit.URL)},
-		Capabilities: []datav1alpha1.UICapability{"status"},
-	}
 	scheme := runtime.NewScheme()
 	if err := datav1alpha1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)

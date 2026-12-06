@@ -131,46 +131,6 @@ type OutputPort struct {
 	MediaType string `json:"mediaType,omitempty"`
 }
 
-// ProductUI points to an independently deployed product interaction surface.
-type ProductUI struct {
-	// URL is loaded by compatible hosts in a restricted sandbox.
-	// +kubebuilder:validation:Pattern=`^https://[^[:space:]]+$`
-	URL string `json:"url"`
-
-	// Title is the accessible label hosts present for the embedded surface.
-	// +kubebuilder:validation:MinLength=1
-	Title string `json:"title"`
-
-	// Contract optionally opts into the versioned, capability-limited UI protocol.
-	Contract *UIContract `json:"contract,omitempty"`
-}
-
-// UIContract declares public host constraints; capabilities remain subject to host policy.
-// +kubebuilder:validation:XValidation:rule="self.apiVersion != 'data-product-ui/v1' || !self.capabilities.exists(c, c == 'appearance')",message="Appearance requires data-product-ui/v2"
-type UIContract struct {
-	// APIVersion identifies the manifest and postMessage protocol version.
-	// +kubebuilder:validation:Enum=data-product-ui/v1;data-product-ui/v2
-	APIVersion string `json:"apiVersion"`
-	// HostOrigins lists exact HTTPS origins without paths, wildcards or credentials.
-	// +kubebuilder:validation:MinItems=1
-	// +kubebuilder:validation:MaxItems=16
-	// +listType=set
-	HostOrigins []UIHostOrigin `json:"hostOrigins"`
-	// Capabilities requests presentation hints; no credential or data access is granted.
-	// +kubebuilder:validation:MaxItems=3
-	// +listType=set
-	Capabilities []UICapability `json:"capabilities"`
-}
-
-// UIHostOrigin is a publisher-declared host origin; browsers also require canonical URL syntax.
-// +kubebuilder:validation:MaxLength=253
-// +kubebuilder:validation:Pattern=`^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$`
-type UIHostOrigin string
-
-// UICapability is a bounded presentation hint, never a data or authentication permission.
-// +kubebuilder:validation:Enum=status;resize;appearance
-type UICapability string
-
 // ProvisionedResourceReference identifies a custom resource in the product's namespace.
 type ProvisionedResourceReference struct {
 	// APIVersion selects a custom-resource API group and version; core resources are not provisioners.
@@ -291,11 +251,6 @@ type DataProductSpec struct {
 	// +listType=map
 	// +listMapKey=name
 	Outputs []OutputPort `json:"outputs"`
-
-	// UI retains unchanged legacy declarations during the API-only migration.
-	// New declarations and UI changes are rejected; remove this field.
-	// +kubebuilder:validation:XValidation:rule="false",message="API-only products do not support spec.ui; remove it"
-	UI *ProductUI `json:"ui,omitempty"`
 
 	// Source optionally requires a provisioned resource and its published connection Secret to be ready.
 	Source *ProvisionedSource `json:"source,omitempty"`

@@ -425,9 +425,25 @@ func (f *fixture) activated(field string) {
 	check(f.t, err)
 }
 
-// TestAPIOnlyAdmissionMigration checks migration operations and retained state on an owned API server.
+// releasedStageOne loads the signed schema that production may roll back to.
+func releasedStageOne(t *testing.T) extv1.CustomResourceDefinition {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/khoist-v9.0.15-crd.raw")
+	check(t, err)
+	hash := sha256.Sum256(raw)
+	if hex.EncodeToString(hash[:]) != "787f8529ef3dcd6b4cd4a384d73beb1c47af8cbea79c21aff853674fa893e42e" {
+		t.Fatal("released v9.0.15 CRD fixture identity changed")
+	}
+	var stageOne extv1.CustomResourceDefinition
+	check(t, yaml.Unmarshal(raw, &stageOne))
+	extv1.SetObjectDefaults_CustomResourceDefinition(&stageOne)
+	return stageOne
+}
+
+// TestAPIOnlyAdmissionMigration checks the released Stage 1 migration and its compatibility controls.
 func TestAPIOnlyAdmissionMigration(t *testing.T) {
 	f := newFixture(t)
+	stageOne := releasedStageOne(t)
 	legacy := f.create(product("legacy", true))
 	if legacy.GetUID() == "" {
 		t.Fatal("original-schema control lacks UID")
@@ -443,7 +459,7 @@ func TestAPIOnlyAdmissionMigration(t *testing.T) {
 	}
 	check(t, f.apply(product("shared-owners", true), "second-author"))
 	f.uiOwners("shared-owners", "original-author", "second-author")
-	f.schema(f.delivered.Spec)
+	f.schema(stageOne.Spec)
 	f.activated("spec.ui")
 	t.Run("create", func(t *testing.T) {
 		f := f.with(t)
@@ -703,7 +719,7 @@ func TestAPIOnlyAdmissionMigration(t *testing.T) {
 		if !reflect.DeepEqual(before.Object, f.get("whole-spec").Object) {
 			t.Fatal("rejected whole-spec control changed stored object")
 		}
-		f.schema(f.delivered.Spec)
+		f.schema(stageOne.Spec)
 		f.activated("spec.ui")
 		_, err = f.products.Update(f.ctx, changed, metav1.UpdateOptions{FieldValidation: "Ignore"})
 		check(t, err)
@@ -739,6 +755,69 @@ func TestAPIOnlyAdmissionMigration(t *testing.T) {
 		check(t, err)
 		f.assertStored(want)
 	})
+}
+
+// TestRemovedUIAdmission upgrades and rolls the served schema back on the same owned API server.
+func TestRemovedUIAdmission(t *testing.T) {
+	var candidate extv1.CustomResourceDefinition
+	check(t, yaml.Unmarshal(crd.DataProductSchema(), &candidate))
+	if len(candidate.Spec.Versions) != 1 || candidate.Spec.Versions[0].Name != "v1alpha1" ||
+		!candidate.Spec.Versions[0].Served || !candidate.Spec.Versions[0].Storage {
+		t.Fatal("Stage 2 must preserve the served and storage version")
+	}
+	spec := candidate.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["spec"]
+	if _, present := spec.Properties["ui"]; present {
+		t.Fatal("the candidate still serves the retired spec.ui field")
+	}
+	f := newFixture(t)
+	stageOne := releasedStageOne(t)
+	f.schema(stageOne.Spec)
+	f.activated("spec.ui")
+	f.create(product("before-upgrade", false))
+	f.seedStatus("before-upgrade")
+	before := f.get("before-upgrade")
+
+	f.schema(f.delivered.Spec)
+	f.assertUIFieldUnknown()
+	f.assertStored(before)
+	// Older non-strict clients may send the field. The server must discard it.
+	created, err := f.products.Create(f.ctx, product("old-client", true),
+		metav1.CreateOptions{FieldValidation: "Warn"})
+	check(t, err)
+	stored := f.get(created.GetName())
+	if _, present, err := unstructured.NestedFieldNoCopy(stored.Object, "spec", "ui"); err != nil || present {
+		t.Fatalf("the old client persisted UI: found=%t, err=%v", present, err)
+	}
+	f.seedStatus(created.GetName())
+	stored = f.get(created.GetName())
+
+	f.schema(stageOne.Spec)
+	f.activated("spec.ui")
+	f.assertStored(before)
+	f.assertStored(stored)
+	f.schema(f.delivered.Spec)
+	f.assertUIFieldUnknown()
+	f.assertStored(before)
+	f.assertStored(stored)
+}
+
+func (f *fixture) assertUIFieldUnknown() {
+	f.t.Helper()
+	check(f.t, wait.PollUntilContextTimeout(f.ctx, 100*time.Millisecond, 10*time.Second, true,
+		func(ctx context.Context) (bool, error) {
+			_, err := f.products.Create(ctx, product("strict-ui-control", true),
+				metav1.CreateOptions{DryRun: []string{metav1.DryRunAll}, FieldValidation: "Strict"})
+			if apierrors.IsBadRequest(err) && strings.Contains(err.Error(), `unknown field "spec.ui"`) {
+				return true, nil
+			}
+			if rejected(err, "spec.ui", policyMessage) {
+				return false, nil
+			}
+			if err == nil {
+				return false, errors.New("strict API server accepted a retired spec.ui field")
+			}
+			return false, err
+		}))
 }
 
 // TestOfflinePublisherFixtures verifies both report versions accept API-only examples and reject UI previews.
