@@ -31,7 +31,10 @@ func discoveryFixture(t *testing.T) (*httptest.Server, *atomic.Bool, *atomic.Int
 	if err := datav1alpha1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
-	assets := registry.NewHandler(fake.NewClientBuilder().WithScheme(scheme).Build())
+	assets := registry.NewHandlerWithOptions(
+		fake.NewClientBuilder().WithScheme(scheme).Build(),
+		registry.HandlerOptions{},
+	)
 	unavailable := &atomic.Bool{}
 	catalogStatus := &atomic.Int64{}
 	first := discoveryProduct("summary")
@@ -107,7 +110,10 @@ func TestDiscoveryReportsRejectedProducts(t *testing.T) {
 	if err := datav1alpha1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
-	assets := registry.NewHandler(fake.NewClientBuilder().WithScheme(scheme).Build())
+	assets := registry.NewHandlerWithOptions(
+		fake.NewClientBuilder().WithScheme(scheme).Build(),
+		registry.HandlerOptions{},
+	)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -396,11 +402,6 @@ func assertDiscoveryExportImports(t *testing.T, description string) {
 			Name: fmt.Sprintf("query-%d", index), Protocol: datav1alpha1.ProtocolOpenAPI,
 			URL: "https://example.test/data", ContractURL: "https://example.test/openapi.json",
 		}
-	}
-	product.Spec.UI.Contract = &datav1alpha1.UIContract{
-		APIVersion:   "data-product-ui/v1",
-		HostOrigins:  []datav1alpha1.UIHostOrigin{datav1alpha1.UIHostOrigin(kit.URL)},
-		Capabilities: []datav1alpha1.UICapability{"status"},
 	}
 	scheme := runtime.NewScheme()
 	if err := datav1alpha1.AddToScheme(scheme); err != nil {

@@ -112,7 +112,9 @@ YAML
 	# fixture; the preceding latest-release lifecycle verifies the delivered policy.
 	# Keep all absence and signature/receipt guards before any schema mutation.
 	crd_uid=$(publication_kube get crd/dataproducts.data.devantler.tech -o json | jq -er '.metadata.uid')
-	ui_admission_schema "$test_dir/ui-admission-release/release-chart.tgz" false "$crd_uid"
+	local legacy_schema=$repo_root/tests/admission/testdata/khoist-v8.0.0-crd.raw
+	printf '%s  %s\n' '3ca99ab0f379c7ebef049a3e26c811b64efebead88b0f17ca10c79f96e9e4da0' "$legacy_schema" | sha256sum --check -
+	ui_admission_schema "$legacy_schema" legacy "$crd_uid"
 	publication_kube get crd/dataproducts.data.devantler.tech -o json | jq -S '{uid:.metadata.uid,spec:.spec}' >"$test_dir/publication-original-crd.json"
 	# --skip-crds is essential: Helm handles crds/ separately from post-rendered templates.
 	publication_helm upgrade --install dpc-publication "$baseline_dir/release-chart.tgz" --reset-values \
@@ -137,6 +139,6 @@ YAML
 	publication_helm uninstall dpc-publication --wait --timeout 60s >/dev/null
 	publication_products_absent
 	installed_query_check
-	ui_admission_schema "$candidate_chart" true "$crd_uid"
+	ui_admission_schema "$candidate_chart" removed "$crd_uid"
 	echo 'PASS: signed v4 product metadata, real Helm UI removal, stored rollback, repeated removal, stable identities and fixture-only cleanup'
 }

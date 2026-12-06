@@ -6,26 +6,25 @@ import (
 	"strings"
 	"testing"
 
-	data "github.com/devantler-tech/khoist/api/v1alpha1"
+	"github.com/devantler-tech/khoist/internal/registry"
 )
 
 // TestRetiredUIRequestsNoRuntimeGates rejects every new UI declaration without
 // suggesting that enabling the retired runtime would admit it.
 func TestRetiredUIRequestsNoRuntimeGates(t *testing.T) {
 	for _, version := range []string{"data-product-ui/v1", "data-product-ui/v2"} {
-		for _, caps := range [][]data.UICapability{{}, {"status"}, {"appearance"}} {
-			p := product("ui")
-			p.Spec.UI = &data.ProductUI{
+		for _, caps := range [][]string{{}, {"status"}, {"appearance"}} {
+			ui := registry.LegacyDescriptorUI{
 				URL:   "https://example.com/ui",
 				Title: "Explore observations",
-				Contract: &data.UIContract{
+				Contract: &registry.LegacyDescriptorUIContract{
 					APIVersion:   version,
-					HostOrigins:  []data.UIHostOrigin{"https://registry.example.com"},
+					HostOrigins:  []string{"https://registry.example.com"},
 					Capabilities: caps,
 				},
 			}
-			wire := bundle(t, p)
-			legacy := Check(t.Context(), strings.NewReader(wire), "")
+			wire := bundleWithRetiredUI(t, product("ui"), ui)
+			legacy := CheckFiles(t.Context(), []io.Reader{strings.NewReader(wire)}, "")
 			current := CheckBundle(t.Context(), []io.Reader{strings.NewReader(wire)}, "")
 			if legacy.Valid || legacy.Complete || current.Valid || current.Complete ||
 				len(
@@ -63,7 +62,7 @@ func TestUnknownFieldKeepsSafeContainerProvenance(t *testing.T) {
 	if strings.Contains(string(encoded), "PRIVATE_") {
 		t.Fatalf("unknown submitted field escaped report: %s", encoded)
 	}
-	legacy := Check(t.Context(), strings.NewReader(input), "")
+	legacy := CheckFiles(t.Context(), []io.Reader{strings.NewReader(input)}, "")
 	if len(legacy.Diagnostics) != 1 || legacy.Diagnostics[0].Code != "UnknownField" ||
 		legacy.Diagnostics[0].Document != 1 ||
 		legacy.Diagnostics[0].Path != "" {

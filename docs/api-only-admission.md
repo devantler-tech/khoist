@@ -1,12 +1,10 @@
 # API-only admission checkpoint
 
-The `admission`-tagged acceptance starts with the exact CRD extracted from the
-signed v8.0.0 chart on an owned, disposable Kubernetes API server, then applies
-the delivered schema. The delivered CRD retains the typed `spec.ui` property and
-its existing validation, with a rejecting CEL rule at that field. Unchanged legacy UI
-metadata can ratchet through unrelated edits; new or changed UI is rejected with
-`API-only products do not support spec.ui; remove it`. The sole served/storage
-version remains `v1alpha1`; feature defaults and stored objects are unchanged.
+The `admission`-tagged acceptance verifies both migration stages on owned, disposable
+Kubernetes API servers. Historical compatibility tests use the exact signed v8.0.0
+and v9.0.15 chart schemas. The current CRD drops `spec.ui` from its sole served and
+storage version, `v1alpha1`. Strict clients receive an unknown-field error.
+Older clients using warning mode can submit the field, and the API server discards it.
 
 Required CI exercises checksum-pinned Kubernetes **1.35.0** and **1.37.0** envtest
 assets, covering the chart's minimum version and the current upper admission
@@ -16,14 +14,17 @@ and merge patch, server-side apply, metadata and status updates. Rejected
 requests must have the expected validation cause and preserve stored state;
 timeouts, transport failures and apply conflicts do not count as rejection.
 
-Removal checks preserve product UIDs, non-UI specifications, labels, annotations
-and status. Apply cases inspect actual field ownership: sole-owner omission
+The Stage 1 ratcheting cases preserve product UIDs, non-UI specifications, labels,
+annotations and status. Apply cases inspect actual field ownership. Sole-owner omission
 removes UI; a non-owner's omission retains it; shared ownership retains it until
 the final owner omits the field. Reintroduction is then rejected. Explicit null
 is checked through a fresh GET and must be absent. A whole-specification-rule
 negative control demonstrates why that broader placement blocks unrelated
 edits. Restoration of the original server schema must preserve the CRD identity
-and accept legacy creation and UI edits again.
+and accept legacy creation and UI edits again. The current schema test upgrades a
+Stage 1 product with no UI declaration, restores the signed Stage 1 schema, and
+reapplies the current schema. Both the old product and a product written after the
+removal retain their UIDs, specifications and status at each transition.
 
 The same tagged invocation checks the existing three-product publication example
 through both offline API-only report formats. Normal chart and browser checks
@@ -52,14 +53,13 @@ process groups. Hosted-runner disposal is the backstop for a test alarm, an
 unresponsive bootstrap binary or uncatchable process termination; the outer
 command timeout alone does not prove child-process cleanup.
 
-The required source lifecycle separately verifies the signed v8.0.0 image and
+The required source lifecycle separately verifies the signed v9.0.15 image and
 chart, installs that release, applies the candidate CRD explicitly, upgrades the
-workloads, performs a real Helm rollback and restores the candidate. A stored
-legacy UI declaration retains its UID, full specification and status; current
-readiness and source queries must work at every phase. Helm rollback leaves the
-rejecting rule installed. The older v4/v5 metadata rollback tests run under the
-signed v8 schema because they intentionally reintroduce UI; they restore the
-delivered schema afterwards and do not stand in for Stage 1 admission proof.
+workloads, performs a real Helm rollback and restores the candidate. The existing
+product retains its UID, full specification and status. Current readiness and source
+queries must work at every phase. Helm rollback retains the candidate CRD.
+The older v4/v5 metadata rollback tests use the verified v8 schema to test the
+historical declaration and then restore the current schema.
 
 The CRD-only step preserves the complete stored status exactly. During real
 workload rollouts, condition transition timestamps may advance as availability
@@ -67,9 +67,7 @@ changes; every other status value remains equal, timestamps stay valid and do
 not move backwards from the preceding phase, and readiness must reflect the
 current generation. Complete status observations are retained alongside the comparison.
 
-This is admission-migration evidence, not production activation or independent adoption.
-[ADR 0024](adr/0024-retire-legacy-ui-declaration-within-v1alpha1.md) records how
-this rule is the delivered first stage of the field's removal. Field removal and
-signed Platform rollout remain in
-[#392](https://github.com/devantler-tech/khoist/issues/392) and
-[platform#4890](https://github.com/devantler-tech/platform/issues/4890).
+Apply the release CRD explicitly before upgrading workloads. Helm installs CRDs on
+the first install and leaves them in place during upgrades and rollbacks.
+[ADR 0024](adr/0024-retire-legacy-ui-declaration-within-v1alpha1.md) records the
+production inventory and rollout requirements.

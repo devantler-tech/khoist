@@ -27,7 +27,10 @@ func catalogWireFixture(
 	if err := datav1alpha1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
-	assets := registry.NewHandler(fake.NewClientBuilder().WithScheme(scheme).Build())
+	assets := registry.NewHandlerWithOptions(
+		fake.NewClientBuilder().WithScheme(scheme).Build(),
+		registry.HandlerOptions{},
+	)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {

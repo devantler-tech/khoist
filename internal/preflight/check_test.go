@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"strings"
@@ -50,9 +51,19 @@ func bundle(t *testing.T, products ...data.DataProduct) string {
 	return strings.Join(documents, "\n---\n")
 }
 
+// bundleWithRetiredUI adds a wire-only field that no longer exists in Go declarations.
+func bundleWithRetiredUI(t *testing.T, product data.DataProduct, ui any) string {
+	t.Helper()
+	field, err := json.Marshal(ui)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Replace(bundle(t, product), `"spec":{`, `"spec":{"ui":`+string(field)+`,`, 1)
+}
+
 func check(t *testing.T, text string) Report {
 	t.Helper()
-	return Check(context.Background(), strings.NewReader(text), "")
+	return CheckFiles(context.Background(), []io.Reader{strings.NewReader(text)}, "")
 }
 
 func requireCode(t *testing.T, report Report, code string) {
@@ -196,16 +207,6 @@ func TestGeneratedAdmissionRules(t *testing.T) {
 			"duplicate outputs",
 			func(p *data.DataProduct) { p.Spec.Outputs = append(p.Spec.Outputs, p.Spec.Outputs[0]) },
 		},
-		{"UI cross-field CEL", func(p *data.DataProduct) {
-			p.Spec.UI = &data.ProductUI{
-				URL: "https://ui.example.test", Title: "Explore",
-				Contract: &data.UIContract{
-					APIVersion:   "data-product-ui/v1",
-					HostOrigins:  []data.UIHostOrigin{"https://host.example.test"},
-					Capabilities: []data.UICapability{"appearance"},
-				},
-			}
-		}},
 		{"engine matrix CEL", func(p *data.DataProduct) {
 			p.Spec.Source = &data.ProvisionedSource{
 				Adapter: "crossplane/v1",
@@ -282,14 +283,18 @@ func TestBundleIdentityAndNamespace(t *testing.T) {
 	}
 	p.Namespace = ""
 	requireCode(t, check(t, bundle(t, p)), "NamespaceRequired")
-	r := Check(context.Background(), strings.NewReader(bundle(t, p)), "selected")
+	r := CheckFiles(context.Background(), []io.Reader{strings.NewReader(bundle(t, p))}, "selected")
 	if !r.Valid || !r.Complete ||
 		!strings.Contains(string(r.Descriptors[0]), "\"namespace\":\"selected\"") {
 		t.Fatalf("explicit namespace failed: %+v", r)
 	}
 	requireCode(
 		t,
-		Check(context.Background(), strings.NewReader(bundle(t, p)), "BAD/NAMESPACE"),
+		CheckFiles(
+			context.Background(),
+			[]io.Reader{strings.NewReader(bundle(t, p))},
+			"BAD/NAMESPACE",
+		),
 		"InvalidNamespace",
 	)
 }
@@ -317,10 +322,6 @@ func TestPublicPublicationProfile(t *testing.T) {
 			p.Spec.Owner.Name = strings.Repeat("x", 16000)
 			p.Spec.Outputs[0].MediaType = strings.Repeat("x", 16000)
 			p.Spec.Outputs[0].ContractURL = "https://api.example.test/" + strings.Repeat("x", 16000)
-		}},
-		{"retired UI with blank title", "AdmissionInvalid", func(p *data.DataProduct) { p.Spec.UI = &data.ProductUI{URL: "https://ui.example.test", Title: "   "} }},
-		{"retired UI with noncanonical origin", "AdmissionInvalid", func(p *data.DataProduct) {
-			p.Spec.UI = &data.ProductUI{URL: "https://ui.example.test", Title: "Explore", Contract: &data.UIContract{APIVersion: "data-product-ui/v2", HostOrigins: []data.UIHostOrigin{"https://host.example.test:443"}, Capabilities: []data.UICapability{"status"}}}
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -514,7 +515,7 @@ func TestCancellationProducesNoPreview(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	r := Check(ctx, strings.NewReader(bundle(t, product("one"))), "")
+	r := CheckFiles(ctx, []io.Reader{strings.NewReader(bundle(t, product("one")))}, "")
 	requireCode(t, r, "ValidationLimit")
 	if r.Valid || len(r.Descriptors) != 0 {
 		t.Fatal("canceled check asserted successful preview")
@@ -609,7 +610,7 @@ func TestCompleteReportBudget(t *testing.T) {
 func TestYAMLScalarPublication(t *testing.T) {
 	t.Parallel()
 	input := scalarFixture(t)
-	documents, code, _ := readDocuments(strings.NewReader(input))
+	documents, _, code, _, _ := readSelected(t.Context(), []io.Reader{strings.NewReader(input)})
 	if code != "" || len(documents) != 1 {
 		t.Fatalf("scalar declarations rejected: %s", code)
 	}

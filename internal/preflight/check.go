@@ -47,11 +47,6 @@ type Report struct {
 	apiOnly          bool
 }
 
-// Check is the offline publisher boundary.
-func Check(ctx context.Context, in io.Reader, namespace string) Report {
-	return CheckFiles(ctx, []io.Reader{in}, namespace)
-}
-
 // checkSelected shares admission, projection and dependency budgets across the entire selection.
 func checkSelected(
 	ctx context.Context,
@@ -107,7 +102,6 @@ func checkSelected(
 		}
 		doc := &documents[index]
 		product := &doc.product
-		apiOnlyUI := apiOnly && product.Spec.UI != nil
 		if product.Namespace == "" {
 			product.Namespace = namespace
 		}
@@ -144,13 +138,16 @@ func checkSelected(
 		}
 		metadata["namespace"] = product.Namespace
 		delete(doc.object, "status")
+		if spec, ok := doc.object["spec"].(map[string]any); ok {
+			if _, present := spec["ui"]; present {
+				report.addAt(index+1, "error", "UnknownField", "spec.ui", "/spec/ui")
+				continue
+			}
+		}
 		findings, remaining := validator.validate(ctx, doc.object, budget)
 		budget = remaining
 		if len(findings) > 0 {
 			report.addAdmission(index+1, "spec", findings)
-			continue
-		}
-		if apiOnlyUI {
 			continue
 		}
 		key := product.Namespace + "/" + product.Name
@@ -159,10 +156,6 @@ func checkSelected(
 			continue
 		}
 		names[key], ids[product.Spec.ID] = true, true
-		if product.Spec.UI != nil && !registry.ValidPublicationUI(*product.Spec.UI) {
-			report.add(index+1, "InvalidUI", "spec.ui")
-			continue
-		}
 		if _, err := registry.PublicationPreview(product); err != nil {
 			report.add(index+1, "InvalidPublicMetadata", "spec")
 			continue

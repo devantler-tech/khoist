@@ -105,7 +105,7 @@ func TestDiscoveryGateNeverReads(t *testing.T) {
 			return nil
 		},
 	}
-	for _, handler := range []http.Handler{NewHandler(reader), discoveryHandler(reader, false)} {
+	for _, handler := range []http.Handler{NewHandlerWithOptions(reader, HandlerOptions{}), discoveryHandler(reader, false)} {
 		for _, target := range []string{"/api/v2/products", "/api/v2/products/products/customer-catalog", "/api/v2/schema"} {
 			if got := discoveryRequest(t, handler, target); got.Code != http.StatusNotFound {
 				t.Fatalf("disabled %s status=%d, want 404", target, got.Code)
@@ -395,7 +395,7 @@ func TestLegacyCollectionFailsExplicitlyWhenIncomplete(t *testing.T) {
 			return nil
 		},
 	}
-	got := discoveryRequest(t, NewHandler(reader), "/api/v1/products")
+	got := discoveryRequest(t, NewHandlerWithOptions(reader, HandlerOptions{}), "/api/v1/products")
 	if got.Code != http.StatusRequestEntityTooLarge ||
 		strings.Contains(got.Body.String(), "customer-catalog") {
 		t.Fatalf("legacy published incomplete inventory: %d %s", got.Code, got.Body.String())
@@ -410,7 +410,11 @@ func TestLegacyReadFailurePreservesCompatibility(t *testing.T) {
 			return errors.New("private-sentinel")
 		},
 	}
-	response := discoveryRequest(t, NewHandler(reader), "/api/v1/products")
+	response := discoveryRequest(
+		t,
+		NewHandlerWithOptions(reader, HandlerOptions{}),
+		"/api/v1/products",
+	)
 	if response.Code != http.StatusInternalServerError ||
 		strings.Contains(response.Body.String(), "private-sentinel") {
 		t.Fatalf("legacy error changed or leaked: %d %s", response.Code, response.Body.String())

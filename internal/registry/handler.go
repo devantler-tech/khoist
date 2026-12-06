@@ -26,11 +26,6 @@ type HandlerOptions struct {
 	InputCompatibility func(datav1alpha1.InputPort, *datav1alpha1.DataProduct) string
 }
 
-// NewHandler builds the API-only registry workspace and public metadata API.
-func NewHandler(reader client.Reader) http.Handler {
-	return NewHandlerWithOptions(reader, HandlerOptions{})
-}
-
 // NewHandlerWithOptions builds the registry with independently evaluated discovery gates.
 func NewHandlerWithOptions(reader client.Reader, options HandlerOptions) http.Handler {
 	bundle, bundleErr := uibundle.Load(
@@ -154,8 +149,8 @@ type productDescriptor struct {
 	DocumentationURL string                    `json:"documentationUrl,omitempty"`
 	Inputs           []datav1alpha1.InputPort  `json:"inputs,omitempty"`
 	Outputs          []datav1alpha1.OutputPort `json:"outputs"`
-	// UI is populated only for compatible historical publisher reports, never registry responses.
-	UI          *datav1alpha1.ProductUI    `json:"ui,omitempty"`
+	// UI is read only when validating saved version 1 descriptors.
+	UI          *LegacyDescriptorUI        `json:"ui,omitempty"`
 	Ready       bool                       `json:"ready"`
 	Readiness   readinessDescriptor        `json:"readiness"`
 	Composition *readinessDescriptor       `json:"composition,omitempty"`

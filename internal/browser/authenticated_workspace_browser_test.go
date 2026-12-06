@@ -19,104 +19,84 @@ import (
 
 // TestAuthenticatedWorkspace keeps catalog credentials on discovery without contacting publishers.
 func TestAuthenticatedWorkspace(t *testing.T) {
-	for _, version := range []string{"data-product-ui/v1", "data-product-ui/v2"} {
-		t.Run(version, func(t *testing.T) {
-			var productHandler http.Handler
-			var leakedCredentials atomic.Bool
-			var publisherRequests atomic.Int32
-			product := httptest.NewTLSServer(
-				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					publisherRequests.Add(1)
-					if r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
-						leakedCredentials.Store(true)
-					}
-					productHandler.ServeHTTP(w, r)
-				}),
-			)
-			t.Cleanup(product.Close)
-			// Different hostnames model independent publisher and catalog cookie scopes.
-			productOrigin := strings.Replace(product.URL, "127.0.0.1", "localhost", 1)
-			var registryHandler http.Handler
-			catalog := httptest.NewTLSServer(
-				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					if r.URL.Path == "/" {
-						http.SetCookie(w, &http.Cookie{
-							Name: "workspace-session", Value: "fixture-authenticated", Path: "/",
-							Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode,
-						})
-					} else {
-						cookie, err := r.Cookie("workspace-session")
-						if err != nil || cookie.Value != "fixture-authenticated" {
-							http.Error(w, "Sign in required", http.StatusUnauthorized)
-							return
-						}
-					}
-					registryHandler.ServeHTTP(w, r)
-				}),
-			)
-			t.Cleanup(catalog.Close)
-			appearance := version == "data-product-ui/v2"
-			published := workspaceProduct(productOrigin)
-			published.Spec.UI.Contract = &datav1alpha1.UIContract{
-				APIVersion: version,
-				HostOrigins: []datav1alpha1.UIHostOrigin{
-					datav1alpha1.UIHostOrigin(catalog.URL),
-				},
-				Capabilities: []datav1alpha1.UICapability{"status", "resize"},
+	var productHandler http.Handler
+	var leakedCredentials atomic.Bool
+	var publisherRequests atomic.Int32
+	product := httptest.NewTLSServer(
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			publisherRequests.Add(1)
+			if r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
+				leakedCredentials.Store(true)
 			}
-			if appearance {
-				published.Spec.UI.Contract.Capabilities = append(
-					published.Spec.UI.Contract.Capabilities,
-					"appearance",
-				)
-			}
-			scheme := runtime.NewScheme()
-			if err := datav1alpha1.AddToScheme(scheme); err != nil {
-				t.Fatal(err)
-			}
-			reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(published).Build()
-			registryHandler = registry.NewHandler(reader)
-			var err error
-			productHandler, err = demoproduct.NewHandlerWithOptions(demoproduct.HandlerOptions{
-				PublicBaseURL: productOrigin,
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			// Anonymous access must remain blocked even though the response contains only flags.
-			request := httptest.NewRequestWithContext(
-				t.Context(),
-				http.MethodGet,
-				"/api/v1/workspace-config",
-				nil,
-			)
-			recorder := httptest.NewRecorder()
-			catalog.Config.Handler.ServeHTTP(recorder, request)
-			response := recorder.Result()
-			if err := response.Body.Close(); err != nil {
-				t.Fatal(err)
-			}
-			if response.StatusCode != http.StatusUnauthorized {
-				t.Fatal("fixture exposed the configuration without the catalog session")
-			}
-			page := contractBrowser(t).MustPage().Timeout(15 * time.Second).
-				MustNavigate(catalog.URL).MustWaitLoad()
-			page.MustElement(".product-card").MustClick()
-			page.MustElement("#product-owner").MustWait(`() => this.textContent === 'Harbour team'`)
-			if len(page.MustElements("iframe")) != 0 {
-				t.Fatal("authenticated catalog mounted publisher code")
-			}
-			if appearance {
-				page.MustElement("#appearance").MustSelect("Dark")
-				page.MustElement("html").
-					MustWait(`() => getComputedStyle(this).backgroundColor === 'rgb(0, 0, 0)'`)
-				if page.MustElement("#product-owner").MustText() != "Harbour team" {
-					t.Fatal("authenticated appearance change lost selected metadata")
+			productHandler.ServeHTTP(w, r)
+		}),
+	)
+	t.Cleanup(product.Close)
+	// Different hostnames model independent publisher and catalog cookie scopes.
+	productOrigin := strings.Replace(product.URL, "127.0.0.1", "localhost", 1)
+	var registryHandler http.Handler
+	catalog := httptest.NewTLSServer(
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/" {
+				http.SetCookie(w, &http.Cookie{
+					Name: "workspace-session", Value: "fixture-authenticated", Path: "/",
+					Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode,
+				})
+			} else {
+				cookie, err := r.Cookie("workspace-session")
+				if err != nil || cookie.Value != "fixture-authenticated" {
+					http.Error(w, "Sign in required", http.StatusUnauthorized)
+					return
 				}
 			}
-			if leakedCredentials.Load() || publisherRequests.Load() != 0 {
-				t.Fatal("catalog inspection contacted the independently served publisher")
-			}
-		})
+			registryHandler.ServeHTTP(w, r)
+		}),
+	)
+	t.Cleanup(catalog.Close)
+	published := workspaceProduct(productOrigin)
+	scheme := runtime.NewScheme()
+	if err := datav1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(published).Build()
+	registryHandler = registry.NewHandlerWithOptions(reader, registry.HandlerOptions{})
+	var err error
+	productHandler, err = demoproduct.NewHandlerWithOptions(demoproduct.HandlerOptions{
+		PublicBaseURL: productOrigin,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Anonymous access must remain blocked even though the response contains only flags.
+	request := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		"/api/v1/workspace-config",
+		nil,
+	)
+	recorder := httptest.NewRecorder()
+	catalog.Config.Handler.ServeHTTP(recorder, request)
+	response := recorder.Result()
+	if err := response.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != http.StatusUnauthorized {
+		t.Fatal("fixture exposed the configuration without the catalog session")
+	}
+	page := contractBrowser(t).MustPage().Timeout(15 * time.Second).
+		MustNavigate(catalog.URL).MustWaitLoad()
+	page.MustElement(".product-card").MustClick()
+	page.MustElement("#product-owner").MustWait(`() => this.textContent === 'Harbour team'`)
+	if len(page.MustElements("iframe")) != 0 {
+		t.Fatal("authenticated catalog mounted publisher code")
+	}
+	page.MustElement("#appearance").MustSelect("Dark")
+	page.MustElement("html").
+		MustWait(`() => getComputedStyle(this).backgroundColor === 'rgb(0, 0, 0)'`)
+	if page.MustElement("#product-owner").MustText() != "Harbour team" {
+		t.Fatal("authenticated appearance change lost selected metadata")
+	}
+	if leakedCredentials.Load() || publisherRequests.Load() != 0 {
+		t.Fatal("catalog inspection contacted the independently served publisher")
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"strconv"
 	"strings"
 
@@ -28,12 +29,6 @@ type document struct {
 
 // uiDeclarationVisitor observes only the safe location of a canonical non-null UI field.
 type uiDeclarationVisitor func(number int, position Position)
-
-// readDocuments rejects ambiguous input before decoding values or evaluating the schema.
-func readDocuments(in io.Reader) ([]document, string, int) {
-	documents, _, code, number, _ := readSelected(context.Background(), []io.Reader{in})
-	return documents, code, number
-}
 
 type cancelReader struct {
 	ctx    context.Context
@@ -180,14 +175,26 @@ func parseSource(
 		if admissionErr == nil && len(node.Content) > 0 {
 			collectPositions(node.Content[0], validator.schema, "", origin, fields)
 		}
-		if len(uiDeclarations) != 0 {
-			if spec, ok := object["spec"].(map[string]any); ok && spec["ui"] != nil {
+		if spec, ok := object["spec"].(map[string]any); ok {
+			if ui, present := spec["ui"]; present {
 				position := origin
 				if at, found := fields["/spec/ui"]; found {
 					position = at
 				}
-				for _, visit := range uiDeclarations {
-					visit(number, position)
+				if ui != nil {
+					for _, visit := range uiDeclarations {
+						visit(number, position)
+					}
+				}
+				// Keep the full declaration for the unknown-field finding. The
+				// typed decode of the remaining fields preserves bundle context.
+				typed := maps.Clone(object)
+				typedSpec := maps.Clone(spec)
+				delete(typedSpec, "ui")
+				typed["spec"] = typedSpec
+				encoded, err = json.Marshal(typed)
+				if err != nil {
+					return fail("InvalidDocument", number)
 				}
 			}
 		}
@@ -302,6 +309,12 @@ func collectPositions(
 			key, value := node.Content[index], node.Content[index+1]
 			child, ok := shape.Properties[key.Value]
 			if !ok {
+				if path == "/spec" && key.Value == "ui" {
+					at := origin
+					at.Line = key.Line
+					at.Column = key.Column
+					fields["/spec/ui"] = at
+				}
 				continue
 			}
 			childPath := path + "/" + key.Value

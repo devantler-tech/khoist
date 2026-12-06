@@ -34,7 +34,7 @@ func TestProductRegistryReturnsPortableDescriptors(t *testing.T) {
 		},
 	}
 	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(product).Build()
-	handler := NewHandler(reader)
+	handler := NewHandlerWithOptions(reader, HandlerOptions{})
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/products", nil)
 	response := httptest.NewRecorder()
 
@@ -105,7 +105,7 @@ func TestRegistryUIAvailableByDefault(t *testing.T) {
 		t.Fatalf("register data-product API: %v", err)
 	}
 	reader := fake.NewClientBuilder().WithScheme(scheme).Build()
-	handler := NewHandler(reader)
+	handler := NewHandlerWithOptions(reader, HandlerOptions{})
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	response := httptest.NewRecorder()
 
@@ -142,7 +142,7 @@ func TestRegistryAssetFingerprints(t *testing.T) {
 		t.Fatal(err)
 	}
 	reader := fake.NewClientBuilder().WithScheme(scheme).Build()
-	handler := NewHandler(reader)
+	handler := NewHandlerWithOptions(reader, HandlerOptions{})
 	document := httptest.NewRecorder()
 	handler.ServeHTTP(
 		document,
@@ -229,10 +229,6 @@ func registryProduct() *datav1alpha1.DataProduct {
 				ContractURL: "https://example.test/customer-catalog/openapi.json",
 				MediaType:   "application/json",
 			}},
-			UI: &datav1alpha1.ProductUI{
-				URL:   "https://example.test/customer-catalog/ui",
-				Title: "Explore customer data",
-			},
 		},
 		Status: datav1alpha1.DataProductStatus{
 			Conditions: []metav1.Condition{{

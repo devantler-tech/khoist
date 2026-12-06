@@ -18,13 +18,22 @@ func PublicationPreview(product *datav1alpha1.DataProduct) ([]byte, error) {
 	preview.Status = datav1alpha1.DataProductStatus{}
 	preview.Generation = 0
 	preview.DeletionTimestamp = nil
-	descriptor := portableDescriptorFor(preview)
-	descriptor.UI = preview.Spec.UI
-	return encodeDescriptor(descriptor)
+	return encodeDescriptor(portableDescriptorFor(preview))
 }
 
-// ValidPublicationUI checks publisher declarations without establishing a session or granting capabilities.
-func ValidPublicationUI(ui datav1alpha1.ProductUI) bool { return validPublicUI(ui) }
+// LegacyDescriptorUI is the optional presentation metadata in saved version 1 descriptors.
+type LegacyDescriptorUI struct {
+	URL      string                      `json:"url"`
+	Title    string                      `json:"title"`
+	Contract *LegacyDescriptorUIContract `json:"contract,omitempty"`
+}
+
+// LegacyDescriptorUIContract is historical wire data for saved reports.
+type LegacyDescriptorUIContract struct {
+	APIVersion   string   `json:"apiVersion"`
+	HostOrigins  []string `json:"hostOrigins"`
+	Capabilities []string `json:"capabilities"`
+}
 
 type portableDescriptor struct {
 	APIVersion string `json:"apiVersion"`

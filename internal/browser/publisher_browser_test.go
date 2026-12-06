@@ -18,6 +18,7 @@ import (
 
 	data "github.com/devantler-tech/khoist/api/v1alpha1"
 	"github.com/devantler-tech/khoist/internal/preflight"
+	"github.com/devantler-tech/khoist/internal/registry"
 	"github.com/devantler-tech/khoist/web"
 	"github.com/go-rod/rod/lib/input"
 	"github.com/go-rod/rod/lib/proto"
@@ -36,7 +37,7 @@ func publisherContractReport(
 	t *testing.T,
 	cycle bool,
 	uiURL string,
-	contract *data.UIContract,
+	contract *registry.LegacyDescriptorUIContract,
 ) preflight.BundleReport {
 	t.Helper()
 	if uiURL != "" {
@@ -106,7 +107,7 @@ func publisherContractReport(
 func historicalPublisherReport(
 	t *testing.T,
 	uiURL string,
-	contract *data.UIContract,
+	contract *registry.LegacyDescriptorUIContract,
 ) preflight.BundleReport {
 	t.Helper()
 	encoded, err := os.ReadFile(
@@ -132,7 +133,7 @@ func historicalPublisherReport(
 		if string(descriptor["name"]) != `"a-consumer"` {
 			continue
 		}
-		var ui data.ProductUI
+		var ui registry.LegacyDescriptorUI
 		if len(descriptor["ui"]) == 0 {
 			t.Fatal("historical consumer lost its UI metadata")
 		}
@@ -177,14 +178,14 @@ func TestPublisherInspectionWithoutPresentationRuntime(t *testing.T) {
 	for _, version := range []string{"none", "legacy", "data-product-ui/v1", "data-product-ui/v2"} {
 		t.Run(version, func(t *testing.T) {
 			uiURL := product.URL
-			var contract *data.UIContract
+			var contract *registry.LegacyDescriptorUIContract
 			if version == "none" {
 				uiURL = ""
 			} else if version != "legacy" {
-				contract = &data.UIContract{
+				contract = &registry.LegacyDescriptorUIContract{
 					APIVersion:   version,
-					HostOrigins:  []data.UIHostOrigin{"https://host.example.test"},
-					Capabilities: []data.UICapability{"status", "resize"},
+					HostOrigins:  []string{"https://host.example.test"},
+					Capabilities: []string{"status", "resize"},
 				}
 			}
 			report := publisherContractReport(t, false, uiURL, contract)

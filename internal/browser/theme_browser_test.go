@@ -110,13 +110,8 @@ func themeWorkspace(
 	)
 	t.Cleanup(server.Close)
 	published := workspaceProduct(product.URL)
-	published.Spec.UI.Contract = &datav1alpha1.UIContract{
-		APIVersion:   "data-product-ui/v2",
-		HostOrigins:  []datav1alpha1.UIHostOrigin{datav1alpha1.UIHostOrigin(server.URL)},
-		Capabilities: []datav1alpha1.UICapability{"status", "resize", "appearance"},
-	}
 	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(published).Build()
-	registryHandler = registry.NewHandler(reader)
+	registryHandler = registry.NewHandlerWithOptions(reader, registry.HandlerOptions{})
 	var err error
 	handler, err = demoproduct.NewHandlerWithOptions(demoproduct.HandlerOptions{
 		PublicBaseURL: product.URL,
