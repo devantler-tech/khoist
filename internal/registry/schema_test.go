@@ -156,11 +156,6 @@ func schemaFixtureProduct() *datav1alpha1.DataProduct {
 			Reason: "InputReady",
 		},
 	}
-	product.Spec.UI.Contract = &datav1alpha1.UIContract{
-		APIVersion:   "data-product-ui/v2",
-		HostOrigins:  []datav1alpha1.UIHostOrigin{"https://registry.example.test"},
-		Capabilities: []datav1alpha1.UICapability{"status", "resize", "appearance"},
-	}
 	return product
 }
 

@@ -47,6 +47,9 @@ data-product-controller | khoist) ;;
 esac
 case "$publisher_repository" in
 devantler-tech/actions | devantler-tech/.github) ;;
+devantler-tech/khoist)
+	[[ $profile == khoist && $publisher_sha == "$source_sha" ]] || fail configuration
+	;;
 *) fail configuration ;;
 esac
 [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && $source_sha =~ ^[a-f0-9]{40}$ &&
@@ -85,8 +88,11 @@ signature_bound() {
 	[[ $(wc -c <"$1") -le 1048576 ]] && bounded jq -se --arg mode signature --arg digest "$2" \
 		-f "$script_dir/verify-release-artifacts.jq" "$1" >/dev/null 2>&1
 }
-bounded cosign verify --certificate-identity \
-	"https://github.com/$publisher_repository/.github/workflows/publish-app.yaml@$publisher_sha" \
+image_identity="https://github.com/$publisher_repository/.github/workflows/publish-app.yaml@$publisher_sha"
+if [[ $publisher_repository == "$repository" ]]; then
+	image_identity="https://github.com/$repository/.github/workflows/cd.yaml@refs/tags/$tag"
+fi
+bounded cosign verify --certificate-identity "$image_identity" \
 	"${caller[@]}" "$image" >"$output_dir/image-signature.json" 2>"$output_dir/image-verification.log" || fail image-unverified
 signature_bound "$output_dir/image-signature.json" "$image_digest" || fail image-signature-incomplete
 bounded cosign verify --certificate-identity \

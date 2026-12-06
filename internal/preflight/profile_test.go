@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	data "github.com/devantler-tech/khoist/api/v1alpha1"
+	"github.com/devantler-tech/khoist/internal/registry"
 )
 
 // apiBundle evaluates fresh explicit sources so comparisons never reuse consumed readers.
@@ -62,22 +62,22 @@ func TestAPIOnlyRetainsDeliveredValidation(t *testing.T) {
 func TestAPIOnlyRejectsLegacyUIWithoutLeakingMetadata(t *testing.T) {
 	for _, version := range []string{"", "data-product-ui/v1", "data-product-ui/v2"} {
 		p := product("with-ui")
-		p.Spec.UI = &data.ProductUI{
+		ui := registry.LegacyDescriptorUI{
 			URL:   "https://ui.example.test/PRIVATE_PATH",
 			Title: "PRIVATE_TITLE",
 		}
 		if version != "" {
-			p.Spec.UI.Contract = &data.UIContract{
-				APIVersion: version, HostOrigins: []data.UIHostOrigin{"https://host.example.test"},
-				Capabilities: []data.UICapability{"status", "resize"},
+			ui.Contract = &registry.LegacyDescriptorUIContract{
+				APIVersion: version, HostOrigins: []string{"https://host.example.test"},
+				Capabilities: []string{"status", "resize"},
 			}
 		}
-		selection := "null\n---\n" + bundle(t, p)
+		selection := "null\n---\n" + bundleWithRetiredUI(t, p, ui)
 		legacy := selected(t, selection)
 		if legacy.Valid || legacy.Complete || len(legacy.Descriptors) != 0 {
 			t.Fatalf("delivered create schema accepted legacy UI for %s: %+v", version, legacy)
 		}
-		richCode(t, legacy, "CrossFieldInvalid")
+		richCode(t, legacy, "UnknownField")
 		r := apiBundle(t, bundle(t, product("safe")), selection)
 		d := richCode(t, r, "InvalidUI")
 		if r.Valid || r.Complete || len(r.Descriptors) != 0 || r.Plan != nil ||
@@ -99,14 +99,13 @@ func TestAPIOnlyRejectsLegacyUIWithoutLeakingMetadata(t *testing.T) {
 // TestAPIOnlyRejectsSchemaInvalidUI preserves both admission findings and the profile remedy.
 func TestAPIOnlyRejectsSchemaInvalidUI(t *testing.T) {
 	for _, url := range []string{"", "http://ui.example.test/PRIVATE_PATH", "PRIVATE_INVALID_URL"} {
-		p := product("invalid-ui")
-		p.Spec.UI = &data.ProductUI{URL: url, Title: "PRIVATE_TITLE"}
-		selection := bundle(t, p)
+		selection := bundleWithRetiredUI(t, product("invalid-ui"),
+			registry.LegacyDescriptorUI{URL: url, Title: "PRIVATE_TITLE"})
 		legacy := selected(t, selection)
-		richCode(t, legacy, "InvalidField")
+		richCode(t, legacy, "UnknownField")
 		r := apiBundle(t, selection)
 		d := richCode(t, r, "InvalidUI")
-		richCode(t, r, "InvalidField")
+		richCode(t, r, "UnknownField")
 		if r.Valid || r.Complete || len(r.Descriptors) != 0 || r.Plan != nil ||
 			d.Path != "/spec/ui" || !strings.Contains(d.Message, "Remove spec.ui") {
 			t.Fatalf("schema-invalid UI lost admission or profile rejection: %+v", r)

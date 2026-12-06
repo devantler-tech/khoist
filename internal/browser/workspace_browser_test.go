@@ -148,7 +148,6 @@ func workspaceProduct(origin string) *datav1alpha1.DataProduct {
 					MediaType:   "application/json",
 				},
 			},
-			UI: &datav1alpha1.ProductUI{Title: "Harbour observations", URL: origin + "/ui"},
 		},
 		Status: datav1alpha1.DataProductStatus{Conditions: []metav1.Condition{
 			{

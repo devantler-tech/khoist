@@ -279,6 +279,23 @@ for profile in data-product-controller khoist; do
 		fail "maintained publisher rejected with $profile profile"
 	jq -e --arg profile "$profile" '.releaseProfile == $profile and .publisherRepository == "devantler-tech/.github"' \
 		"$work/result/release.json" >/dev/null || fail 'publisher selection lost the artifact profile'
+	reject --profile "$profile" --publisher-repository devantler-tech/khoist
+	[[ ! -s $TEST_OPERATION_LOG && ! -e $work/result ]] ||
+		fail 'a direct KHoist signer with an unrelated revision reached an external operation'
+	if [[ $profile == khoist ]]; then
+		saved_base=("${base[@]}")
+		base=(--tag v1.2.3 --source-sha "$TEST_SHA" --image-digest "$TEST_IMAGE_DIGEST"
+			--chart-digest "$TEST_CHART_DIGEST" --publisher-sha "$TEST_SHA" --platform linux/amd64)
+		reject --profile khoist --publisher-repository devantler-tech/khoist
+		jq -e '.reason == "image-unverified"' "$work/output" >/dev/null ||
+			fail 'a direct KHoist signer accepted the reusable workflow identity'
+		export TEST_IMAGE_SIGNER=https://github.com/devantler-tech/khoist/.github/workflows/cd.yaml@refs/tags/v1.2.3
+		run_verify --profile khoist --publisher-repository devantler-tech/khoist ||
+			fail 'the exact tagged KHoist workflow was rejected'
+		jq -e '.publisherRepository == "devantler-tech/khoist" and .publisherSHA == .sourceSHA' \
+			"$work/result/release.json" >/dev/null || fail 'tagged workflow provenance was lost'
+		base=("${saved_base[@]}")
+	fi
 	export TEST_IMAGE_SIGNER=$legacy_image_signer
 	for boundary in TEST_CALLER_REPOSITORY TEST_IMAGE_REPOSITORY TEST_CHART_REPOSITORY TEST_CHART_SIGNER; do
 		saved=${!boundary}

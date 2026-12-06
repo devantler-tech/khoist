@@ -229,10 +229,6 @@ func registryProduct() *datav1alpha1.DataProduct {
 				ContractURL: "https://example.test/customer-catalog/openapi.json",
 				MediaType:   "application/json",
 			}},
-			UI: &datav1alpha1.ProductUI{
-				URL:   "https://example.test/customer-catalog/ui",
-				Title: "Explore customer data",
-			},
 		},
 		Status: datav1alpha1.DataProductStatus{
 			Conditions: []metav1.Condition{{

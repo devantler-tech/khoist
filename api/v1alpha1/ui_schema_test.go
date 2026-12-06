@@ -5,13 +5,11 @@ import (
 	"testing"
 
 	"k8s.io/kube-openapi/pkg/validation/spec"
-	"k8s.io/kube-openapi/pkg/validation/strfmt"
-	"k8s.io/kube-openapi/pkg/validation/validate"
 	"sigs.k8s.io/yaml"
 )
 
-// TestUIContractSchema ensures API admission preserves and constrains declared UI permissions.
-func TestUIContractSchema(t *testing.T) {
+// TestDataProductSchemaOmitsUI verifies that generated API artifacts exclude the retired declaration.
+func TestDataProductSchemaOmitsUI(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("../../config/crd/bases/data.devantler.tech_dataproducts.yaml")
 	if err != nil {
@@ -29,39 +27,16 @@ func TestUIContractSchema(t *testing.T) {
 	if err := yaml.Unmarshal(data, &crd); err != nil {
 		t.Fatal(err)
 	}
-	ui := crd.Spec.Versions[0].Schema.OpenAPI.Properties["spec"].Properties["ui"]
-	contract, exists := ui.Properties["contract"]
-	if !exists {
-		t.Fatal("UI contract permissions are pruned by the installed CRD")
+	if len(crd.Spec.Versions) == 0 {
+		t.Fatal("generated DataProduct schema lacks versions")
 	}
-	for _, tc := range []struct {
-		name, version, origin, capability string
-		valid                             bool
-	}{
-		{"valid", "data-product-ui/v1", "https://catalog.example", "status", true},
-		{"port", "data-product-ui/v1", "https://catalog.example:8443", "resize", true},
-		{"appearance", "data-product-ui/v2", "https://catalog.example", "appearance", true},
-		{"version", "v2", "https://catalog.example", "status", false},
-		{"wildcard", "data-product-ui/v1", "*", "status", false},
-		{"path", "data-product-ui/v1", "https://catalog.example/path", "status", false},
-		{"http", "data-product-ui/v1", "http://catalog.example", "status", false},
-		{"credentials", "data-product-ui/v1", "https://user@catalog.example", "status", false},
-		{"capability", "data-product-ui/v1", "https://catalog.example", "credentials", false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			err := validate.AgainstSchema(
-				&contract,
-				map[string]any{
-					"apiVersion":   tc.version,
-					"hostOrigins":  []any{tc.origin},
-					"capabilities": []any{tc.capability},
-				},
-				strfmt.Default,
-			)
-			if (err == nil) != tc.valid {
-				t.Fatalf("admission=%v, want valid=%t", err, tc.valid)
-			}
-		})
+	for _, version := range crd.Spec.Versions {
+		property, ok := version.Schema.OpenAPI.Properties["spec"]
+		if !ok {
+			t.Fatal("generated DataProduct schema lacks spec")
+		}
+		if _, exists := property.Properties["ui"]; exists {
+			t.Fatal("generated DataProduct schema still declares spec.ui")
+		}
 	}
 }

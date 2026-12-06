@@ -2,21 +2,34 @@
 # Sourced only inside the disposable source acceptance harness.
 : "${repo_root:?run through tests/source/run.sh}" "${test_dir:?run through tests/source/run.sh}"
 
-# ui_admission_schema applies a verified chart's CRD without replacing its identity or stored version.
+# ui_admission_schema applies a verified released or candidate schema and preserves its identity.
 ui_admission_schema() {
-	local chart=$1 rejecting=$2 uid=$3
-	helm show crds "$chart" >"$test_dir/ui-admission-schema.yaml"
+	local source=$1 expected=$2 uid=$3
+	if [[ $source == *.raw ]]; then
+		cp "$source" "$test_dir/ui-admission-schema.yaml"
+	else
+		helm show crds "$source" >"$test_dir/ui-admission-schema.yaml"
+	fi
 	publication_kube apply -f "$test_dir/ui-admission-schema.yaml" >/dev/null
+	ui_admission_readback "$expected" "$uid"
+}
+
+ui_admission_readback() {
+	local expected=$1 uid=$2
+	case $expected in legacy | ratcheted | removed) ;; *) return 2 ;; esac
 	publication_kube wait crd/dataproducts.data.devantler.tech --for=condition=Established --timeout=60s >/dev/null
 	publication_kube get crd/dataproducts.data.devantler.tech -o json | jq -e \
-		--arg uid "$uid" --argjson rejecting "$rejecting" '
+		--arg uid "$uid" --arg expected "$expected" '
     .metadata.uid == $uid and .status.storedVersions == ["v1alpha1"] and
     (.spec.versions | length == 1) and (.spec.versions[0] |
       .name == "v1alpha1" and .served == true and .storage == true and
-      (.schema.openAPIV3Schema.properties.spec.properties.ui as $ui |
-        $ui.type == "object" and
-        (any($ui["x-kubernetes-validations"][]?;
-          .rule == "false" and .message == "API-only products do not support spec.ui; remove it")) == $rejecting))' >/dev/null
+      (.schema.openAPIV3Schema.properties.spec.properties |
+        if $expected == "removed" then (has("ui") | not)
+        else .ui.type == "object" and
+          (any(.ui["x-kubernetes-validations"][]?;
+            .rule == "false" and .message == "API-only products do not support spec.ui; remove it")) ==
+          ($expected == "ratcheted")
+        end))' >/dev/null
 }
 
 # ui_admission_product_snapshot preserves status content while real rollout transition clocks may advance.
@@ -29,8 +42,7 @@ ui_admission_product_snapshot() {
 	publication_kube get dataproduct existing-export -o json | jq -Se '
     . as $product |
     select((.metadata.uid | type == "string" and length > 0) and .metadata.deletionTimestamp == null and
-      .spec.ui.url == "https://data.example.com/legacy" and
-      .spec.ui.title == "Legacy admission fixture" and
+      (.spec | has("ui") | not) and
       .status.observedGeneration == .metadata.generation and
       any(.status.conditions[]; .type == "Ready" and .status == "True") and
       any(.status.conditions[]; .type == "ConnectorReady" and .status == "True") and
@@ -59,27 +71,24 @@ ui_admission_release_lifecycle() {
 	local release_dir=$test_dir/ui-admission-release allowance image runtime version revision crd_uid saved_revision=0 previous_revision=0 phase
 	allowance=$(publication_budget)
 	((allowance <= 180)) || allowance=180
-	bash "$repo_root/scripts/verify-release-artifacts.sh" --profile khoist --tag v8.0.0 \
-		--source-sha f8025c710b76d3809870176cf1fcd0c75ff8ff32 \
-		--image-digest sha256:633fcc5efde4b0023e612e5a2dae6ce3aa3eb8a2800ed5cf152f0efc486e1a43 \
-		--chart-digest sha256:d9eb5e1c3f16113d5e513110683c5158ca3aa03afd24d643e2ff59dd67160d61 \
-		--publisher-repository devantler-tech/.github --publisher-sha 467f07582436a26b62cf4aa756423512f85ba0c0 \
+	bash "$repo_root/scripts/verify-release-artifacts.sh" --profile khoist --tag v9.0.15 \
+		--source-sha 90945400307a30a9de5c56aae11b6b7e8e692065 \
+		--image-digest sha256:e19eebc960af47442b583ff547fcf1ecef80cc574c1825599485fc93669a7764 \
+		--chart-digest sha256:56bcec6934e9ae1564928de6b0e145a18c7948c3566de5abd676782506f6037f \
+		--publisher-repository devantler-tech/khoist --publisher-sha 90945400307a30a9de5c56aae11b6b7e8e692065 \
 		--platform linux/amd64 --output-dir "$release_dir" --timeout "$allowance"
-	jq -se 'length == 1 and (.[0] | .complete == true and .tag == "v8.0.0" and
-    .releaseProfile == "khoist" and .sourceSHA == "f8025c710b76d3809870176cf1fcd0c75ff8ff32" and
-    .imageDigest == "sha256:633fcc5efde4b0023e612e5a2dae6ce3aa3eb8a2800ed5cf152f0efc486e1a43" and
-    .chartDigest == "sha256:d9eb5e1c3f16113d5e513110683c5158ca3aa03afd24d643e2ff59dd67160d61" and
-    .publisherRepository == "devantler-tech/.github" and
-    .publisherSHA == "467f07582436a26b62cf4aa756423512f85ba0c0" and .platform == "linux/amd64")' "$release_dir/release.json" >/dev/null
+	jq -se 'length == 1 and (.[0] | .complete == true and .tag == "v9.0.15" and
+    .releaseProfile == "khoist" and .sourceSHA == "90945400307a30a9de5c56aae11b6b7e8e692065" and
+    .imageDigest == "sha256:e19eebc960af47442b583ff547fcf1ecef80cc574c1825599485fc93669a7764" and
+    .chartDigest == "sha256:56bcec6934e9ae1564928de6b0e145a18c7948c3566de5abd676782506f6037f" and
+    .publisherRepository == "devantler-tech/khoist" and
+    .publisherSHA == .sourceSHA and .platform == "linux/amd64")' "$release_dir/release.json" >/dev/null
 	crd_uid=$(publication_kube get crd/dataproducts.data.devantler.tech -o json | jq -er '.metadata.uid | select(length > 0)')
-	# Only the owned fixture temporarily restores the released contract to seed pre-existing UI.
-	ui_admission_schema "$release_dir/release-chart.tgz" false "$crd_uid"
-	publication_kube patch dataproduct existing-export --type=merge \
-		-p '{"spec":{"ui":{"url":"https://data.example.com/legacy","title":"Legacy admission fixture"}}}' >/dev/null
+	ui_admission_schema "$release_dir/release-chart.tgz" ratcheted "$crd_uid"
 
 	for phase in baseline candidate rollback restored; do
 		if [[ $phase == baseline || $phase == rollback ]]; then
-			version=8.0.0
+			version=9.0.15
 			image=$(jq -er '.imageReference' "$release_dir/release.json")
 			runtime=$(jq -er '.runtimeDigest' "$release_dir/release.json")
 		else
@@ -88,7 +97,7 @@ ui_admission_release_lifecycle() {
 			runtime=$product_digest
 		fi
 		if [[ $phase == candidate ]]; then
-			ui_admission_schema "$candidate_chart" true "$crd_uid"
+			ui_admission_schema "$candidate_chart" removed "$crd_uid"
 			ui_admission_product_snapshot after-crd-apply
 		fi
 		if [[ $phase == rollback ]]; then
@@ -106,23 +115,21 @@ ui_admission_release_lifecycle() {
 		((revision > previous_revision))
 		if [[ $phase == baseline ]]; then
 			saved_revision=$revision
+			publication_helm get manifest dpc --revision "$revision" >"$test_dir/ui-admission-baseline-manifest.yaml"
 		else
-			# Helm rollback must leave the delivered rejecting CRD installed.
-			publication_kube get crd/dataproducts.data.devantler.tech -o json | jq -e --arg uid "$crd_uid" '
-        .metadata.uid == $uid and .status.storedVersions == ["v1alpha1"] and
-        any(.spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.ui["x-kubernetes-validations"][]?;
-          .rule == "false" and .message == "API-only products do not support spec.ui; remove it")' >/dev/null
+			# Helm rollback retains the candidate CRD and restores the baseline workload manifest.
+			ui_admission_readback removed "$crd_uid"
+			if [[ $phase == rollback ]]; then
+				publication_helm get manifest dpc --revision "$revision" >"$test_dir/ui-admission-rollback-manifest.yaml"
+				cmp "$test_dir/ui-admission-baseline-manifest.yaml" "$test_dir/ui-admission-rollback-manifest.yaml"
+			fi
 		fi
-		wait_for "signed Stage 1 $phase preserves current product readiness" 240 readiness True true
+		wait_for "UI schema removal $phase preserves current product readiness" 240 readiness True true
 		installed_observation "ui-admission-$phase" "$image" "$runtime" KHoist
 		installed_query_check
-		# Exercise real ratcheting after every candidate/rollback revision without altering the spec.
 		publication_kube annotate dataproduct existing-export "example.com/admission-phase=$phase" --overwrite >/dev/null
 		ui_admission_product_snapshot "$phase"
 		previous_revision=$revision
-		echo "PASS: signed v8 Stage 1 $phase revision $revision preserves legacy UI, product identity, specification, status and live readiness"
+		echo "PASS: signed Stage 1 to Stage 2 $phase revision $revision preserves product identity, specification, status and live readiness"
 	done
-	publication_kube patch dataproduct existing-export --type=json -p '[{"op":"remove","path":"/spec/ui"}]' >/dev/null
-	wait_for 'Stage 1 legacy removal retains current readiness' 240 readiness True true
-	installed_query_check
 }

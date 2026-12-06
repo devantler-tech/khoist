@@ -41,10 +41,6 @@ func TestRegistryOpensPublicAPIOnExplicitAction(t *testing.T) {
 				ContractURL: productServer.URL + "/openapi.json",
 				MediaType:   "application/json",
 			}},
-			UI: &datav1alpha1.ProductUI{
-				Title: "Explore harbour observations",
-				URL:   productServer.URL + "/ui",
-			},
 		},
 		Status: datav1alpha1.DataProductStatus{Conditions: []metav1.Condition{{
 			Type:    datav1alpha1.ConditionReady,

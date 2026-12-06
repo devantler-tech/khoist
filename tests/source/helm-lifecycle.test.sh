@@ -257,6 +257,10 @@ publication_kube() {
   printf '{"metadata":{"uid":"crd-1"},"spec":{}}\n'
   return
  fi
+ if [[ $1 == apply && $2 == -f && $3 == "$test_dir/ui-admission-schema.yaml" ]]; then
+  touch "$PUBLICATION_TEST_WORK/receipt-used"
+  exit 77
+ fi
  exit 99
 }
 case "$1" in
@@ -401,7 +405,7 @@ echo 'UI-free stored/live snapshot controls reject legacy UI, changed outputs, r
 # A real workload rollout may advance condition transition times. Preserve every
 # other status value, and require exact status bytes for a schema-only change.
 jq -n '{metadata:{uid:"stage1-product",generation:2},
-  spec:{ui:{url:"https://data.example.com/legacy",title:"Legacy admission fixture"},name:"Retained product"},
+  spec:{name:"Retained product"},
   status:{observedGeneration:2,conditions:[
     {type:"Ready",status:"True",reason:"Ready",message:"Ready",observedGeneration:2,lastTransitionTime:"2026-10-27T07:00:00Z"},
     {type:"ConnectorReady",status:"True",reason:"Available",message:"Available",observedGeneration:2,lastTransitionTime:"2026-10-27T07:00:00Z"}]}}' \

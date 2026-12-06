@@ -39,7 +39,6 @@ func lineageFixture(
 	root.Spec.Name = "Coastal summary"
 	root.Spec.ID = "https://catalog.example.test/products/root"
 	root.Spec.Owner.URL = "https://catalog.example.test/owners/coastal"
-	root.Spec.UI = nil
 	root.Spec.Outputs[0].MediaType = ""
 	root.Status.Conditions = []metav1.Condition{
 		{

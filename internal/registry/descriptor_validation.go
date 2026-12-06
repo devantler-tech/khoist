@@ -190,7 +190,7 @@ func validPublicHTTPS(value string) bool {
 }
 
 // validPublicUI retains publisher origin and protocol limits without granting host capabilities.
-func validPublicUI(ui datav1alpha1.ProductUI) bool {
+func validPublicUI(ui LegacyDescriptorUI) bool {
 	title := strings.TrimFunc(ui.Title, func(char rune) bool {
 		return unicode.IsSpace(char) || char == '\ufeff'
 	})
@@ -215,14 +215,10 @@ func validPublicUI(ui datav1alpha1.ProductUI) bool {
 		len(contract.Capabilities) > 3 {
 		return false
 	}
-	origins := make([]string, 0, len(contract.HostOrigins))
-	for _, origin := range contract.HostOrigins {
-		origins = append(origins, string(origin))
-	}
-	if _, err := config.UIHostOrigins(strings.Join(origins, ",")); err != nil {
+	if _, err := config.UIHostOrigins(strings.Join(contract.HostOrigins, ",")); err != nil {
 		return false
 	}
-	seen := make(map[datav1alpha1.UICapability]bool)
+	seen := make(map[string]bool)
 	for _, capability := range contract.Capabilities {
 		if seen[capability] ||
 			(capability != "status" && capability != "resize" && (capability != "appearance" || contract.APIVersion != "data-product-ui/v2")) {

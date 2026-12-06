@@ -116,7 +116,6 @@ func TestTraceMaximumDepth(t *testing.T) {
 				product.Namespace = "products"
 				product.Name = fmt.Sprintf("level-%d", depth)
 				product.Spec.ID = "urn:example:" + product.Name
-				product.Spec.UI = nil
 				ref := data.ProductReference{
 					Name:   fmt.Sprintf("level-%d", depth+1),
 					Output: product.Spec.Outputs[0].Name,
