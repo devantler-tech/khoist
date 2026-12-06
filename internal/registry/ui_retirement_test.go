@@ -79,7 +79,8 @@ func TestPublisherPreviewOmitsLegacyUI(t *testing.T) {
 	historical.UI = &LegacyDescriptorUI{
 		URL: "https://example.test/customer-catalog/ui", Title: "Explore customer data",
 		Contract: &LegacyDescriptorUIContract{
-			APIVersion: "data-product-ui/v2", HostOrigins: []string{"https://registry.example.test"},
+			APIVersion:   "data-product-ui/v2",
+			HostOrigins:  []string{"https://registry.example.test"},
 			Capabilities: []string{"status", "resize", "appearance"},
 		},
 	}

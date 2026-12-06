@@ -431,7 +431,9 @@ func releasedStageOne(t *testing.T) extv1.CustomResourceDefinition {
 	raw, err := os.ReadFile("testdata/khoist-v9.0.15-crd.raw")
 	check(t, err)
 	hash := sha256.Sum256(raw)
-	if hex.EncodeToString(hash[:]) != "787f8529ef3dcd6b4cd4a384d73beb1c47af8cbea79c21aff853674fa893e42e" {
+	if hex.EncodeToString(
+		hash[:],
+	) != "787f8529ef3dcd6b4cd4a384d73beb1c47af8cbea79c21aff853674fa893e42e" {
 		t.Fatal("released v9.0.15 CRD fixture identity changed")
 	}
 	var stageOne extv1.CustomResourceDefinition
@@ -785,7 +787,12 @@ func TestRemovedUIAdmission(t *testing.T) {
 		metav1.CreateOptions{FieldValidation: "Warn"})
 	check(t, err)
 	stored := f.get(created.GetName())
-	if _, present, err := unstructured.NestedFieldNoCopy(stored.Object, "spec", "ui"); err != nil || present {
+	if _, present, err := unstructured.NestedFieldNoCopy(
+		stored.Object,
+		"spec",
+		"ui",
+	); err != nil ||
+		present {
 		t.Fatalf("the old client persisted UI: found=%t, err=%v", present, err)
 	}
 	f.seedStatus(created.GetName())
@@ -807,7 +814,8 @@ func (f *fixture) assertUIFieldUnknown() {
 		func(ctx context.Context) (bool, error) {
 			_, err := f.products.Create(ctx, product("strict-ui-control", true),
 				metav1.CreateOptions{DryRun: []string{metav1.DryRunAll}, FieldValidation: "Strict"})
-			if apierrors.IsBadRequest(err) && strings.Contains(err.Error(), `unknown field "spec.ui"`) {
+			if apierrors.IsBadRequest(err) &&
+				strings.Contains(err.Error(), `unknown field "spec.ui"`) {
 				return true, nil
 			}
 			if rejected(err, "spec.ui", policyMessage) {
