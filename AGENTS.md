@@ -12,30 +12,7 @@ The minimum Go version is declared only in `go.mod`. The public roadmap is GitHu
 
 ## Repository structure
 
-- `api/v1alpha1/` — versioned Kubernetes API types and generated deep-copy code.
-- `internal/controller/` — dependency-aware `DataProduct` reconciliation.
-- `internal/provisioner/v1/` — versioned, read-only provisioner observation contract.
-- `internal/provider/v1/` — versioned engine dispatch and read-only CloudNativePG, Percona MongoDB and ArangoDB observation.
-- `internal/connector/v1/` — versioned Deployment observation with bounded, uncached, exact-name reads.
-- `internal/registry/` — read-only descriptor API and reference registry UI.
-- `internal/catalog/` — default-off DCAT 3 JSON-LD projection of publisher-declared datasets.
-- `internal/dataspace/` and `cmd/dsp-catalog/` — default-off offline DSP catalog export from explicit public provider bindings; no network or Kubernetes access.
-- `internal/preflight/` and `cmd/product-check/` — default-off local publisher validation using the embedded delivered CRD and bounded public descriptor preview.
-- `web/` — shared bounded metadata validators and offline publisher-review assets.
-- `website/` — Astro/Starlight user documentation for `khoist.devantler.tech`; `docs/` retains engineering contracts and ADRs.
-- `cmd/publisher-review/` — independent default-off publisher report host; presentation and discovery flags have no effect.
-- `cmd/ui-kit/` — deprecated default-off UI compatibility host; its publisher route remains available during migration.
-- `internal/portablehost/` — shared TLS/gateway listener, bounded health and graceful shutdown for both static hosts.
-- `internal/demoproduct/` and `cmd/demo-product/` — independent harbour reference and standard live KSail release interfaces, with default-off optional catalog publication.
-- `internal/httpsource/` and `cmd/http-source/` — default-off, Secret-configured read-only HTTPS JSON export connector with separate query and management listeners.
-- `internal/contractprobe/` and `cmd/contract-probe/` — independent credential-free HTTPS contract reachability with bounded requests and management-only endpoints.
-- `pkg/featureflag/` — OpenFeature boundary; provisioned sources, connector readiness, contract readiness, composition and DCAT publication are default-off. The registry workspace is always available.
-- `config/crd/bases/` and `config/rbac/` — generated Kubernetes manifests.
-- `charts/data-product-controller/` — installable controller, CRD, routing, and demo product.
-- `deploy/` — signed controller manifest artifact published with each release.
-- `examples/api-consumer/` — opt-in, standard-library Harbour API consumer with caller-selected metadata and an independently approved endpoint.
-- `docs/adr/` — architectural decisions.
-- `main.go` — controller manager and registry process.
+The annotated map of every package, command and folder is in [CONTRIBUTING.md](CONTRIBUTING.md#where-the-code-lives).
 
 `CLAUDE.md` and `GEMINI.md` each contain the heading `# Agent instructions`, one blank line and a single `@AGENTS.md` include.
 Do not copy instructions into them; `scripts/validate-agent-shims.test.sh` enforces that exact shape in CI.
@@ -178,29 +155,13 @@ from the repository root. Check navigation, search, keyboard focus and both them
 Keep user guidance accurate about default-off features and adoption limits. Existing `docs/` files
 remain the detailed engineering reference; link to them rather than copying their contracts.
 
-The required AGE image job builds `images/postgresql-age`, starts PostgreSQL 17.11 with AGE
-preloaded, and runs `tests/provider/age-image-bootstrap.sh` as UID 26 against a read-only
-container root. Repeat the same test after changing its base, archive, compiler or extension
-pins. Keep the Apache checksum and detached signature verification, CNPG executables, synthetic
-acceptance credentials, and denial checks. See `docs/postgresql-age-image.md`.
-
-The required CI source-integration matrix runs `bash tests/source/run.sh` in seven isolated
-ephemeral KSail clusters with enforced NetworkPolicy. It requires Docker and several
-gigabytes of free disk space; hosted execution supplies the real-cluster evidence
-when the local environment cannot run it. See `docs/source-integration-tests.md`.
-
-The required native Document job separately runs `bash tests/provider/percona.sh`
-against the real pinned Percona operator. Its independent database-client fixture
-has a separate Go module and must be tested explicitly. See `docs/real-document-acceptance.md`.
-
-The required native Graph job runs `bash tests/provider/arango.sh` against the real
-pinned ArangoDB operator. It requires authenticated traversal, specific authorization denials
-and retained member recovery with operator-written readiness. See `docs/real-graph-acceptance.md`.
-
-The required PostgreSQL model job runs `bash tests/provider/postgres.sh` with the pinned
-CloudNativePG operator and signed owned AGE image. It exercises native SQL, hybrid JSONB and
-hybrid Graph queries, exact grant denials, password rotation and retained database lifecycle.
-See `docs/real-postgresql-acceptance.md`.
+Five required jobs start real clusters or databases: the AGE image job, the seven-cluster source-integration
+matrix, and native Document, Graph and PostgreSQL model acceptance. They need Docker and several gigabytes of
+disk, so hosted CI supplies their evidence. [CONTRIBUTING.md](CONTRIBUTING.md#checks-that-hosted-ci-runs-for-you)
+links each job's guide. After changing the base, archive, compiler or extension pins of `images/postgresql-age`,
+rerun `tests/provider/age-image-bootstrap.sh`, and keep its Apache checksum and detached signature
+verification, CNPG executables, synthetic acceptance credentials and denial checks. The Document job's
+database-client fixture is a separate Go module: the last command in the list above tests it.
 
 API type or marker changes require deep-copy code, CRDs, and RBAC to be regenerated with controller-tools v0.23.0. Distribute the generated CRD to the chart and release artifact; all three copies must remain identical:
 
