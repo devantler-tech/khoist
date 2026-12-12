@@ -4,7 +4,7 @@ set -euo pipefail
 
 image=${1:?provide the application image}
 [[ $# == 1 && "$image" =~ ^[a-zA-Z0-9][a-zA-Z0-9./_:@-]+$ ]] || exit 1
-for tool in docker curl openssl timeout; do
+for tool in docker curl openssl tar timeout; do
 	command -v "$tool" >/dev/null || {
 		echo "missing prerequisite: $tool" >&2
 		exit 1
@@ -24,6 +24,17 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+container_id=$(docker create "$image")
+docker export "$container_id" | tar -tf - >"$test_dir/image-paths"
+grep -Eq '^(\./)?publisher-review$' "$test_dir/image-paths"
+if grep -Eq '^(\./)?ui-kit/?$' "$test_dir/image-paths"; then
+	echo 'release image still contains the retired /ui-kit entry point' >&2
+	exit 1
+fi
+docker rm "$container_id" >/dev/null
+container_id=''
+
 mkdir "$test_dir/tls"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
 	-keyout "$test_dir/tls/key.pem" -out "$test_dir/tls/cert.pem" \

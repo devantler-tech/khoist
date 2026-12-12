@@ -42,31 +42,14 @@ application or a separate data-plane service.
 
 ## Compatibility boundary
 
-Legacy `v1alpha1` UI declarations and descriptor fields remain accepted as
-bounded metadata. They grant no execution capability in the registry. The
-registry's legacy presentation configuration keys are always false, regardless
-of old flag settings. Metadata validation remains strict, including the shared
-literal public HTTPS and closed declaration profile.
+Historical descriptors and publisher reports accept bounded legacy UI metadata
+using the literal public HTTPS and closed declaration profile. The served
+`v1alpha1` contract follows [ADR 0024](0024-retire-legacy-ui-declaration-within-v1alpha1.md).
 
-The product-session runtime and Harbour presentation entrypoint are absent. Legacy
-UI declarations remain bounded metadata without active grants or messaging. The
-independent KSail release browser consumes its fixed public API directly and sends
-no parent messages. The independent publisher-review application has its own
-publisher-review executable in the existing signed image.
-Its report handler accepts only the publisher-preflight gate and inert assets.
-The old ui-kit publisher route remains available; observing consuming deployments
-switch to the new entrypoint is required before removing that executable.
-
-Removing those public fields, protocols, flags and workloads requires a
-versioned migration, generated schemas, signed release artifacts and coordinated
-Platform GitOps adoption. That work is tracked in
-[#390](https://github.com/devantler-tech/khoist/issues/390),
-with contract/runtime retirement in
-[#392](https://github.com/devantler-tech/khoist/issues/392) and
-production adoption in
-[platform#4890](https://github.com/devantler-tech/platform/issues/4890).
-The registry change alone does not establish complete migration or production
-acceptance.
+The KSail release browser consumes its fixed public API directly. The signed
+application image ships the independent `publisher-review` executable. Its
+report handler honors the publisher-preflight gate and serves inert assets.
+[Platform uses the standalone publisher](https://github.com/devantler-tech/platform/issues/4890#issuecomment-7445254804).
 
 Disposable acceptance installs the actual signed UI-free v5.0.0 release and
 restores both its running workloads and its product declarations from stored
