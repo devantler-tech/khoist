@@ -9,6 +9,28 @@ Review release notes for Kubernetes API and retained compatibility changes.
 The current chart requires Kubernetes **1.35 or newer**. Confirm the selected release's
 `kubeVersion` against your cluster before applying its CRD or upgrading workloads.
 
+## Remove legacy UI declarations
+
+When upgrading from KHoist v9 or earlier to v10 or later, remove `spec.ui` from your
+GitOps definitions and reconcile those changes while the older CRD is still installed.
+Keep the existing DataProducts and their identities. The v10 and later CRDs omit the field.
+
+From the target cluster, use a Kubernetes identity that can list DataProducts across
+all namespaces. List any remaining declarations by namespace and name:
+
+```bash
+set -o pipefail
+kubectl get dataproducts.data.devantler.tech --all-namespaces -o json \
+  | jq -r '.items[] | select(.spec | has("ui")) | [.metadata.namespace, .metadata.name] | @tsv'
+```
+
+Proceed only after the command succeeds and lists no products. Previously exported
+version 1 descriptors with legacy UI metadata remain readable.
+
+If your target release is v9, follow the
+[v9 upgrade and recovery procedure](https://github.com/devantler-tech/khoist/blob/3d54a180f108b62e2eaf8c42a7d6e253456fe3ed/docs/ui-admission-upgrade.md).
+That release retains the field so existing declarations can be removed before the v10 upgrade.
+
 ## Apply the delivered CRD
 
 Helm installs files in `crds/` on first installation. It does not upgrade or delete
@@ -20,18 +42,11 @@ upgrading workloads:
 ```bash
 helm show crds oci://ghcr.io/devantler-tech/charts/khoist \
   --version '<version>' | kubectl apply -f -
+kubectl wait crd/dataproducts.data.devantler.tech --for=condition=Established --timeout=60s
 ```
 
-The API is `v1alpha1`. Do not remove fields, downgrade a schema or delete the CRD
-as a troubleshooting shortcut. A workload rollback does not roll back the CRD.
-
-The Stage 1 UI retirement keeps the field typed but rejects new, added or changed
-`spec.ui`. Unchanged legacy declarations survive unrelated edits and can be
-removed. After applying this release's CRD, read it back and verify the rejecting
-rule at `spec.ui` and the unchanged `[v1alpha1]` stored version. Restoring UI writes
-requires explicitly applying the previous verified release's full CRD; a Helm
-rollback alone keeps the newer rejection policy. Follow the
-[Stage 1 upgrade and recovery procedure](https://github.com/devantler-tech/khoist/blob/3d54a180f108b62e2eaf8c42a7d6e253456fe3ed/docs/ui-admission-upgrade.md).
+For v10 or later, read the installed CRD and confirm that the served `v1alpha1`
+schema omits `spec.ui` and that `status.storedVersions` is still `["v1alpha1"]`.
 
 ## Upgrade workloads
 
@@ -65,6 +80,8 @@ Verify any optional feature your deployment enables.
 
 For a failed workload upgrade, restore the recorded chart, digest and values through
 your platform's deployment workflow. Handle schema recovery separately after reviewing
-the old release's supported fields. The
+the old release's supported fields. Helm rollback leaves the installed CRD in place.
+If schema recovery is needed, explicitly reapply the previous verified release's full
+CRD and read it back. Preserve the existing CRD and DataProducts. The
 [installed lifecycle reference](https://github.com/devantler-tech/khoist/blob/main/docs/installed-source-lifecycle.md)
 explains the repository's controlled upgrade, rollback and retained-source evidence.

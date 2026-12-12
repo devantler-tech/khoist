@@ -1,6 +1,8 @@
-# Stage 1: stop new UI declarations
+# Upgrade to KHoist v9 before removing the UI field
 
-This major release rejects new, added or changed `spec.ui` declarations. Remove
+For v10 and later, use the [current upgrade guide](https://khoist.devantler.tech/guides/upgrade/#remove-legacy-ui-declarations).
+
+KHoist v9 rejects new, added or changed `spec.ui` declarations. Remove
 the field from publisher input. An unchanged legacy declaration remains stored,
 survives unrelated edits and can be removed. Once removed, it cannot be added
 again. API-only products use named outputs; the registry does not execute UI code.
@@ -62,7 +64,5 @@ schema back. Preserve the existing CRD identity and stored `v1alpha1` version;
 do not delete/recreate the CRD or its products. Returning to this release requires
 explicitly applying this release's CRD again.
 
-The admission and disposable Helm lifecycle tests verify this boundary. They do
-not establish production adoption. Field removal remains a separate major release
-under [ADR 0024](adr/0024-retire-legacy-ui-declaration-within-v1alpha1.md), gated on
-complete zero-UI inventories and consumer adoption.
+The admission and disposable Helm lifecycle tests verify this boundary. Field removal
+shipped in KHoist v10 under [ADR 0024](adr/0024-retire-legacy-ui-declaration-within-v1alpha1.md).

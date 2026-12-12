@@ -16,8 +16,7 @@ It ships in the existing signed application image and binds no presentation or
 discovery flags. It requires no product UI permission, Kubernetes client,
 network connection, or application framework. Shared transport code preserves
 TLS by default, explicit private gateway HTTP, bounded health and graceful shutdown.
-The deprecated ui-kit publisher route remains compatible until consuming
-deployment migration has been observed.
+[The production deployment uses the standalone publisher-review executable](https://github.com/devantler-tech/platform/issues/4890#issuecomment-7445254804).
 
 The browser accepts only bounded v2 reports. It checks duplicate decoded keys, integral
 numbers, closed shapes, source positions, retained diagnostic counts, feature-set unions,
