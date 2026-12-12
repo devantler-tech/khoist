@@ -43,7 +43,7 @@ Packaged command checks include the dedicated publisher-review binary in both TL
 and private gateway HTTP mode. They exercise its existing release gate in all
 three configured states, disabled compatibility routes, process health and graceful
 termination as the image's nonroot user with a read-only root filesystem. The
-legacy ui-kit smoke remains separate while deployments migrate.
+image inventory also checks that the retired executable is absent.
 
 The lifecycle job's catalog phase also installs two synthetic products, captures the
 actual enabled controller catalog through its explicit disposable context, and
