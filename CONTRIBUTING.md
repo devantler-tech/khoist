@@ -70,6 +70,32 @@ validation list on the pull request, except
 that a change limited to the reviewed browser test files runs the shorter set described in the
 [CI coverage note](docs/continuous-integration.md).
 
+### Where the code lives
+
+- `api/v1alpha1/` — versioned Kubernetes API types and generated deep-copy code.
+- `internal/controller/` — dependency-aware `DataProduct` reconciliation.
+- `internal/provisioner/v1/` — versioned, read-only provisioner observation contract.
+- `internal/provider/v1/` — versioned engine dispatch and read-only CloudNativePG, Percona MongoDB and ArangoDB observation.
+- `internal/connector/v1/` — versioned Deployment observation with bounded, uncached, exact-name reads.
+- `internal/registry/` — read-only descriptor API and reference registry UI.
+- `internal/catalog/` — default-off DCAT 3 JSON-LD projection of publisher-declared datasets.
+- `internal/dataspace/` and `cmd/dsp-catalog/` — default-off offline DSP catalog export from explicit public provider bindings; no network or Kubernetes access.
+- `internal/preflight/` and `cmd/product-check/` — default-off local publisher validation using the embedded delivered CRD and bounded public descriptor preview.
+- `web/` — shared bounded metadata validators and offline publisher-review assets.
+- `website/` — Astro/Starlight user documentation for `khoist.devantler.tech`; `docs/` retains engineering contracts and ADRs.
+- `cmd/publisher-review/` — independent default-off publisher report host; presentation and discovery flags have no effect.
+- `internal/portablehost/` — TLS/gateway listener, bounded health and graceful shutdown for publisher review.
+- `internal/demoproduct/` and `cmd/demo-product/` — independent harbour reference and standard live KSail release interfaces, with default-off optional catalog publication.
+- `internal/httpsource/` and `cmd/http-source/` — default-off, Secret-configured read-only HTTPS JSON export connector with separate query and management listeners.
+- `internal/contractprobe/` and `cmd/contract-probe/` — independent credential-free HTTPS contract reachability with bounded requests and management-only endpoints.
+- `pkg/featureflag/` — OpenFeature boundary; provisioned sources, connector readiness, contract readiness, composition and DCAT publication are default-off. The registry workspace is always available.
+- `config/crd/bases/` and `config/rbac/` — generated Kubernetes manifests.
+- `charts/data-product-controller/` — installable controller, CRD, routing, and demo product.
+- `deploy/` — signed controller manifest artifact published with each release.
+- `examples/api-consumer/` — opt-in, standard-library Harbour API consumer with caller-selected metadata and an independently approved endpoint.
+- `docs/adr/` — architectural decisions.
+- `main.go` — controller manager and registry process.
+
 ### Checks that hosted CI runs for you
 
 Some required checks start real, disposable Kubernetes clusters and databases. They need Docker
