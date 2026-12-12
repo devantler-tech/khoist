@@ -184,7 +184,7 @@ only to its own API. It passes no bearer token, Secret or Kubernetes identity to
 publishers, and never imports their JavaScript.
 
 The chart publishes named API interfaces. The served CRD omits `spec.ui`, and historical
-descriptor fields remain readable. Follow the [upgrade and rollback guide](docs/ui-admission-upgrade.md)
+descriptor fields remain readable. Follow the [upgrade and rollback guide](https://khoist.devantler.tech/guides/upgrade/)
 when updating a cluster. Use the independent [publisher-review application](docs/publisher-preflight.md)
 for offline report inspection.
 
@@ -353,16 +353,15 @@ even outside production, as does the optional contract probe. When reusing saved
 
 Updating the CRD is a manual step. Helm installs the chart's `crds/` directory on first install only
 and never updates or removes it on `helm upgrade`, so a release that changes the `DataProduct` schema
-does not reach clusters that already have the chart. Apply the new CRD before upgrading:
+does not reach clusters that already have the chart. Before applying the v10 or later CRD,
+[remove any remaining `spec.ui` declarations](https://khoist.devantler.tech/guides/upgrade/#remove-legacy-ui-declarations)
+from GitOps definitions and confirm that stored DataProducts in every namespace omit the field.
+Then apply the new CRD before upgrading workloads.
 
 ```bash
 helm show crds oci://ghcr.io/devantler-tech/charts/khoist --version <version> \
   | kubectl apply -f -
 ```
-
-The API-only `v1alpha1` schema removes `spec.ui`. Before applying it, verify that
-no stored DataProduct in any namespace declares the field and remove any remaining
-uses from GitOps manifests. Previously exported version 1 descriptors remain readable.
 
 The registry workspace is available by default on the registry listener. Public routing remains
 opt-in; the platform owns authentication and access policy.

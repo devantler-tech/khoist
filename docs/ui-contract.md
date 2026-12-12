@@ -16,7 +16,7 @@ session. See [API-only integration](adr/0023-api-only-product-integration.md) an
 
 A historical descriptor `ui` object may contain a public HTTPS URL, a title and a closed
 `contract` object. The served DataProduct CRD omits `spec.ui`. Follow the
-[explicit CRD upgrade and rollback procedure](ui-admission-upgrade.md).
+[current CRD upgrade and rollback procedure](https://khoist.devantler.tech/guides/upgrade/).
 
 - URLs follow the literal public HTTPS profile, with no credentials or fragments.
 - Titles are nonblank and contain at most 200 UTF-16 units; the standalone UI metadata limit is 16 KiB.
