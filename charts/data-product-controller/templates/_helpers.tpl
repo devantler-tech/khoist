@@ -12,6 +12,8 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
 {{- define "data-product-controller.image" -}}
 {{- if .Values.image.digest -}}
 {{ printf "%s@%s" .Values.image.repository .Values.image.digest }}
+{{- else if and .Values.image.releaseDigest (not .Values.image.tag) (eq .Values.image.repository "ghcr.io/devantler-tech/khoist") -}}
+{{ printf "%s@%s" .Values.image.repository .Values.image.releaseDigest }}
 {{- else -}}
 {{ printf "%s:%s" .Values.image.repository (.Values.image.tag | default (trimPrefix "v" .Chart.AppVersion)) }}
 {{- end -}}
