@@ -4,15 +4,37 @@
 
 KHoist (`devantler-tech/khoist`) is the cloud-native control plane for portable, composable data
 products. Its API describes ownership, standard query interfaces and dependencies between products. Consumers own their
-UIs. The controller observes metadata; it never stores product data or credentials. API-only integration is the accepted
-direction in `docs/adr/0023-api-only-product-integration.md`. Legacy UI metadata and the old publisher
-entrypoint remain deprecated compatibility pending versioned migration; product-session runtime is removed.
+UIs. The controller observes metadata. API-only integration is the accepted direction in
+`docs/adr/0023-api-only-product-integration.md`. Historical descriptors and publisher reports retain their
+bounded UI metadata. The standalone publisher-review command serves offline reports.
 
 The minimum Go version is declared only in `go.mod`. The public roadmap is GitHub issue [#1](https://github.com/devantler-tech/khoist/issues/1).
 
 ## Repository structure
 
-The annotated map of every package, command and folder is in [CONTRIBUTING.md](CONTRIBUTING.md#where-the-code-lives).
+- `api/v1alpha1/` — versioned Kubernetes API types and generated deep-copy code.
+- `internal/controller/` — dependency-aware `DataProduct` reconciliation.
+- `internal/provisioner/v1/` — versioned, read-only provisioner observation contract.
+- `internal/provider/v1/` — versioned engine dispatch and read-only CloudNativePG, Percona MongoDB and ArangoDB observation.
+- `internal/connector/v1/` — versioned Deployment observation with bounded, uncached, exact-name reads.
+- `internal/registry/` — read-only descriptor API and reference registry UI.
+- `internal/catalog/` — default-off DCAT 3 JSON-LD projection of publisher-declared datasets.
+- `internal/dataspace/` and `cmd/dsp-catalog/` — default-off offline DSP catalog export from explicit public provider bindings; no network or Kubernetes access.
+- `internal/preflight/` and `cmd/product-check/` — default-off local publisher validation using the embedded delivered CRD and bounded public descriptor preview.
+- `web/` — shared bounded metadata validators and offline publisher-review assets.
+- `website/` — Astro/Starlight user documentation for `khoist.devantler.tech`; `docs/` retains engineering contracts and ADRs.
+- `cmd/publisher-review/` — independent default-off publisher report host; presentation and discovery flags have no effect.
+- `internal/portablehost/` — TLS/gateway listener, bounded health and graceful shutdown for publisher review.
+- `internal/demoproduct/` and `cmd/demo-product/` — independent harbour reference and standard live KSail release interfaces, with default-off optional catalog publication.
+- `internal/httpsource/` and `cmd/http-source/` — default-off, Secret-configured read-only HTTPS JSON export connector with separate query and management listeners.
+- `internal/contractprobe/` and `cmd/contract-probe/` — independent credential-free HTTPS contract reachability with bounded requests and management-only endpoints.
+- `pkg/featureflag/` — OpenFeature boundary; provisioned sources, connector readiness, contract readiness, composition and DCAT publication are default-off. The registry workspace is always available.
+- `config/crd/bases/` and `config/rbac/` — generated Kubernetes manifests.
+- `charts/data-product-controller/` — installable controller, CRD, routing, and demo product.
+- `deploy/` — signed controller manifest artifact published with each release.
+- `examples/api-consumer/` — opt-in, standard-library Harbour API consumer with caller-selected metadata and an independently approved endpoint.
+- `docs/adr/` — architectural decisions.
+- `main.go` — controller manager and registry process.
 
 `CLAUDE.md` and `GEMINI.md` each contain the heading `# Agent instructions`, one blank line and a single `@AGENTS.md` include.
 Do not copy instructions into them; `scripts/validate-agent-shims.test.sh` enforces that exact shape in CI.
@@ -62,14 +84,10 @@ Do not copy instructions into them; `scripts/validate-agent-shims.test.sh` enfor
   redirect rejection, local-only filters, refresh/navigation cancellation and public-source CSP.
   The controller and workload never read release data, and no presentation messages reach a parent.
   Workload readiness does not establish GitHub availability. See `docs/ksail-releases.md`.
-- The delivered CRD retains typed legacy UI with a rejecting rule at `spec.ui`: creates, additions
-  and changes are denied, while unchanged stored UI ratchets through unrelated edits and can be
-  removed. Keep the field-level placement, message and v1alpha1 storage version. Historical publisher
-  reports retain their bounded UI metadata. Registry responses omit it; workspace configuration exposes
-  only discovery and lineage capabilities. No runtime evaluates `ui-contract` or `ui-appearance`;
-  product-session assets, grants and messaging are absent. Preserve the independent publisher-review
-  application, inert metadata validators and old `/ui-kit` publisher entrypoint until consuming
-  deployments switch. See `docs/ui-contract.md` and ADR 0023.
+- The served `v1alpha1` CRD omits `spec.ui`. Historical publisher reports retain their bounded UI
+  metadata. Registry responses omit it and workspace configuration exposes only discovery and lineage.
+  Preserve the independent publisher-review application and inert metadata validators. See
+  `docs/ui-contract.md` and ADR 0023.
 - The JSON registry is a convenience projection of Kubernetes resources, not a second source of truth.
 - Discovery browser clients validate the closed public descriptor before display or export.
   Keep bounded streamed UTF-8 parsing and navigation cancellation; metadata inspection must allow
@@ -155,13 +173,29 @@ from the repository root. Check navigation, search, keyboard focus and both them
 Keep user guidance accurate about default-off features and adoption limits. Existing `docs/` files
 remain the detailed engineering reference; link to them rather than copying their contracts.
 
-Five required jobs start real clusters or databases: the AGE image job, the seven-cluster source-integration
-matrix, and native Document, Graph and PostgreSQL model acceptance. They need Docker and several gigabytes of
-disk, so hosted CI supplies their evidence. [CONTRIBUTING.md](CONTRIBUTING.md#checks-that-hosted-ci-runs-for-you)
-links each job's guide. After changing the base, archive, compiler or extension pins of `images/postgresql-age`,
-rerun `tests/provider/age-image-bootstrap.sh`, and keep its Apache checksum and detached signature
-verification, CNPG executables, synthetic acceptance credentials and denial checks. The Document job's
-database-client fixture is a separate Go module: the last command in the list above tests it.
+The required AGE image job builds `images/postgresql-age`, starts PostgreSQL 17.11 with AGE
+preloaded, and runs `tests/provider/age-image-bootstrap.sh` as UID 26 against a read-only
+container root. Repeat the same test after changing its base, archive, compiler or extension
+pins. Keep the Apache checksum and detached signature verification, CNPG executables, synthetic
+acceptance credentials, and denial checks. See `docs/postgresql-age-image.md`.
+
+The required CI source-integration matrix runs `bash tests/source/run.sh` in seven isolated
+ephemeral KSail clusters with enforced NetworkPolicy. It requires Docker and several
+gigabytes of free disk space; hosted execution supplies the real-cluster evidence
+when the local environment cannot run it. See `docs/source-integration-tests.md`.
+
+The required native Document job separately runs `bash tests/provider/percona.sh`
+against the real pinned Percona operator. Its independent database-client fixture
+has a separate Go module and must be tested explicitly. See `docs/real-document-acceptance.md`.
+
+The required native Graph job runs `bash tests/provider/arango.sh` against the real
+pinned ArangoDB operator. It requires authenticated traversal, specific authorization denials
+and retained member recovery with operator-written readiness. See `docs/real-graph-acceptance.md`.
+
+The required PostgreSQL model job runs `bash tests/provider/postgres.sh` with the pinned
+CloudNativePG operator and signed owned AGE image. It exercises native SQL, hybrid JSONB and
+hybrid Graph queries, exact grant denials, password rotation and retained database lifecycle.
+See `docs/real-postgresql-acceptance.md`.
 
 API type or marker changes require deep-copy code, CRDs, and RBAC to be regenerated with controller-tools v0.23.0. Distribute the generated CRD to the chart and release artifact; all three copies must remain identical:
 
