@@ -4,9 +4,9 @@
 
 KHoist (`devantler-tech/khoist`) is the cloud-native control plane for portable, composable data
 products. Its API describes ownership, standard query interfaces and dependencies between products. Consumers own their
-UIs. The controller observes metadata; it never stores product data or credentials. API-only integration is the accepted
-direction in `docs/adr/0023-api-only-product-integration.md`. Legacy UI metadata and the old publisher
-entrypoint remain deprecated compatibility pending versioned migration; product-session runtime is removed.
+UIs. The controller observes metadata. API-only integration is the accepted direction in
+`docs/adr/0023-api-only-product-integration.md`. Historical descriptors and publisher reports retain their
+bounded UI metadata. The standalone publisher-review command serves offline reports.
 
 The minimum Go version is declared only in `go.mod`. The public roadmap is GitHub issue [#1](https://github.com/devantler-tech/khoist/issues/1).
 
@@ -24,8 +24,7 @@ The minimum Go version is declared only in `go.mod`. The public roadmap is GitHu
 - `web/` — shared bounded metadata validators and offline publisher-review assets.
 - `website/` — Astro/Starlight user documentation for `khoist.devantler.tech`; `docs/` retains engineering contracts and ADRs.
 - `cmd/publisher-review/` — independent default-off publisher report host; presentation and discovery flags have no effect.
-- `cmd/ui-kit/` — deprecated default-off UI compatibility host; its publisher route remains available during migration.
-- `internal/portablehost/` — shared TLS/gateway listener, bounded health and graceful shutdown for both static hosts.
+- `internal/portablehost/` — TLS/gateway listener, bounded health and graceful shutdown for publisher review.
 - `internal/demoproduct/` and `cmd/demo-product/` — independent harbour reference and standard live KSail release interfaces, with default-off optional catalog publication.
 - `internal/httpsource/` and `cmd/http-source/` — default-off, Secret-configured read-only HTTPS JSON export connector with separate query and management listeners.
 - `internal/contractprobe/` and `cmd/contract-probe/` — independent credential-free HTTPS contract reachability with bounded requests and management-only endpoints.
@@ -85,14 +84,10 @@ Do not copy instructions into them; `scripts/validate-agent-shims.test.sh` enfor
   redirect rejection, local-only filters, refresh/navigation cancellation and public-source CSP.
   The controller and workload never read release data, and no presentation messages reach a parent.
   Workload readiness does not establish GitHub availability. See `docs/ksail-releases.md`.
-- The delivered CRD retains typed legacy UI with a rejecting rule at `spec.ui`: creates, additions
-  and changes are denied, while unchanged stored UI ratchets through unrelated edits and can be
-  removed. Keep the field-level placement, message and v1alpha1 storage version. Historical publisher
-  reports retain their bounded UI metadata. Registry responses omit it; workspace configuration exposes
-  only discovery and lineage capabilities. No runtime evaluates `ui-contract` or `ui-appearance`;
-  product-session assets, grants and messaging are absent. Preserve the independent publisher-review
-  application, inert metadata validators and old `/ui-kit` publisher entrypoint until consuming
-  deployments switch. See `docs/ui-contract.md` and ADR 0023.
+- The served `v1alpha1` CRD omits `spec.ui`. Historical publisher reports retain their bounded UI
+  metadata. Registry responses omit it and workspace configuration exposes only discovery and lineage.
+  Preserve the independent publisher-review application and inert metadata validators. See
+  `docs/ui-contract.md` and ADR 0023.
 - The JSON registry is a convenience projection of Kubernetes resources, not a second source of truth.
 - Discovery browser clients validate the closed public descriptor before display or export.
   Keep bounded streamed UTF-8 parsing and navigation cancellation; metadata inspection must allow

@@ -1,6 +1,6 @@
 # Legacy UI metadata
 
-KHoist retains bounded legacy `v1alpha1` UI declarations and historical publisher descriptor fields.
+Historical publisher descriptors and reports can contain bounded legacy UI metadata.
 Registry list, detail and lineage responses omit product UI metadata.
 They grant no data access and activate no product code. The registry and publisher-review application
 never mount product frames, import publisher JavaScript or exchange presentation messages.
@@ -14,11 +14,9 @@ session. See [API-only integration](adr/0023-api-only-product-integration.md) an
 
 ## Accepted compatibility metadata
 
-An unchanged stored `spec.ui`, or a historical descriptor `ui` object, may contain a public HTTPS
-URL, a title and a closed `contract` object. The delivered Stage 1 schema rejects new UI declarations,
-additions and UI changes. Unrelated edits to an unchanged legacy object still work, and removing UI
-is allowed. Reintroducing it after removal is rejected. The field stays typed and no stored data is
-rewritten. Follow the [explicit CRD upgrade and rollback procedure](ui-admission-upgrade.md).
+A historical descriptor `ui` object may contain a public HTTPS URL, a title and a closed
+`contract` object. The served DataProduct CRD omits `spec.ui`. Follow the
+[current CRD upgrade and rollback procedure](https://khoist.devantler.tech/guides/upgrade/).
 
 - URLs follow the literal public HTTPS profile, with no credentials or fragments.
 - Titles are nonblank and contain at most 200 UTF-16 units; the standalone UI metadata limit is 16 KiB.
@@ -50,9 +48,8 @@ still pass closed shape, bound, provenance and declaration checks before display
 
 ## Adopt and recover
 
-Use a reviewed signed release and the normal GitOps deployment process. Existing `/ui-kit`
-deployments retain only the publisher route while consumers move to the dedicated
-`/publisher-review` executable. Its independent `publisher-preflight` gate remains default-off.
+Use a reviewed signed release and the normal GitOps deployment process.
+[Deploy the publisher-review executable](portable-ui-host.md) to inspect historical reports.
 
 Remove unused legacy chart/process settings from deployment-owned configuration. Runtime rollback
 uses an earlier verified immutable release; schema and stored-declaration migration have separate
