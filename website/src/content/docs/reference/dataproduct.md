@@ -28,13 +28,13 @@ Use the [complete example](/examples/harbour-product.yaml) for a metadata-only A
 Read [composition](/guides/compose-products/) and the linked source-provider contract
 before adding optional observations.
 
+Starting with KHoist v10, the served CRD omits `spec.ui`. Consumer applications use
+the named output APIs, and historical descriptors with legacy UI metadata remain
+readable. See the [upgrade guide](/guides/upgrade/#remove-legacy-ui-declarations) before
+upgrading an older installation.
+
 ## Public status
 
 Conditions distinguish aggregate readiness, source, connector, contract and composition
 observations. Inspect the generation and reason before acting.
 KHoist does not place records, credential values or database query results in status.
-
-The delivered CRD rejects new, added or changed `spec.ui`. Unchanged legacy
-declarations can still be edited in unrelated fields or have UI removed; the field
-is not pruned from stored objects. Consumer-owned applications integrate through
-the named output APIs. See the [upgrade guide](/guides/upgrade/).

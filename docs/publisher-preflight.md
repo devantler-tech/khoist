@@ -134,7 +134,7 @@ the original input or a live deployment.
 This is an offline migration check behind the existing default-off preflight gate.
 It uses the same rule delivered for Kubernetes creates, but cannot predict update
 ratcheting and establishes no live readiness or data access. See the
-[Stage 1 upgrade procedure](ui-admission-upgrade.md) before updating a cluster.
+[current upgrade guide](https://khoist.devantler.tech/guides/upgrade/) before updating a cluster.
 
 ## Review a selected bundle
 
