@@ -2,12 +2,12 @@
 
 The signed application image includes `/publisher-review`, an independent offline report host.
 Pin the verified release digest and run with the image’s nonroot user, a read-only filesystem and
-restricted network access. It shares its transport and health implementation with `/ui-kit`.
+restricted network access.
 
-Existing `/ui-kit` deployments retain only the publisher-review route. The product-session assets
-and runtime are absent. `PUBLISHER_PREFLIGHT_ENABLED=true` enables the page and inert metadata
-libraries; legacy presentation and discovery settings have no effect. The root redirects to
-`/publisher-review`. See [publisher review](publisher-preflight.md) for the workflow.
+Set `PUBLISHER_PREFLIGHT_ENABLED=true` to enable the report page and its inert metadata libraries.
+The root redirects to `/publisher-review`. Change older custom deployments that invoke `/ui-kit`
+to `/publisher-review` before updating their image pin. See [publisher review](publisher-preflight.md)
+for the workflow.
 
 ## Choose the transport
 
@@ -56,7 +56,6 @@ reads to ten seconds, writes to fifteen seconds and idle connections to sixty se
 Run the container smoke against a built or verified immutable release image:
 
 ```bash
-bash tests/source/ui-kit.sh ghcr.io/devantler-tech/khoist@sha256:<verified-digest>
 bash tests/source/publisher-review.sh ghcr.io/devantler-tech/khoist@sha256:<verified-digest>
 ```
 
