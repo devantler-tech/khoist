@@ -183,13 +183,10 @@ HTTPS interface links. Its browser policy denies frames and permits connections
 only to its own API. It passes no bearer token, Secret or Kubernetes identity to
 publishers, and never imports their JavaScript.
 
-The chart publishes API interfaces without `spec.ui`. The delivered CRD rejects new UI declarations
-and changes, while unchanged legacy declarations remain removable. Historical descriptor fields
-remain readable; follow the [Stage 1 upgrade guide](docs/ui-admission-upgrade.md) when updating a cluster.
-The product-session runtime and its activation flags are absent. The independent
-[publisher-review application](docs/publisher-preflight.md) remains available; existing `/ui-kit`
-deployments serve only that application under its own gate. Later field removal and
-normal Platform adoption remain tracked in [#390](https://github.com/devantler-tech/khoist/issues/390).
+The chart publishes named API interfaces. The served CRD omits `spec.ui`, and historical
+descriptor fields remain readable. Follow the [upgrade and rollback guide](docs/ui-admission-upgrade.md)
+when updating a cluster. Use the independent [publisher-review application](docs/publisher-preflight.md)
+for offline report inspection.
 
 The workspace offers System, Light and Dark appearance with an orange accent.
 An explicit choice stays in browser storage when available; denied storage does

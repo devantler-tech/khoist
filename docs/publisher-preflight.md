@@ -2,11 +2,9 @@
 
 ## Review a saved report in the browser
 
-The independent `publisher-review` command provides `/publisher-review` without
-the deprecated compatibility host. Set `PUBLISHER_PREFLIGHT_ENABLED=true` to opt in;
-unset and `false` states return 404 for the page and assets. Its root redirects to
-the report workspace. Presentation and discovery settings have no effect, including
-when they contain invalid values.
+The `publisher-review` command serves the report workspace at `/publisher-review`.
+Set `PUBLISHER_PREFLIGHT_ENABLED=true` to enable the page and assets. The root redirects
+to the workspace. An unset or `false` setting gives the page and assets a 404 response.
 
 Use a certificate trusted by your browser:
 
@@ -20,13 +18,11 @@ The same signed application image includes `/publisher-review`; override the ima
 entrypoint with that binary and pin a verified digest. TLS is the default. An
 internal HTTP backend requires both `--http-behind-gateway` and an explicit
 `--listen-address`, with no TLS arguments. Keep that backend private behind a
-verified HTTPS gateway. See the [portable host guide](portable-ui-host.md) for
-listener, health, resource and shutdown limits shared by both commands.
+verified HTTPS gateway. See the [deployment guide](portable-ui-host.md) for
+listener, health, resource and shutdown limits.
 
-The new host exposes only report inspection and its required static assets.
-`/ui-contract.js`, `/kit.js`, `/kit.css` and unrelated routes return 404.
-The existing `ui-kit` publisher route and navigation remain available during
-deployment migration; enabling its publisher gate still grants no presentation permission.
+The host serves report inspection and its required static assets. Retired presentation
+routes return 404.
 
 Choose one local v2 JSON report file or paste one report, up to 2 MiB. Files decode
 as strict UTF-8. Nothing is uploaded, fetched from a declared link, or mounted as a
