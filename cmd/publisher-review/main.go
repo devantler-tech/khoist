@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/devantler-tech/khoist/internal/portablehost"
 	"github.com/devantler-tech/khoist/pkg/featureflag"
 	"github.com/devantler-tech/khoist/web"
 )
@@ -27,7 +26,7 @@ func main() {
 
 // run binds only publisher preflight; presentation settings have no effect on this application.
 func run(args []string, getenv func(string) string) error {
-	options, err := portablehost.ParseOptions("publisher-review", args)
+	options, err := parseHostOptions(args)
 	if err != nil {
 		return err
 	}
@@ -40,7 +39,7 @@ func run(args []string, getenv func(string) string) error {
 	if err != nil {
 		return fmt.Errorf("configure publisher flag: %w", err)
 	}
-	return portablehost.Run(options, web.PublisherHandler(func() bool {
+	return serveHost(options, web.PublisherHandler(func() bool {
 		return featureflag.Enabled(context.Background(), client, "publisher-preflight")
 	}))
 }
