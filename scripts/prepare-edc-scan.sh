@@ -30,15 +30,22 @@ scan_run() {
 	# GNU and Alpine/BusyBox timeout share these short options.
 	timeout -s TERM -k 5 "$remaining" "$@"
 }
-# Maven Central's CDN serves the release; the pinned SHA-512 below verifies the bytes.
-scan_run curl --fail --location --proto '=https' --proto-redir '=https' --proxy '' \
-	--max-time 90 --max-filesize 16777216 --output "$scan_work/maven.tar.gz" \
-	https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.0/apache-maven-3.10.0-bin.tar.gz >&2
+download_maven() {
+	scan_run curl --fail --location --proto '=https' --proto-redir '=https' --proxy '' \
+		--max-time 45 --max-filesize 16777216 --output "$scan_work/maven.tar.gz" "$1" >&2
+}
+maven_version=3.10.0
+maven_archive="apache-maven-$maven_version-bin.tar.gz"
+# Prefer Maven Central. Use the same checksum-pinned Apache release if the transfer fails.
+if ! download_maven "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/$maven_version/$maven_archive"; then
+	echo 'Maven Central download failed; trying the Apache release archive' >&2
+	download_maven "https://archive.apache.org/dist/maven/maven-3/$maven_version/binaries/$maven_archive"
+fi
 printf '%s  %s\n' \
 	908b1501bfb420bf7c8affb855534a9c407fd6099367bfb9f2f2dcb8e9799102bffb84518cde74c679bd76870247c6528683abdd620581bffa90f95d92d175aa \
 	"$scan_work/maven.tar.gz" | scan_run sha512sum -c - >&2
 scan_run tar -xzf "$scan_work/maven.tar.gz" -C "$scan_work"
-scan_maven="$scan_work/apache-maven-3.10.0"
+scan_maven="$scan_work/apache-maven-$maven_version"
 mkdir "$scan_work/home" "$scan_work/repository" "$scan_work/libraries"
 # Trivy reads MAVEN_HOME/conf/settings.xml. Do not change HOME or read host credentials.
 cat >"$scan_maven/conf/settings.xml" <<EOF

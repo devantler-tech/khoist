@@ -26,20 +26,30 @@ printf '%s  fixture.jar\n' "$(sha256sum "$scratch/fixture.jar" | cut -d ' ' -f 1
 cat >"$scratch/bin/curl" <<'MOCK'
 #!/usr/bin/env bash
 set -euo pipefail
-[[ $SCAN_CASE != download ]] || exit 7
 while (($#)); do
  if [[ $1 == --output ]]; then destination=$2; shift 2
  elif [[ $1 == https://* ]]; then source_url=$1; shift
  else shift; fi
 done
-# The distribution comes from Maven Central's CDN; the pinned checksum verifies it.
-[[ ${source_url:-} == https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.0/apache-maven-3.10.0-bin.tar.gz ]] || exit 9
+# Only Maven Central and the official Apache archive may supply the pinned distribution.
+case ${source_url:-} in
+ https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.0/apache-maven-3.10.0-bin.tar.gz)
+  printf 'central\n' >>"$SCAN_FIXTURE/downloads"
+  case $SCAN_CASE in download | rate_limit | fallback_checksum) exit 22 ;; esac
+  ;;
+ https://archive.apache.org/dist/maven/maven-3/3.10.0/binaries/apache-maven-3.10.0-bin.tar.gz)
+  printf 'archive\n' >>"$SCAN_FIXTURE/downloads"
+  [[ $SCAN_CASE != download ]] || exit 22
+  [[ $SCAN_CASE == rate_limit || $SCAN_CASE == fallback_checksum ]] || exit 9
+  ;;
+ *) exit 9 ;;
+esac
 cp "$SCAN_FIXTURE/archive.tar.gz" "${destination:?}"
 MOCK
 cat >"$scratch/bin/sha512sum" <<'MOCK'
 #!/usr/bin/env bash
 set -euo pipefail
-[[ $SCAN_CASE != checksum ]] || exit 7
+[[ $SCAN_CASE != checksum && $SCAN_CASE != fallback_checksum ]] || exit 7
 IFS= read -r checksum
 [[ $checksum == 908b1501bfb420bf7c8affb855534a9c407fd6099367bfb9f2f2dcb8e9799102bffb84518cde74c679bd76870247c6528683abdd620581bffa90f95d92d175aa\ * ]]
 MOCK
@@ -82,13 +92,21 @@ run_hook() (
 	cd "$scratch/repo"
 	bash -c 'eval "$1" || exit $?; printf "%s\n" "${MAVEN_HOME:?}"' cache-hook "$hook"
 )
-for failure in download checksum maven artifacts; do
+for failure in download checksum fallback_checksum maven artifacts; do
 	result=0
+	: >"$scratch/downloads"
 	SCAN_CASE=$failure SCAN_FIXTURE=$scratch PATH="$scratch/bin:$PATH" \
 		run_hook >"$scratch/output" 2>"$scratch/error" || result=$?
 	[[ $result != 0 && ! -s $scratch/output && ! -e $scratch/work ]] ||
 		fail "$failure must reject partial preparation without advertising or retaining its cache"
+	case $failure in
+	download | fallback_checksum)
+		[[ $(cat "$scratch/downloads") == $'central\narchive' ]] || fail "$failure must try both sources in order"
+		;;
+	*) [[ $(cat "$scratch/downloads") == central ]] || fail "$failure must stop after the primary download" ;;
+	esac
 done
+: >"$scratch/downloads"
 SCAN_CASE=success SCAN_FIXTURE=$scratch PATH="$scratch/bin:$PATH" \
 	run_hook >"$scratch/output" 2>"$scratch/error" || {
 	cat "$scratch/error" >&2
@@ -96,4 +114,15 @@ SCAN_CASE=success SCAN_FIXTURE=$scratch PATH="$scratch/bin:$PATH" \
 }
 [[ $(cat "$scratch/output") == "$scratch/work/apache-maven-3.10.0" &&
 -f $scratch/work/repository/org/example/fixture.pom ]] || fail 'completed cache must be available to the scanner'
-printf '%s\n' 'PASS: scanner cache publishes only after complete verified preparation; failed download/checksum/resolve/artifact validation never publishes a partial cache'
+[[ $(cat "$scratch/downloads") == central ]] || fail 'primary success must avoid a fallback request'
+rm -rf "$scratch/work"
+: >"$scratch/downloads"
+SCAN_CASE=rate_limit SCAN_FIXTURE=$scratch PATH="$scratch/bin:$PATH" \
+	run_hook >"$scratch/output" 2>"$scratch/error" || {
+	cat "$scratch/error" >&2
+	fail 'the official archive must recover an HTTP transfer error'
+}
+[[ $(cat "$scratch/downloads") == $'central\narchive' &&
+$(cat "$scratch/output") == "$scratch/work/apache-maven-3.10.0" &&
+-f $scratch/work/repository/org/example/fixture.pom ]] || fail 'the fallback must publish the same verified cache'
+printf '%s\n' 'PASS: scanner cache uses an official fallback and publishes only after complete verified preparation'
