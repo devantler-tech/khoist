@@ -2,8 +2,8 @@
 {{- if eq .Release.Namespace "default" }}
 {{- fail "contractProbe requires an explicit non-default product namespace" }}
 {{- end }}
-{{- if not (regexMatch "^sha256:[a-f0-9]{64}$" .Values.image.digest) }}
-{{- fail "contractProbe requires image.digest pinned to a released sha256 digest" }}
+{{- if not (regexMatch "^sha256:[a-f0-9]{64}$" (include "data-product-controller.imageDigest" .)) }}
+{{- fail "contractProbe requires a released image pinned by sha256 digest" }}
 {{- end }}
 {{- $name := printf "%s-contract-probe" (include "data-product-controller.fullname" . | trunc 48 | trimSuffix "-") }}
 apiVersion: v1
