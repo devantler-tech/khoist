@@ -83,8 +83,8 @@ that a change limited to the reviewed browser test files runs the shorter set de
 - `internal/preflight/` and `cmd/product-check/` — default-off local publisher validation using the embedded delivered CRD and bounded public descriptor preview.
 - `web/` — shared bounded metadata validators and offline publisher-review assets.
 - `website/` — Astro/Starlight user documentation for `khoist.devantler.tech`; `docs/` retains engineering contracts and ADRs.
-- `cmd/publisher-review/` — independent default-off publisher report host; presentation and discovery flags have no effect.
-- `internal/portablehost/` — TLS/gateway listener, bounded health and graceful shutdown for publisher review.
+- `cmd/publisher-review/` — independent, default-off publisher report host with TLS or gateway transport,
+  bounded health checks and graceful shutdown.
 - `internal/demoproduct/` and `cmd/demo-product/` — independent harbour reference and standard live KSail release interfaces, with default-off optional catalog publication.
 - `internal/httpsource/` and `cmd/http-source/` — default-off, Secret-configured read-only HTTPS JSON export connector with separate query and management listeners.
 - `internal/contractprobe/` and `cmd/contract-probe/` — independent credential-free HTTPS contract reachability with bounded requests and management-only endpoints.
