@@ -43,6 +43,7 @@ jobs:
             exit 1
           fi
           repository=devantler-tech/khoist
+          github_origin=https://github.com
           release_ref="refs/tags/$RELEASE_TAG"
           controller_workflow="$repository/.github/workflows/cd.yaml@$release_ref"
           chart_workflow="$repository/.github/workflows/publish-chart.yaml@$release_ref"
@@ -88,7 +89,7 @@ jobs:
           # The controller job has finished. Retry only for registry propagation.
           for attempt in {1..5}; do
             if evidence=$(timeout --kill-after=5s 25s cosign verify --output json \
-                --certificate-identity "https://github.com/$controller_workflow" \
+                --certificate-identity "$github_origin/$controller_workflow" \
                 "${provenance[@]}" "$controller:$version" 2>/dev/null) &&
               controller_digest=$(jq -ser '
                 select(length == 1 and (.[0] | type == "array")) |
@@ -122,7 +123,7 @@ jobs:
           artifact="ghcr.io/devantler-tech/charts/khoist@$digest"
           cosign sign --yes "$artifact"
           cosign verify \
-            --certificate-identity "https://github.com/$chart_workflow" \
+            --certificate-identity "$github_origin/$chart_workflow" \
             "${provenance[@]}" "$artifact"
           printf '### Helm release\n\n- Source %s\n- Controller %s@%s\n- Chart %s\n' \
             "$SOURCE_SHA" "$controller" "$controller_digest" "$artifact" >> "$GITHUB_STEP_SUMMARY"
