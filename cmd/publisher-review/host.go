@@ -1,5 +1,4 @@
-// Package portablehost shares bounded offline-host transport without binding application flags.
-package portablehost
+package main
 
 import (
 	"context"
@@ -18,27 +17,26 @@ import (
 	"github.com/devantler-tech/khoist/internal/httpserver"
 )
 
-// Options describes the operator-selected transport and listener.
-type Options struct {
-	Address, Cert, Key string
-	HTTPBehindGateway  bool
+type hostOptions struct {
+	address, cert, key string
+	httpBehindGateway  bool
 }
 
-// ParseOptions keeps plaintext transport an explicit deployment choice.
-func ParseOptions(name string, args []string) (Options, error) {
-	var options Options
-	flags := flag.NewFlagSet(name, flag.ContinueOnError)
+// parseHostOptions keeps plaintext transport an explicit deployment choice.
+func parseHostOptions(args []string) (hostOptions, error) {
+	var options hostOptions
+	flags := flag.NewFlagSet("publisher-review", flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
 	flags.StringVar(
-		&options.Address,
+		&options.address,
 		"listen-address",
 		"127.0.0.1:8443",
 		"Exact IP or localhost listener for the portable host.",
 	)
-	flags.StringVar(&options.Cert, "tls-cert", "", "TLS certificate file.")
-	flags.StringVar(&options.Key, "tls-key", "", "TLS private key file.")
+	flags.StringVar(&options.cert, "tls-cert", "", "TLS certificate file.")
+	flags.StringVar(&options.key, "tls-key", "", "TLS private key file.")
 	flags.BoolVar(
-		&options.HTTPBehindGateway,
+		&options.httpBehindGateway,
 		"http-behind-gateway",
 		false,
 		"Serve internal HTTP behind an independently managed HTTPS gateway.",
@@ -55,17 +53,17 @@ func ParseOptions(name string, args []string) (Options, error) {
 			explicitAddress = true
 		}
 	})
-	if options.HTTPBehindGateway {
+	if options.httpBehindGateway {
 		if !explicitAddress {
 			return options, errors.New("HTTP behind a gateway requires explicit --listen-address")
 		}
-		if options.Cert != "" || options.Key != "" {
+		if options.cert != "" || options.key != "" {
 			return options, errors.New("HTTP behind a gateway cannot use TLS material")
 		}
-	} else if options.Cert == "" || options.Key == "" {
+	} else if options.cert == "" || options.key == "" {
 		return options, errors.New("provide --tls-cert and --tls-key for the HTTPS host")
 	}
-	host, portText, err := net.SplitHostPort(options.Address)
+	host, portText, err := net.SplitHostPort(options.address)
 	port, portErr := strconv.Atoi(portText)
 	if err != nil || portErr != nil || port < 1 || port > 65535 ||
 		(host != "localhost" && net.ParseIP(host) == nil) {
@@ -76,13 +74,13 @@ func ParseOptions(name string, args []string) (Options, error) {
 	return options, nil
 }
 
-// Run serves an application and bounded health endpoint until shutdown.
-func Run(options Options, application http.Handler) error {
+// serveHost serves publisher review and its bounded health endpoint until shutdown.
+func serveHost(options hostOptions, application http.Handler) error {
 	handler := http.NewServeMux()
 	handler.HandleFunc("/healthz", health)
 	handler.Handle("/", application)
 	server := &http.Server{
-		Addr:              options.Address,
+		Addr:              options.address,
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
@@ -93,16 +91,16 @@ func Run(options Options, application http.Handler) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	// Own the listener even when TLS loading has not yet registered it with Serve.
-	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", options.Address)
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", options.address)
 	if err != nil {
 		return fmt.Errorf("listen for portable host: %w", err)
 	}
 	defer func() { _ = listener.Close() }()
 	return httpserver.Run(ctx, server, func() error {
-		if options.HTTPBehindGateway {
+		if options.httpBehindGateway {
 			return server.Serve(listener)
 		}
-		return server.ServeTLS(listener, options.Cert, options.Key)
+		return server.ServeTLS(listener, options.cert, options.key)
 	}, 10*time.Second)
 }
 
