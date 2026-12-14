@@ -51,6 +51,31 @@ tests:
       - equal:
           path: metadata.labels["app.kubernetes.io/component"]
           value: contract-probe
+  - it: runs the probe on the image pinned by the chart release
+    set: &releaseImage
+      <<: *enabled
+      image.digest: ""
+      image.releaseDigest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    template: templates/contract-probe.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/devantler-tech/khoist@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  - it: keeps an explicit pin for the probe when a release digest is available
+    set:
+      <<: *releaseImage
+      image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    template: templates/contract-probe.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/devantler-tech/khoist@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   - it: limits probe egress to the declared address over TLS and ingress to explicit monitors
     set: *enabled
     template: templates/contract-probe.yaml
@@ -119,7 +144,21 @@ tests:
       image.digest: ""
     asserts:
       - failedTemplate:
-          errorPattern: "contractProbe requires image.digest pinned to a released sha256 digest"
+          errorPattern: "contractProbe requires a released image pinned by sha256 digest"
+  - it: refuses an overriding image tag without an explicit digest
+    set:
+      <<: *releaseImage
+      image.tag: custom
+    asserts:
+      - failedTemplate:
+          errorPattern: "contractProbe requires a released image pinned by sha256 digest"
+  - it: refuses an overriding image repository without an explicit digest
+    set:
+      <<: *releaseImage
+      image.repository: example.com/khoist
+    asserts:
+      - failedTemplate:
+          errorPattern: "contractProbe requires a released image pinned by sha256 digest"
   - it: rejects a probe without monitor selection
     # Spelled out rather than merged from *enabled: helm-unittest applies `set` keys in map
     # order, so `monitorPodLabels: null` beside `monitorPodLabels.app` would race.
