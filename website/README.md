@@ -38,17 +38,14 @@ bash scripts/documentation-links.sh website/src/content/docs website/public/robo
 Its root is `website/dist`; canonical site URLs resolve against that generated
 content, including the sitemap. Other domains retain normal network checks.
 CI builds the site for pull requests. The documentation workflow publishes only
-from `main`; GitHub Pages, DNS and HTTPS must be configured before the public
-address can serve the site. For Actions publishing, GitHub ignores the checked-in
-`CNAME` file: the Pages custom domain must also be configured in GitHub.
+from `main`. GitHub Pages settings own the custom domain and HTTPS enforcement.
 
 The repository settings owner is
 [`devantler-tech/.github`](https://github.com/devantler-tech/.github/issues/614).
-The desired Pages settings are `buildType: workflow` and
-`cname: khoist.devantler.tech`, with no branch source. The current GitHub App cannot
-create a Pages site; a maintainer-approved one-time bootstrap must establish the
-site before the declaration can preserve it. Verify the live settings and the
-owner's reconciliation separately from content publication.
+The Pages site uses the `workflow` build type and `khoist.devantler.tech` as its
+custom domain. Creating a new Pages site requires a maintainer-approved
+bootstrap. Verify the live settings and the owner's reconciliation separately
+from content publication.
 
 Configure the Pages custom domain before DNS. The DNS target is a DNS-only CNAME
 from `khoist.devantler.tech` to `devantler-tech.github.io`. The

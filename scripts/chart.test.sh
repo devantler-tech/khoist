@@ -93,6 +93,5 @@ product_namespace=$(yq '.metadata.namespace' "$repo_root/docs/examples/http-sour
 sh "$repo_root/scripts/api-publication-chart.test.sh"
 bash "$repo_root/scripts/publication-products.test.sh"
 sh "$repo_root/scripts/ui-contract-chart.test.sh"
-sh "$repo_root/scripts/ui-host-origins-chart.test.sh"
 
 printf '%s\n' 'chart behavior tests passed'

@@ -4,7 +4,6 @@ The signed application image includes `/publisher-review`, an independent offlin
 Pin the verified release digest and run with the image’s nonroot user, a read-only filesystem and
 restricted network access.
 
-Set `PUBLISHER_PREFLIGHT_ENABLED=true` to enable the report page and its inert metadata libraries.
 The root redirects to `/publisher-review`. Change older custom deployments that invoke `/ui-kit`
 to `/publisher-review` before updating their image pin. See [publisher review](publisher-preflight.md)
 for the workflow.
@@ -38,9 +37,9 @@ private. Platform owns these resources and their rollout.
 
 ## Enable publisher review and observe health
 
-Set `PUBLISHER_PREFLIGHT_ENABLED=true` explicitly. Missing or false disables report pages; malformed
-values fail before listening. Both executables deny frames and network connections in their browser
-policy and expose no product-session routes.
+Set `PUBLISHER_PREFLIGHT_ENABLED=true` to enable report pages and their assets. An unset or false value
+disables them. Malformed values fail before listening. The browser policy denies frames and network
+connections. The host exposes no product-session routes.
 
 `GET /healthz` always returns `200` with the three-byte body `ok` followed by a newline,
 including when the UI is disabled. `HEAD` returns the same headers without a body.
@@ -70,8 +69,8 @@ revision.
 
 The dedicated publisher smoke also checks that unrelated presentation settings
 cannot enable legacy routes, that malformed publisher opt-in fails before serving,
-and that SIGTERM exits successfully in both transport modes. The shared host allows
-ten seconds for active responses to drain before closing remaining connections.
+and that SIGTERM exits successfully in both transport modes. The host gives active responses
+ten seconds to finish before closing remaining connections.
 
 Packaging checks establish release behavior. Platform adoption and deployment-owned cleanup
 remain tracked in [platform#4890](https://github.com/devantler-tech/platform/issues/4890).
