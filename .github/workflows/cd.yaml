@@ -38,6 +38,14 @@ jobs:
         with:
           app-name: data-product-controller
 
+  publish-chart:
+    needs: publish
+    uses: ./.github/workflows/publish-chart.yaml
+    permissions:
+      contents: read # Checkout the tagged chart source.
+      packages: write # Publish the packaged Helm chart.
+      id-token: write # Sign as the tagged chart workflow.
+
   publish-age:
     name: Build, exercise, sign and verify AGE image
     runs-on: ubuntu-latest

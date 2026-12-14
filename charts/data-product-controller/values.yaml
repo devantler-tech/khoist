@@ -1,8 +1,10 @@
 image:
   repository: ghcr.io/devantler-tech/khoist
-  # Empty selects the packaged chart appVersion; digest takes precedence.
+  # Explicit tag or repository overrides retain tag-based selection.
   tag: ""
   digest: ""
+  # The publisher sets this verified default for the released repository.
+  releaseDigest: ""
   pullPolicy: Always
 
 dcatCatalog:
