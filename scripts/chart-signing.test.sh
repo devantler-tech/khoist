@@ -13,9 +13,24 @@ fail() {
 	exit 1
 }
 
+chart_workflow_file="$repo_root/.github/workflows/publish-chart.yaml"
+cd_workflow_file="$repo_root/.github/workflows/cd.yaml"
+yq -o=json '.' "$chart_workflow_file" | jq -e '(.on | keys) == ["workflow_call"]' >/dev/null ||
+	fail 'the chart must not start its own tag-triggered run'
+yq -o=json '.' "$cd_workflow_file" | jq -e '.jobs."publish-chart" | .needs == "publish" and
+  .uses == "./.github/workflows/publish-chart.yaml" and
+  (has("if") | not) and (.permissions | . == {"contents": "read", "packages": "write", "id-token": "write"})' \
+	>/dev/null || fail 'the chart must follow successful controller publication from the same commit'
+
 # Run the publication code with controlled registry and signer boundaries.
 yq '.jobs.publish.steps[] | select(.name == "Package and publish") | .run' \
-	"$repo_root/.github/workflows/publish-chart.yaml" >"$work/publish.sh"
+	"$chart_workflow_file" >"$work/publish.sh"
+cat >"$work/bin/curl" <<'EOF'
+#!/bin/sh
+set -eu
+payload=$(printf '%s' "$OIDC_CLAIMS" | base64 | tr -d '\r\n=' | tr '/+' '_-')
+jq -cn --arg payload "$payload" '{value:("fixture." + $payload + ".fixture")}'
+EOF
 cat >"$work/bin/helm" <<'EOF'
 #!/bin/sh
 set -eu
@@ -64,14 +79,22 @@ cat >"$work/bin/sleep" <<'EOF'
 #!/bin/sh
 exit 0
 EOF
-chmod +x "$work/bin/helm" "$work/bin/cosign" "$work/bin/sleep"
+chmod +x "$work/bin/curl" "$work/bin/helm" "$work/bin/cosign" "$work/bin/sleep"
 
 export PATH="$work/bin:$PATH" CALLS="$work/calls"
 export REAL_HELM="$real_helm" PUBLISHED_CHART="$work/published.tgz" RETRY_MARK="$work/retried"
 export GITHUB_STEP_SUMMARY="$work/summary"
 export GHCR_TOKEN='test-token' GHCR_USER='test-user' RELEASE_TAG='v1.2.3'
-export GITHUB_WORKFLOW_REF='devantler-tech/khoist/.github/workflows/publish-chart.yaml@refs/tags/v1.2.3'
 export SOURCE_SHA='0123456789abcdef0123456789abcdef01234567'
+export ACTIONS_ID_TOKEN_REQUEST_TOKEN='mock-token' ACTIONS_ID_TOKEN_REQUEST_URL='https://example.test/oidc?fixture=1'
+caller_workflow='devantler-tech/khoist/.github/workflows/cd.yaml@refs/tags/v1.2.3'
+chart_workflow='devantler-tech/khoist/.github/workflows/publish-chart.yaml@refs/tags/v1.2.3'
+release_claims=$(jq -cn --arg caller "$caller_workflow" --arg signer "$chart_workflow" --arg sha "$SOURCE_SHA" '{
+  iss:"https://token.actions.githubusercontent.com", aud:"sigstore", repository:"devantler-tech/khoist", repository_id:"1350892700",
+  event_name:"push", ref_type:"tag", ref:"refs/tags/v1.2.3", sha:$sha, workflow_ref:$caller, workflow_sha:$sha,
+  job_workflow_ref:$signer, job_workflow_sha:$sha
+}')
+export OIDC_CLAIMS="$release_claims"
 digest='sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 image_digest='sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 image='ghcr.io/devantler-tech/khoist'
@@ -114,14 +137,21 @@ fi
 
 grep -Fx "cosign sign --yes $artifact" "$CALLS" >/dev/null ||
 	fail 'the digest returned by helm push must be signed'
-grep -Fx "cosign verify --certificate-identity https://github.com/$GITHUB_WORKFLOW_REF --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-github-workflow-repository devantler-tech/khoist --certificate-github-workflow-ref refs/tags/$RELEASE_TAG --certificate-github-workflow-sha $SOURCE_SHA $artifact" "$CALLS" >/dev/null ||
+grep -Fx "cosign verify --certificate-identity https://github.com/$chart_workflow --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-github-workflow-repository devantler-tech/khoist --certificate-github-workflow-ref refs/tags/$RELEASE_TAG --certificate-github-workflow-sha $SOURCE_SHA $artifact" "$CALLS" >/dev/null ||
 	fail 'the same digest must be verified against the tagged workflow identity'
 tail -n 2 "$CALLS" >"$work/signing-calls"
 [ "$(sed -n '1p' "$work/signing-calls")" = "cosign sign --yes $artifact" ] ||
 	fail 'signing must follow publication and precede verification'
 
+for claim in event_name repository_id ref sha workflow_ref workflow_sha job_workflow_ref job_workflow_sha; do
+	OIDC_CLAIMS=$(printf '%s\n' "$release_claims" | jq -c --arg claim "$claim" '.[$claim] = "unexpected"')
+	if run_publish; then fail "mismatched $claim was accepted"; fi
+	[ ! -s "$CALLS" ] || fail "mismatched $claim reached chart tooling"
+done
+OIDC_CLAIMS="$release_claims"
+
 export RETRY_IMAGE=true
-run_publish || fail 'a verified controller image published after the first lookup was rejected'
+run_publish || fail 'temporary failure to verify the published image blocked the chart'
 [ -e "$RETRY_MARK" ] || fail 'the missing image control did not run'
 unset RETRY_IMAGE
 invalid_image=$(jq -cn '[{critical:{image:{"docker-manifest-digest":"sha256:bad"}}}]')
