@@ -194,7 +194,15 @@ jobs:
           cache: false
 
       - name: Exercise registry to sandboxed product query
-        run: go test -tags=browser ./internal/browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! chrome="$(command -v google-chrome)" || [[ "$chrome" != /* || ! -x "$chrome" ]]; then
+            echo '::error::Google Chrome is missing from the hosted runner.'
+            exit 1
+          fi
+          "$chrome" --version
+          go test -tags=browser ./internal/browser -args "-rod=bin=$chrome"
 
       - name: Lint the tagged browser tests
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
