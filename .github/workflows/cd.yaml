@@ -34,7 +34,7 @@ jobs:
       # signed as this repository's cd.yaml on the release tag (devantler-tech/monorepo
       # ADR 0017), whatever revision of the action runs.
       - name: Publish and sign the release as this repository
-        uses: devantler-tech/.github/actions/publish-app@3584c9fc7bcc8e16ee9127a336a25789e53c1f3e # v26.12.11
+        uses: devantler-tech/.github/actions/publish-app@882e931c391d4f5df6b18950a10abade65b215c3 # v26.12.15
         with:
           app-name: data-product-controller
 
