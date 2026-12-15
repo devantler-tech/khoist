@@ -34,24 +34,9 @@ func TestEngineProviderDefaultsOff(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	scheme := testScheme(t)
-	store := fake.NewClientBuilder().
-		WithScheme(scheme).
-		WithStatusSubresource(&datav1alpha1.DataProduct{}).
-		WithObjects(product).
-		Build()
-	r := &DataProductReconciler{
-		Client:         store,
-		Scheme:         scheme,
-		SourcesEnabled: func(context.Context) bool { return true },
-	}
-	key := client.ObjectKeyFromObject(product)
-	if _, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: key}); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Get(t.Context(), key, product); err != nil {
-		t.Fatal(err)
-	}
+	r, store := testProductReconciler(t, product)
+	r.SourcesEnabled = func(context.Context) bool { return true }
+	reconcileProductAndReadStatus(t, r, store, product)
 	got := readyCondition(t, product)
 	if got.Status != metav1.ConditionFalse || got.Reason != "EngineProviderFeatureDisabled" {
 		t.Fatalf(
@@ -175,12 +160,7 @@ func TestProviderReconciliation(t *testing.T) {
 	if err := store.Update(t.Context(), product); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: key}); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Get(t.Context(), key, product); err != nil {
-		t.Fatal(err)
-	}
+	reconcileProductAndReadStatus(t, r, store, product)
 	if meta.FindStatusCondition(
 		product.Status.Conditions,
 		datav1alpha1.ConditionSourceReady,
