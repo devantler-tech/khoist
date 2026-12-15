@@ -5,7 +5,6 @@ import (
 	"os"
 	"testing"
 
-	"k8s.io/kube-openapi/pkg/validation/spec"
 	"k8s.io/kube-openapi/pkg/validation/strfmt"
 	"k8s.io/kube-openapi/pkg/validation/validate"
 	"sigs.k8s.io/yaml"
@@ -14,23 +13,8 @@ import (
 // TestConnectorSchema validates the authored example and rejects unsupported references using the generated schema.
 func TestConnectorSchema(t *testing.T) {
 	t.Parallel()
-	data, err := os.ReadFile("../../config/crd/bases/data.devantler.tech_dataproducts.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var crd struct {
-		Spec struct {
-			Versions []struct {
-				Schema struct {
-					OpenAPI *spec.Schema `json:"openAPIV3Schema"`
-				} `json:"schema"`
-			} `json:"versions"`
-		} `json:"spec"`
-	}
-	if err := yaml.Unmarshal(data, &crd); err != nil {
-		t.Fatal(err)
-	}
-	if len(crd.Spec.Versions) != 1 || crd.Spec.Versions[0].Schema.OpenAPI == nil {
+	schemas := readDataProductSchemas(t)
+	if len(schemas) != 1 {
 		t.Fatal("missing generated validation schema")
 	}
 	example, err := os.ReadFile("../../docs/examples/http-source-product.yaml")
@@ -81,7 +65,7 @@ func TestConnectorSchema(t *testing.T) {
 				ref[test.field] = test.value
 			}
 			err = validate.AgainstSchema(
-				crd.Spec.Versions[0].Schema.OpenAPI,
+				schemas[0],
 				candidate,
 				strfmt.Default,
 			)
