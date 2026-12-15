@@ -487,7 +487,9 @@
     },
     {
       "filename": "cspell.json",
-      "ignoreRegExpList": ["/^\\s*\"\\/.*\\/[gimu]+\",?\\s*$/gm"]
+      "ignoreRegExpList": [
+        "/\"\\/(?:[^\"\\\\\\r\\n]|\\\\[^\\r\\n])*\\/[gimu]+\"/g"
+      ]
     }
   ]
 }
