@@ -37,7 +37,6 @@
     "blackfriday",
     "blang",
     "bodyclose",
-    "BootstrapSucceded",
     "btrim",
     "buildx",
     "cachecontrol",
@@ -185,7 +184,6 @@
     "inconshreveable",
     "ineffassign",
     "inspectable",
-    "inspecti",
     "intstr",
     "isatty",
     "jackc",
@@ -356,7 +354,6 @@
     "sigstore",
     "siphash",
     "slurpfile",
-    "sngl",
     "sniffable",
     "specialised",
     "SQLSTATE",
@@ -415,7 +412,6 @@
     "unreviewed",
     "unsharded",
     "untimed",
-    "untt",
     "URDNA",
     "vektra",
     "velocypack",
@@ -438,6 +434,29 @@
     "zizmor"
   ],
   "overrides": [
+    {
+      "filename": ".github/workflows/ci.yaml",
+      "words": ["untt"]
+    },
+    {
+      "filename": ["tests/provider/common.sh", "tests/provider/percona.sh"],
+      "words": ["inspecti"]
+    },
+    {
+      "filename": "tests/provider/fixture/graph_inventory_test.go",
+      "words": ["sngl"]
+    },
+    {
+      "filename": [
+        "docs/engine-providers.md",
+        "internal/provider/v1/arango.go",
+        "internal/provider/v1/arango_boundaries_test.go",
+        "tests/provider/arango.sh",
+        "tests/provider/fixture/graph_startup_test.go",
+        "tests/source/fixtures/arango-deployment.json"
+      ],
+      "words": ["BootstrapSucceded"]
+    },
     {
       "filename": "**/go.sum",
       "ignoreRegExpList": ["/\\bh1:[A-Za-z0-9+/]{43}=$/gm"]
@@ -487,6 +506,7 @@
     },
     {
       "filename": "cspell.json",
+      "words": ["BootstrapSucceded", "inspecti", "sngl", "untt"],
       "ignoreRegExpList": [
         "/\"\\/(?:[^\"\\\\\\r\\n]|\\\\[^\\r\\n])*\\/[gimu]+\"/g"
       ]
