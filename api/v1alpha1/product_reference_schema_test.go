@@ -1,35 +1,17 @@
 package v1alpha1
 
 import (
-	"os"
 	"strings"
 	"testing"
 
-	"k8s.io/kube-openapi/pkg/validation/spec"
 	"k8s.io/kube-openapi/pkg/validation/strfmt"
 	"k8s.io/kube-openapi/pkg/validation/validate"
-	"sigs.k8s.io/yaml"
 )
 
 func TestCanonicalProductReferenceNameAdmission(t *testing.T) {
 	t.Parallel()
-	data, err := os.ReadFile("../../config/crd/bases/data.devantler.tech_dataproducts.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var crd struct {
-		Spec struct {
-			Versions []struct {
-				Schema struct {
-					OpenAPI spec.Schema `json:"openAPIV3Schema"`
-				} `json:"schema"`
-			} `json:"versions"`
-		} `json:"spec"`
-	}
-	if err := yaml.Unmarshal(data, &crd); err != nil {
-		t.Fatal(err)
-	}
-	ref := crd.Spec.Versions[0].Schema.OpenAPI.Properties["spec"].Properties["inputs"].Items.Schema.Properties["productRef"]
+	input := readDataProductSchemas(t)[0].Properties["spec"].Properties["inputs"].Items.Schema
+	ref := input.Properties["productRef"]
 	longest := strings.Repeat(
 		"a",
 		63,
