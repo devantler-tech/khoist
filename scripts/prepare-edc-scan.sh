@@ -31,15 +31,17 @@ scan_run() {
 	timeout -s TERM -k 5 "$remaining" "$@"
 }
 download_maven() {
+	local url=$1 max_time=$2
 	scan_run curl --fail --location --proto '=https' --proto-redir '=https' --proxy '' \
-		--max-time 45 --max-filesize 16777216 --output "$scan_work/maven.tar.gz" "$1" >&2
+		--max-time "$max_time" --max-filesize 16777216 --output "$scan_work/maven.tar.gz" "$url" >&2
 }
 maven_version=3.10.0
 maven_archive="apache-maven-$maven_version-bin.tar.gz"
 # Prefer Maven Central. Use the same checksum-pinned Apache release if the transfer fails.
-if ! download_maven "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/$maven_version/$maven_archive"; then
+if ! download_maven "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/$maven_version/$maven_archive" 45; then
 	echo 'Maven Central download failed; trying the Apache release archive' >&2
-	download_maven "https://archive.apache.org/dist/maven/maven-3/$maven_version/binaries/$maven_archive"
+	# The archive can transfer more slowly than Central. The shared preparation deadline still applies.
+	download_maven "https://archive.apache.org/dist/maven/maven-3/$maven_version/binaries/$maven_archive" 90
 fi
 printf '%s  %s\n' \
 	908b1501bfb420bf7c8affb855534a9c407fd6099367bfb9f2f2dcb8e9799102bffb84518cde74c679bd76870247c6528683abdd620581bffa90f95d92d175aa \
