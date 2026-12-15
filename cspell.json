@@ -440,9 +440,7 @@
   "overrides": [
     {
       "filename": "**/go.sum",
-      "ignoreRegExpList": [
-        "/\\bh1:[A-Za-z0-9+/]{43}=$/gm"
-      ]
+      "ignoreRegExpList": ["/\\bh1:[A-Za-z0-9+/]{43}=$/gm"]
     },
     {
       "filename": "internal/browser/*_test.go",
@@ -453,21 +451,15 @@
     },
     {
       "filename": "internal/contractprobe/representation_test.go",
-      "ignoreRegExpList": [
-        "/%(?:23|5C)/gi"
-      ]
+      "ignoreRegExpList": ["/%(?:23|5C)/gi"]
     },
     {
       "filename": "internal/httpsource/config_integrity_test.go",
-      "ignoreRegExpList": [
-        "/\\bbearer\\\\u0054oken\\b/g"
-      ]
+      "ignoreRegExpList": ["/\\bbearer\\\\u0054oken\\b/g"]
     },
     {
       "filename": "internal/preflight/testdata/khoist-v8-ui-protocol-v?-preflight-v2.json",
-      "ignoreRegExpList": [
-        "/\"ø{200}\"/gu"
-      ]
+      "ignoreRegExpList": ["/\"ø{200}\"/gu"]
     },
     {
       "filename": "{scripts/prepare-edc-scan.sh,scripts/prepare-edc-scan.test.sh,tests/source/edc-import.sh}",
@@ -477,15 +469,11 @@
     },
     {
       "filename": "tests/provider/percona-entry-probe.test.sh",
-      "ignoreRegExpList": [
-        "/\\bset -Eeuo\\b/g"
-      ]
+      "ignoreRegExpList": ["/\\bset -Eeuo\\b/g"]
     },
     {
       "filename": "tests/source/fixture/registry_test.go",
-      "ignoreRegExpList": [
-        "/\\\\u017fpace\\b/g"
-      ]
+      "ignoreRegExpList": ["/\\\\u017fpace\\b/g"]
     },
     {
       "filename": "website/README.md",
@@ -495,15 +483,11 @@
     },
     {
       "filename": "internal/provider/v1/legacy_reader_test.go",
-      "ignoreRegExpList": [
-        "/(?<=\"password\":\")[A-Za-z0-9+/]{12}(?=\")/g"
-      ]
+      "ignoreRegExpList": ["/(?<=\"password\":\")[A-Za-z0-9+/]{12}(?=\")/g"]
     },
     {
       "filename": "cspell.json",
-      "ignoreRegExpList": [
-        "/^\\s*\"\\/.*\\/[gimu]+\",?\\s*$/gm"
-      ]
+      "ignoreRegExpList": ["/^\\s*\"\\/.*\\/[gimu]+\",?\\s*$/gm"]
     }
   ]
 }
