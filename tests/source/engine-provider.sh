@@ -9,17 +9,6 @@ engine_start_budget
 engine_product_file="$test_dir/engine-product.json"
 engine_cluster_file="$test_dir/engine-cluster.yaml"
 
-# Check both current-generation Kubernetes conditions and the public registry readiness projection.
-engine_ready() {
-	local status=$1 reason=$2
-	kube get dataproduct engine-warehouse -o json | jq -e --arg status "$status" --arg reason "$reason" '
-    . as $product |
-    ([.status.conditions[]? | select(.type == "Ready" or .type == "SourceReady") |
-      select(.status == $status and .observedGeneration == $product.metadata.generation)] | length == 2) and
-    any(.status.conditions[]?; .type == "SourceReady" and .reason == $reason)' >/dev/null &&
-		registry_ready "$(if [[ "$status" == True ]]; then echo true; else echo false; fi)" engine-warehouse
-}
-
 # Model an independent publisher binding synthetic credentials to the current source UID.
 engine_publish_secret() {
 	local cluster_uid=$1
@@ -35,18 +24,6 @@ engine_healthy_status() {
 	kube patch cluster.postgresql.cnpg.io warehouse --subresource=status --type=merge -p '{"status":{
     "instances":1,"readyInstances":1,"currentPrimary":"warehouse-1","targetPrimary":"warehouse-1",
     "conditions":[{"type":"Ready","status":"True","reason":"SyntheticReady","message":"Observation fixture."}]}}' >/dev/null
-}
-
-# Verify deletion retains both external resources without a product owner or deletion timestamp.
-engine_retained_uids() {
-	local product_uid=$1
-	kube get cluster.postgresql.cnpg.io/warehouse secret/warehouse-app -o json |
-		jq -ceS --arg product_uid "$product_uid" '
-    if (.items | length) == 2 and all(.items[];
-      .metadata.uid != null and .metadata.uid != "" and .metadata.deletionTimestamp == null and
-      all(.metadata.ownerReferences[]?; .uid != $product_uid))
-    then [.items[] | {key: (.kind + "/" + .metadata.name), value: .metadata.uid}] | from_entries
-    else error("provider and connection publication must remain independently owned") end'
 }
 
 # The fixture owns this API only in the disposable cluster. Never replace an
@@ -155,14 +132,17 @@ engine_healthy_status
 engine_cluster_uid=$(kube get cluster.postgresql.cnpg.io warehouse -o jsonpath='{.metadata.uid}')
 engine_publish_secret "$engine_cluster_uid"
 kube apply -f "$engine_product_file" >/dev/null
-engine_wait 'typed sources retain the default-off provisioned-source gate' engine_ready False SourceFeatureDisabled
+engine_wait 'typed sources retain the default-off provisioned-source gate' \
+	engine_product_ready engine-warehouse False SourceFeatureDisabled
 install_chart --set httpSource.enabled=true --set connectorReadiness.enabled=true \
 	--set provisionedSources.enabled=true
 engine_rollout
-engine_wait 'typed providers retain their independent default-off gate' engine_ready False EngineProviderFeatureDisabled
+engine_wait 'typed providers retain their independent default-off gate' \
+	engine_product_ready engine-warehouse False EngineProviderFeatureDisabled
 kube set env deployment/dpc ENGINE_PROVIDERS_ENABLED=true >/dev/null
 engine_rollout
-engine_wait 'enabled providers require their exact-resource grant' engine_ready False SourceAccessDenied
+engine_wait 'enabled providers require their exact-resource grant' \
+	engine_product_ready engine-warehouse False SourceAccessDenied
 cat >"$test_dir/engine-observer-rbac.yaml" <<'YAML'
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -194,24 +174,29 @@ roleRef:
   name: engine-source-observer
 YAML
 kube apply -f "$test_dir/engine-observer-rbac.yaml" >/dev/null
-engine_wait 'scoped provider readiness reaches product and registry' engine_ready True SourceReady
+engine_wait 'scoped provider readiness reaches product and registry' \
+	engine_product_ready engine-warehouse True SourceReady
 probe --url http://dpc/api/v1/products --contains '"id":"urn:example:engine-warehouse"'
 
 # No product update or controller restart: ordinary polling observes external changes.
 kube patch cluster.postgresql.cnpg.io warehouse --subresource=status --type=merge \
 	-p '{"status":{"readyInstances":0}}' >/dev/null
-engine_wait 'provider readiness loss reaches product and registry' engine_ready False SourceNotReady
+engine_wait 'provider readiness loss reaches product and registry' \
+	engine_product_ready engine-warehouse False SourceNotReady
 engine_healthy_status
-engine_wait 'provider readiness recovery reaches product and registry' engine_ready True SourceReady
+engine_wait 'provider readiness recovery reaches product and registry' \
+	engine_product_ready engine-warehouse True SourceReady
 engine_delete role engine-source-observer >/dev/null
-engine_wait 'provider permission revocation is observed without a restart' engine_ready False SourceAccessDenied
+engine_wait 'provider permission revocation is observed without a restart' \
+	engine_product_ready engine-warehouse False SourceAccessDenied
 kube apply -f "$test_dir/engine-observer-rbac.yaml" >/dev/null
 
 # Orphaning retains the publication UID while removing its old owner. A recreated
 # source cannot satisfy ownership until its independent publisher binds it again.
 engine_secret_uid=$(kube get secret warehouse-app -o jsonpath='{.metadata.uid}')
 engine_delete cluster.postgresql.cnpg.io warehouse --cascade=orphan >/dev/null
-engine_wait 'restored access observes source deletion in product and registry' engine_ready False SourceNotFound
+engine_wait 'restored access observes source deletion in product and registry' \
+	engine_product_ready engine-warehouse False SourceNotFound
 kube apply -f "$engine_cluster_file" >/dev/null
 engine_healthy_status
 engine_recreated_uid=$(kube get cluster.postgresql.cnpg.io warehouse -o jsonpath='{.metadata.uid}')
@@ -219,29 +204,36 @@ engine_recreated_uid=$(kube get cluster.postgresql.cnpg.io warehouse -o jsonpath
 	echo 'source recreation did not produce a new UID' >&2
 	exit 1
 }
-engine_wait 'retained credentials cannot satisfy recreated-source ownership' engine_ready False ConnectionOwnerMismatch
+engine_wait 'retained credentials cannot satisfy recreated-source ownership' \
+	engine_product_ready engine-warehouse False ConnectionOwnerMismatch
 [[ "$(kube get secret warehouse-app -o jsonpath='{.metadata.uid}')" == "$engine_secret_uid" ]] || {
 	echo 'orphaned connection publication was unexpectedly replaced' >&2
 	exit 1
 }
 engine_publish_secret "$engine_recreated_uid"
-engine_wait 'rebinding the independent publication restores readiness' engine_ready True SourceReady
+engine_wait 'rebinding the independent publication restores readiness' \
+	engine_product_ready engine-warehouse True SourceReady
 kube patch secret warehouse-app --type=merge -p '{"stringData":{"password":"synthetic-engine-rotated"}}' >/dev/null
 [[ "$(kube get secret warehouse-app -o jsonpath='{.metadata.uid}')" == "$engine_secret_uid" ]] || {
 	echo 'credential rotation replaced its publication' >&2
 	exit 1
 }
-engine_ready True SourceReady
+engine_product_ready engine-warehouse True SourceReady
 echo 'PASS: credential rotation preserves connection publication identity'
 
 kube set env deployment/dpc ENGINE_PROVIDERS_ENABLED=false >/dev/null
 engine_rollout
-engine_wait 'disabling the provider gate withdraws product readiness' engine_ready False EngineProviderFeatureDisabled
+engine_wait 'disabling the provider gate withdraws product readiness' \
+	engine_product_ready engine-warehouse False EngineProviderFeatureDisabled
 engine_product_uid=$(kube get dataproduct engine-warehouse -o jsonpath='{.metadata.uid}')
-engine_retained=$(engine_retained_uids "$engine_product_uid")
+engine_retained=$(engine_retained_source_uids "$engine_product_uid" \
+	cluster.postgresql.cnpg.io/warehouse secret/warehouse-app \
+	'provider and connection publication must remain independently owned')
 engine_delete dataproduct engine-warehouse >/dev/null
 engine_wait 'deleting the typed product removes its registry entry' probe --url http://dpc/api/v1/products --contains '"products":[]'
-[[ "$(engine_retained_uids "$engine_product_uid")" == "$engine_retained" ]] || {
+[[ "$(engine_retained_source_uids "$engine_product_uid" \
+	cluster.postgresql.cnpg.io/warehouse secret/warehouse-app \
+	'provider and connection publication must remain independently owned')" == "$engine_retained" ]] || {
 	echo 'product deletion changed external provider or publication ownership' >&2
 	exit 1
 }
