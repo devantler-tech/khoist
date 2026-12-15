@@ -1,0 +1,45 @@
+---
+name: Validate MegaLinter on main
+"on":
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  # Give each protected revision an independent scan.
+  group: ${{ github.workflow }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  lint:
+    name: Full MegaLinter scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout protected commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run MegaLinter
+        uses: oxsecurity/megalinter/flavors/go@f2fe8c1cba37091848df3e524066c8c23ef353ed # v10.2.0
+        env:
+          DEFAULT_WORKSPACE: .
+          MEGALINTER_CONFIG: ${{ github.workspace }}/.mega-linter.yml
+          VALIDATE_ALL_CODEBASE: true
+          APPLY_FIXES: none
+          GITHUB_TOKEN: ${{ github.token }}
+          # Match the organization-required Go workflow's bundled actionlint compatibility.
+          ACTION_ACTIONLINT_ARGUMENTS: -ignore unexpected.key..queue..for..concurrency..section
+
+      - name: Verify the scan left the protected tree unchanged
+        if: ${{ !cancelled() }}
+        run: git diff --exit-code HEAD --
