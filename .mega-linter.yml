@@ -47,7 +47,8 @@ DISABLE_LINTERS:
   # go.mod toolchain, so this copy is redundant as well as broken.
   - GO_GOLANGCI_LINT
   - GO_REVIVE
-  - SPELL_CSPELL
+
+SPELL_CSPELL_CONFIG_FILE: cspell.json
 
 # PRE_COMMANDS creates this workspace-specific copy before the checker runs.
 SPELL_LYCHEE_ARGUMENTS: --config .lychee-docs.toml
