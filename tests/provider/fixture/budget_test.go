@@ -12,7 +12,7 @@ import (
 
 // TestAuditReadRejectsExpiredPhase prevents observation from consuming the cleanup reserve.
 func TestAuditReadRejectsExpiredPhase(t *testing.T) {
-	for _, scriptPath := range []string{"../percona.sh", "../common.sh"} {
+	for _, scriptPath := range []string{"../runtime.sh"} {
 		t.Run(scriptPath, func(t *testing.T) {
 			testAuditReadRejectsExpiredPhase(t, scriptPath)
 		})
