@@ -14,11 +14,7 @@ func registerReleaseSurface(mux *http.ServeMux) {
 	bundle, err := uibundle.Load(
 		uiFiles,
 		"ui/releases.html",
-		uibundle.Source{
-			FS:          uiFiles,
-			Path:        "ui/product.css",
-			ContentType: "text/css; charset=utf-8",
-		},
+		uibundle.StylesheetWithBase(uiFiles, "ui/product.css"),
 		uibundle.Source{
 			FS:          uiFiles,
 			Path:        "ui/product.js",
