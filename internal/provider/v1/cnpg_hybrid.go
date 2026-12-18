@@ -10,7 +10,6 @@ import (
 	provisionerv1 "github.com/devantler-tech/khoist/internal/provisioner/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -42,32 +41,13 @@ func (c *CloudNativePGHybrid) Observe(
 			"Use document or graph with cnpg-hybrid/v1, a same-namespace Cluster and a dedicated application reader publication.",
 		)
 	}
-	if c.Reader == nil {
-		return unavailable(
-			"SourceUnavailable",
-			"The provider reader is unavailable; check controller configuration.",
-		)
-	}
-	cluster := &unstructured.Unstructured{}
-	cluster.SetGroupVersionKind(
-		schema.GroupVersionKind{Group: "postgresql.cnpg.io", Version: "v1", Kind: "Cluster"},
-	)
-	if err := c.Reader.Get(
+	cluster, failure := readCNPGCluster(
 		ctx,
+		c.Reader,
 		client.ObjectKey{Namespace: namespace, Name: ref.Name},
-		cluster,
-	); err != nil {
-		return readFailure(
-			err,
-			"SourceNotFound",
-			"Create the referenced CloudNativePG Cluster in this product's namespace.",
-		)
-	}
-	if cluster.GetDeletionTimestamp() != nil {
-		return unavailable(
-			"SourceDeleting",
-			"The source is being deleted; restore or replace its reference.",
-		)
+	)
+	if cluster == nil {
+		return failure
 	}
 	if !hybridConfiguredReader(cluster, source.ConnectionSecretRef.Name) {
 		return unavailable(
@@ -87,24 +67,14 @@ func (c *CloudNativePGHybrid) Observe(
 			"The Cluster must report Ready=True, all requested instances ready and a settled primary; inspect its status.",
 		)
 	}
-	secret := &metav1.PartialObjectMetadata{}
-	secret.SetGroupVersionKind(schema.GroupVersionKind{Version: "v1", Kind: "Secret"})
-	if err := c.Reader.Get(
+	secret, failure := readCNPGAppSecretMetadata(
 		ctx,
+		c.Reader,
 		client.ObjectKey{Namespace: namespace, Name: source.ConnectionSecretRef.Name},
-		secret,
-	); err != nil {
-		return readFailure(
-			err,
-			"ConnectionNotPublished",
-			"Wait for the independent publisher's application reader Secret.",
-		)
-	}
-	if secret.GetDeletionTimestamp() != nil {
-		return unavailable(
-			"ConnectionNotPublished",
-			"The application Secret is being deleted; wait for its publisher.",
-		)
+		"Wait for the independent publisher's application reader Secret.",
+	)
+	if secret == nil {
+		return failure
 	}
 	if !hybridCurrentOwner(cluster, secret) {
 		return unavailable(
