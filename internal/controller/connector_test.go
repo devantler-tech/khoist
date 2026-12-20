@@ -158,9 +158,7 @@ func TestConnectorRecoveryAndRemoval(t *testing.T) {
 	reconciler, store := connectorReconciler(t, product, deployment)
 	for _, available := range []int32{0, 2, 0, 2} {
 		deployment.Status.AvailableReplicas = available
-		if err := store.Status().Update(t.Context(), deployment); err != nil {
-			t.Fatal(err)
-		}
+		writeDeploymentStatus(t, store, deployment)
 		reconcileProductAndReadStatus(t, reconciler, store, product)
 		response := httptest.NewRecorder()
 		registry.NewHandlerWithOptions(store, registry.HandlerOptions{}).
@@ -248,9 +246,7 @@ func TestConnectorObservationContinuesDuringOtherFailures(t *testing.T) {
 			reconciler, store := connectorReconciler(t, product, deployment)
 			for _, available := range []int32{0, 2} {
 				deployment.Status.AvailableReplicas = available
-				if err := store.Status().Update(t.Context(), deployment); err != nil {
-					t.Fatal(err)
-				}
+				writeDeploymentStatus(t, store, deployment)
 				reconcileProductAndReadStatus(t, reconciler, store, product)
 				connector := meta.FindStatusCondition(product.Status.Conditions, "ConnectorReady")
 				if readyCondition(t, product).Reason != want || connector == nil ||
@@ -318,9 +314,7 @@ func TestConnectorStatusSurvivesDependencyReadErrors(t *testing.T) {
 				t.Fatalf("fixture must start ready: %+v", product.Status)
 			}
 			deployment.Status.AvailableReplicas = 0
-			if err := store.Status().Update(t.Context(), deployment); err != nil {
-				t.Fatal(err)
-			}
+			writeDeploymentStatus(t, store, deployment)
 			if remove {
 				product.Spec.Connector = nil
 				if err := store.Update(t.Context(), product); err != nil {
@@ -416,6 +410,13 @@ func connectorReconciler(
 		ConnectorReader:   store,
 		ConnectorsEnabled: func(context.Context) bool { return true },
 	}, store
+}
+
+func writeDeploymentStatus(t *testing.T, store client.Client, deployment *appsv1.Deployment) {
+	t.Helper()
+	if err := store.Status().Update(t.Context(), deployment); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // reconcileProductAndReadStatus runs one successful reconcile and reloads the persisted product.

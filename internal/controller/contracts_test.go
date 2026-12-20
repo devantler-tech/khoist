@@ -89,9 +89,7 @@ func TestContractChecksRemainIndependentAndDetach(t *testing.T) {
 	reconciler.ContractsEnabled = func(context.Context) bool { return true }
 	for _, available := range []int32{0, 2} {
 		deployment.Status.AvailableReplicas = available
-		if err := store.Status().Update(t.Context(), deployment); err != nil {
-			t.Fatal(err)
-		}
+		writeDeploymentStatus(t, store, deployment)
 		reconcileProductAndReadStatus(t, reconciler, store, product)
 		condition := meta.FindStatusCondition(product.Status.Conditions, "ContractsReady")
 		if condition == nil || (condition.Status == metav1.ConditionTrue) != (available == 2) ||
@@ -265,9 +263,7 @@ func TestContractStatusSurvivesDependencyReadFailure(t *testing.T) {
 	reconciler.ContractsEnabled = func(context.Context) bool { return true }
 	reconcileProductAndReadStatus(t, reconciler, store, product)
 	deployment.Status.ReadyReplicas = 0
-	if err := store.Status().Update(t.Context(), deployment); err != nil {
-		t.Fatal(err)
-	}
+	writeDeploymentStatus(t, store, deployment)
 	reconciler.Client = interceptor.NewClient(
 		store,
 		interceptor.Funcs{
@@ -326,9 +322,7 @@ func TestContractURLBindingAndRecovery(t *testing.T) {
 			t.Fatal(err)
 		}
 		deployment.Status.ReadyReplicas = tc.replicas
-		if err := store.Status().Update(t.Context(), deployment); err != nil {
-			t.Fatal(err)
-		}
+		writeDeploymentStatus(t, store, deployment)
 		reconcileProductAndReadStatus(t, reconciler, store, product)
 		condition := meta.FindStatusCondition(product.Status.Conditions, "ContractsReady")
 		if condition == nil || (condition.Status == metav1.ConditionTrue) != tc.ready ||
