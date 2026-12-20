@@ -4,6 +4,7 @@ package uibundle
 import (
 	"bytes"
 	"crypto/sha256"
+	_ "embed"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -16,6 +17,15 @@ type Source struct {
 	FS          fs.FS
 	Path        string
 	ContentType string
+	baseStyles  bool
+}
+
+//go:embed base.css
+var baseStyles string
+
+// StylesheetWithBase prefixes the shared design rules before fingerprinting the asset.
+func StylesheetWithBase(files fs.FS, name string) Source {
+	return Source{FS: files, Path: name, ContentType: "text/css; charset=utf-8", baseStyles: true}
 }
 
 type asset struct {
@@ -41,6 +51,9 @@ func Load(indexFS fs.FS, indexPath string, sources ...Source) (*Bundle, error) {
 		contents, readErr := fs.ReadFile(source.FS, source.Path)
 		if readErr != nil {
 			return nil, readErr
+		}
+		if source.baseStyles {
+			contents = append([]byte(baseStyles+"\n"), contents...)
 		}
 		name := path.Base(source.Path)
 		ext := path.Ext(name)
