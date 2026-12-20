@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -146,72 +144,34 @@ func TestPerconaObservation(t *testing.T) {
 				secret.SetName(tc.publication)
 				perconaUserField(tc.publication, "passwordSecretRef", "name")(cluster, secret)
 			}
-			var mu sync.Mutex
-			var paths []string
-			server := httptest.NewServer(
-				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					mu.Lock()
-					paths = append(paths, r.Method+" "+r.URL.Path)
-					mu.Unlock()
-					w.Header().Set("Content-Type", "application/json")
-					if r.Method != http.MethodGet {
-						t.Errorf("provider mutation: %s", r.Method)
-						w.WriteHeader(405)
-						return
-					}
-					var value any
-					var code int
-					switch r.URL.Path {
-					case "/apis/psmdb.percona.com/v1/namespaces/products/perconaservermongodbs/documents":
-						value = cluster
-						code = tc.sourceCode
-					case "/api/v1/namespaces/products/secrets/" + secret.GetName():
-						if !strings.Contains(r.Header.Get("Accept"), "as=PartialObjectMetadata") {
-							t.Error("Secret values requested")
-							w.WriteHeader(406)
-							return
-						}
-						value = secret
-						code = tc.secretCode
-					default:
-						t.Errorf("unexpected discovery or resource read: %s", r.URL.Path)
-						w.WriteHeader(404)
-						return
-					}
-					if code != 0 {
-						w.WriteHeader(code)
-						value = map[string]any{
-							"kind":       "Status",
-							"apiVersion": "v1",
-							"status":     "Failure",
-							"reason":     "Failure",
-							"code":       code,
-							"message":    "sensitive-sentinel",
-						}
-					}
-					if err := json.NewEncoder(w).Encode(value); err != nil {
-						t.Error(err)
-					}
-				}),
+			const failureMessage = "sensitive-sentinel"
+			host, recordedRequests := startObservationServer(
+				t,
+				observationResponse{
+					path: "/apis/psmdb.percona.com/v1/namespaces/products/perconaservermongodbs/documents",
+					body: cluster,
+					code: tc.sourceCode,
+				},
+				observationResponse{
+					path: "/api/v1/namespaces/products/secrets/" + secret.GetName(),
+					body: secret,
+					code: tc.secretCode,
+				},
+				failureMessage,
 			)
-			t.Cleanup(server.Close)
-			reader, err := NewEngineReader(&rest.Config{Host: server.URL})
+			reader, err := NewEngineReader(&rest.Config{Host: host})
 			if err != nil {
 				t.Fatal(err)
 			}
 			for range 2 {
-				got := (&Registry{Reader: reader}).Observe(t.Context(), "products", source)
-				encoded, err := json.Marshal(got)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if got.Reason != tc.reason || got.Ready != (tc.reason == "SourceReady") ||
-					strings.Contains(string(encoded), "sensitive-sentinel") {
-					t.Fatalf("observation=%s want %s", encoded, tc.reason)
-				}
+				requireObservation(
+					t,
+					(&Registry{Reader: reader}).Observe(t.Context(), "products", source),
+					tc.reason,
+					failureMessage,
+				)
 			}
-			mu.Lock()
-			defer mu.Unlock()
+			paths := recordedRequests()
 			if tc.reason == "SourceReady" && len(paths) != 4 {
 				t.Fatalf("fresh source/publication reads=%v", paths)
 			}
@@ -328,30 +288,11 @@ func perconaSource() datav1alpha1.ProvisionedSource {
 // perconaFixture is a hand-authored pinned API profile, not proof that MongoDB exists.
 func perconaFixture(t *testing.T) (*unstructured.Unstructured, *metav1.PartialObjectMetadata) {
 	t.Helper()
-	cluster := &unstructured.Unstructured{}
-	if err := cluster.UnmarshalJSON(
-		[]byte(
-			`{"apiVersion":"psmdb.percona.com/v1","kind":"PerconaServerMongoDB","metadata":{"name":"documents","namespace":"products","uid":"document-uid","generation":3},"spec":{"crVersion":"1.23.0","pause":false,"unmanaged":false,"sharding":{"enabled":false},"replsets":[{"name":"rs0","size":3}],"users":[{"name":"catalog-reader","db":"admin","passwordSecretRef":{"name":"documents-reader","key":"password"},"roles":[{"name":"read","db":"catalog"}]}]},"status":{"state":"ready","size":3,"ready":3}}`,
-		),
-	); err != nil {
-		t.Fatal(err)
-	}
-	secret := &metav1.PartialObjectMetadata{
-		TypeMeta: metav1.TypeMeta{APIVersion: "meta.k8s.io/v1", Kind: "PartialObjectMetadata"},
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "documents-reader",
-			Namespace: "products",
-			OwnerReferences: []metav1.OwnerReference{
-				{
-					APIVersion: "psmdb.percona.com/v1",
-					Kind:       "PerconaServerMongoDB",
-					Name:       "documents",
-					UID:        "document-uid",
-				},
-			},
-		},
-	}
-	return cluster, secret
+	return observationFixture(
+		t,
+		`{"apiVersion":"psmdb.percona.com/v1","kind":"PerconaServerMongoDB","metadata":{"name":"documents","namespace":"products","uid":"document-uid","generation":3},"spec":{"crVersion":"1.23.0","pause":false,"unmanaged":false,"sharding":{"enabled":false},"replsets":[{"name":"rs0","size":3}],"users":[{"name":"catalog-reader","db":"admin","passwordSecretRef":{"name":"documents-reader","key":"password"},"roles":[{"name":"read","db":"catalog"}]}]},"status":{"state":"ready","size":3,"ready":3}}`,
+		"documents-reader",
+	)
 }
 
 // perconaField changes one source field while preserving the rest of the valid profile.
