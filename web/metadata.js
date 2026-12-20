@@ -110,19 +110,7 @@
     return structuredClone(manifest);
   }
 
-  /** Bind validated metadata to the publisher's exact host-origin authorization. */
-  function validate(manifest, hostOrigin) {
-    const checked = validateMetadata(manifest);
-    if (
-      httpsURL(hostOrigin).origin !== hostOrigin ||
-      !checked.contract.hostOrigins.includes(hostOrigin)
-    ) {
-      throw new Error("The publisher has not allowed this host origin.");
-    }
-    return checked;
-  }
-
   window.DataProductMetadata = Object.freeze({
-    validateMetadata, validate, validateURL: httpsURL, supportedCapabilities,
+    validateMetadata, validateURL: httpsURL, supportedCapabilities,
   });
 })();
