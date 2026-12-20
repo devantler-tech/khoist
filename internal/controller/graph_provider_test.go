@@ -3,14 +3,13 @@ package controller
 import (
 	"context"
 	"encoding/json"
-	"os"
 	"testing"
 	"time"
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
+	"github.com/devantler-tech/khoist/tests/source/fixtures"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -28,34 +27,8 @@ func TestGraphReconciliation(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile("../../tests/source/fixtures/arango-deployment.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cluster := &unstructured.Unstructured{}
-	if err := cluster.UnmarshalJSON(data); err != nil {
-		t.Fatal(err)
-	}
-	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{
-		Name:      "lineage-reader",
-		Namespace: "products",
-		OwnerReferences: []metav1.OwnerReference{
-			{
-				APIVersion: "database.arangodb.com/v1",
-				Kind:       "ArangoDeployment",
-				Name:       "lineage",
-				UID:        "graph-uid",
-			},
-		},
-		Annotations: map[string]string{
-			"data.devantler.tech/arango-publication": "v1",
-			"data.devantler.tech/arango-user":        "catalog-reader",
-			"data.devantler.tech/arango-database":    "catalog",
-			"data.devantler.tech/arango-graph":       "lineage",
-			"data.devantler.tech/arango-access":      "read-only",
-			"data.devantler.tech/arango-collections": "products,relations",
-		},
-	}}
+	cluster, metadata := fixtures.ArangoPublication(t)
+	secret := &corev1.Secret{ObjectMeta: metadata}
 	r, store := provisionedReconciler(t, product, cluster, secret)
 	reader := &providerCountingReader{Reader: store}
 	r.SourceReader = reader
