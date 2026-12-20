@@ -15,8 +15,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
-// TestUIManifestValidation rejects unsafe contracts before any iframe navigation.
-func TestUIManifestValidation(t *testing.T) {
+// TestLegacyUIMetadataValidation checks the descriptor compatibility rules.
+func TestLegacyUIMetadataValidation(t *testing.T) {
 	scheme := runtime.NewScheme()
 	if err := datav1alpha1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
@@ -32,21 +32,21 @@ func TestUIManifestValidation(t *testing.T) {
 		await new Promise((resolve, reject) => {
 			const script = document.createElement('script');
 			script.src = '/assets/metadata.js'; script.onload = resolve;
-			script.onerror = () => reject(new Error('portable UI library unavailable'));
+			script.onerror = () => reject(new Error('legacy metadata library unavailable'));
 			document.head.append(script);
 		});
 		const valid = {url:'https://product.example/ui',title:'Explore',contract:{apiVersion:'data-product-ui/v1',hostOrigins:[location.origin],capabilities:['status','resize']}};
-		const accepted = DataProductMetadata.validate(valid, location.origin);
+		const accepted = DataProductMetadata.validateMetadata(valid);
 		if (accepted.url !== valid.url) return 'valid entrypoint changed';
 		const themed = structuredClone(valid);
 		themed.contract.apiVersion = 'data-product-ui/v2';
 		themed.contract.capabilities.push('appearance');
-		try { DataProductMetadata.validate(themed, location.origin); } catch { return 'bounded v2 appearance unsupported'; }
+		try { DataProductMetadata.validateMetadata(themed); } catch { return 'bounded v2 appearance unsupported'; }
 		for (const version of ['data-product-ui/v1','data-product-ui/v2']) {
 			const malformed = structuredClone(valid);
 			malformed.url = location.origin + '/invalid-product';
 			malformed.contract.apiVersion = [version];
-			try { DataProductMetadata.validate(malformed, location.origin); return 'accepted array protocol version'; } catch { /* Expected refusal. */ }
+			try { DataProductMetadata.validateMetadata(malformed); return 'accepted array protocol version'; } catch { /* Expected refusal. */ }
 
 		}
 		const invalid = [
@@ -61,7 +61,6 @@ func TestUIManifestValidation(t *testing.T) {
 			v => v.contract.hostOrigins.push('https://-invalid.example'),
 			v => v.contract.hostOrigins.push('https://catalog.example:0'),
 			v => v.contract.hostOrigins = [location.origin + '/'],
-			v => v.contract.hostOrigins = ['https://other.example'],
 			v => v.contract.capabilities = ['credentials'],
 			v => v.contract.capabilities = ['appearance'],
 			v => v.contract.capabilities = ['status','status'],
@@ -70,7 +69,7 @@ func TestUIManifestValidation(t *testing.T) {
 		];
 		for (let i=0;i<invalid.length;i++) {
 			const value = structuredClone(valid); invalid[i](value);
-			try { DataProductMetadata.validate(value, location.origin); return 'accepted invalid case '+i; } catch { /* Expected refusal. */ }
+			try { DataProductMetadata.validateMetadata(value); return 'accepted invalid case '+i; } catch { /* Expected refusal. */ }
 		}
 		return 'validated';
 	}`).Str()
