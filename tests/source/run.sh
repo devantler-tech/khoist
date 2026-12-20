@@ -26,15 +26,23 @@ cluster_name="dpc-e2e-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-0}-$RANDOM"
 export KUBECONFIG="$test_dir/kubeconfig"
 cluster_config="$test_dir/cluster/ksail.yaml"
 cluster_started=false
+product_image="localhost:5055/data-product-controller:$cluster_name"
+product_build_pid=
+product_build_log="$test_dir/product-build.log"
 source_container="$cluster_name-source"
 source_started=false
 started_at=$SECONDS
 integration_deadline=$((started_at + 2700))
 
-# cleanup removes this run's source and cluster, preserving failure status and emitting only selected fixture diagnostics.
+# cleanup stops this run's build and removes its source, cluster and image tag.
 cleanup() {
 	result=$?
 	trap - EXIT INT TERM
+	if [[ -n "$product_build_pid" ]]; then
+		kill -TERM "$product_build_pid" 2>/dev/null || true
+		wait "$product_build_pid" 2>/dev/null || true
+		tail -n 40 "$product_build_log" >&2 || true
+	fi
 	if [[ "$source_started" == true ]]; then
 		docker rm --force "$source_container" >/dev/null || result=1
 	fi
@@ -49,6 +57,9 @@ cleanup() {
 		fi
 		ksail cluster delete --name "$cluster_name" --provider Docker --kubeconfig "$KUBECONFIG" \
 			--config "$cluster_config" --force --delete-storage || result=1
+	fi
+	if docker image inspect "$product_image" >/dev/null 2>&1; then
+		docker image rm "$product_image" >/dev/null || result=1
 	fi
 	rm -rf "$test_dir"
 	echo "source integration finished in $((SECONDS - started_at)) seconds (exit $result)"
@@ -187,6 +198,12 @@ disabled_export() {
 		probe --url "http://$address:8081/readyz" --want-status 503
 }
 
+# Compiling the candidate needs no cluster. Use a per-run tag before taking the shared local registry port.
+echo 'Building the candidate controller image while the fixture cluster starts'
+timeout --kill-after=5s "$((integration_deadline - SECONDS))s" \
+	docker build --tag "$product_image" "$repo_root" >"$product_build_log" 2>&1 &
+product_build_pid=$!
+
 ksail project init --name "$cluster_name" --distribution Vanilla --provider Docker \
 	--cni Cilium --gitops-engine None --policy-engine None --load-balancer Disabled \
 	--metrics-server Disabled --local-registry localhost:5055 --kubeconfig "$KUBECONFIG" \
@@ -222,17 +239,21 @@ while IFS= read -r node; do
 done <<<"$cluster_nodes"
 
 # No GHCR write or release credentials: both images exist only in this cluster's registry.
-docker build --tag localhost:5055/data-product-controller:e2e "$repo_root"
+product_build_status=0
+wait "$product_build_pid" || product_build_status=$?
+product_build_pid=
+cat "$product_build_log"
+if ((product_build_status != 0)); then exit "$product_build_status"; fi
 if source_suite_includes lifecycle; then
-	bash "$repo_root/tests/source/dsp-catalog.sh" localhost:5055/data-product-controller:e2e
-	bash "$repo_root/tests/source/publisher-review.sh" localhost:5055/data-product-controller:e2e
-	bash "$repo_root/tests/source/product-check.sh" localhost:5055/data-product-controller:e2e
+	bash "$repo_root/tests/source/dsp-catalog.sh" "$product_image"
+	bash "$repo_root/tests/source/publisher-review.sh" "$product_image"
+	bash "$repo_root/tests/source/product-check.sh" "$product_image"
 fi
-docker push localhost:5055/data-product-controller:e2e
+docker push "$product_image"
 docker build --file "$repo_root/tests/source/fixture/Dockerfile" \
 	--tag localhost:5055/source-fixture:e2e "$repo_root"
 docker push localhost:5055/source-fixture:e2e
-product_digest=$(docker image inspect localhost:5055/data-product-controller:e2e --format '{{index .RepoDigests 0}}')
+product_digest=$(docker image inspect "$product_image" --format '{{index .RepoDigests 0}}')
 product_digest=${product_digest##*@}
 export DPC_FIXTURE_IMAGE
 DPC_FIXTURE_IMAGE=$(docker image inspect localhost:5055/source-fixture:e2e --format '{{index .RepoDigests 0}}')
