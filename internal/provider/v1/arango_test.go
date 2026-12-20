@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
+	"github.com/devantler-tech/khoist/tests/source/fixtures"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/rest"
@@ -56,6 +56,15 @@ func TestArangoObservation(t *testing.T) {
 	}
 }
 
+func arangoFixture(t *testing.T) (*unstructured.Unstructured, *metav1.PartialObjectMetadata) {
+	t.Helper()
+	cluster, metadata := fixtures.ArangoPublication(t)
+	return cluster, &metav1.PartialObjectMetadata{
+		TypeMeta:   metav1.TypeMeta{APIVersion: "meta.k8s.io/v1", Kind: "PartialObjectMetadata"},
+		ObjectMeta: metadata,
+	}
+}
+
 // arangoSource selects the same namespaced source and publication as the synthetic fixture.
 func arangoSource() datav1alpha1.ProvisionedSource {
 	return datav1alpha1.ProvisionedSource{
@@ -72,41 +81,4 @@ func arangoSource() datav1alpha1.ProvisionedSource {
 		},
 		ConnectionSecretRef: datav1alpha1.ConnectionSecretReference{Name: "lineage-reader"},
 	}
-}
-
-// arangoFixture describes synthetic operator status, not an ArangoDB installation.
-func arangoFixture(t *testing.T) (*unstructured.Unstructured, *metav1.PartialObjectMetadata) {
-	t.Helper()
-	cluster := &unstructured.Unstructured{}
-	data, err := os.ReadFile("../../../tests/source/fixtures/arango-deployment.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := cluster.UnmarshalJSON(data); err != nil {
-		t.Fatal(err)
-	}
-	secret := &metav1.PartialObjectMetadata{
-		TypeMeta: metav1.TypeMeta{APIVersion: "meta.k8s.io/v1", Kind: "PartialObjectMetadata"},
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "lineage-reader",
-			Namespace: "products",
-			OwnerReferences: []metav1.OwnerReference{
-				{
-					APIVersion: "database.arangodb.com/v1",
-					Kind:       "ArangoDeployment",
-					Name:       "lineage",
-					UID:        "graph-uid",
-				},
-			},
-			Annotations: map[string]string{
-				"data.devantler.tech/arango-publication": "v1",
-				"data.devantler.tech/arango-user":        "catalog-reader",
-				"data.devantler.tech/arango-database":    "catalog",
-				"data.devantler.tech/arango-graph":       "lineage",
-				"data.devantler.tech/arango-access":      "read-only",
-				"data.devantler.tech/arango-collections": "products,relations",
-			},
-		},
-	}
-	return cluster, secret
 }
