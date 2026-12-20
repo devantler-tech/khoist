@@ -31,11 +31,7 @@ func NewHandlerWithOptions(reader client.Reader, options HandlerOptions) http.Ha
 	bundle, bundleErr := uibundle.Load(
 		uiFiles,
 		"ui/index.html",
-		uibundle.Source{
-			FS:          uiFiles,
-			Path:        "ui/registry.css",
-			ContentType: "text/css; charset=utf-8",
-		},
+		uibundle.StylesheetWithBase(uiFiles, "ui/registry.css"),
 		uibundle.Source{
 			FS:          uiFiles,
 			Path:        "ui/registry.js",
