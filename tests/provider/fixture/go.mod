@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/jackc/pgx/v5 v5.13.0
-	go.mongodb.org/mongo-driver/v2 v2.10.1
+	go.mongodb.org/mongo-driver/v2 v2.10.2
 )
 
 require (
