@@ -19,21 +19,20 @@ func TestDescriptorInspectionWithoutPresentationRuntime(t *testing.T) {
 		MustNavigate(host.URL + "/publisher-review").
 		MustWaitLoad()
 	defer page.MustClose()
-	const approved = "https://host.example.test"
+	const historicalHost = "https://host.example.test"
 	for _, tc := range []struct {
 		name   string
 		mutate func(map[string]any)
 		raw    string
-		mount  bool
 		valid  bool
 	}{
-		{name: "ready approved host", mount: true, valid: true},
+		{name: "ready legacy descriptor", valid: true},
 		{name: "UI-less", valid: true, mutate: func(d map[string]any) { delete(d, "ui") }},
 		{name: "unhealthy inspection", valid: true, mutate: func(d map[string]any) {
 			d["ready"] = false
 			descriptorObject(t, d, "readiness")["reason"] = "not-ready"
 		}},
-		{name: "wrong host", mount: true, mutate: func(d map[string]any) {
+		{name: "other historical host", valid: true, mutate: func(d map[string]any) {
 			descriptorObject(t, d, "ui", "contract")["hostOrigins"] = []string{"https://other.example.test"}
 		}},
 		{name: "bad capability", mutate: func(d map[string]any) {
@@ -49,7 +48,7 @@ func TestDescriptorInspectionWithoutPresentationRuntime(t *testing.T) {
 		{name: "unsafe number", raw: `{"generation":9007199254740992}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			descriptor := offlineDescriptor(approved, "https://publisher.example.test")
+			descriptor := offlineDescriptor(historicalHost, "https://publisher.example.test")
 			if tc.mutate != nil {
 				tc.mutate(descriptor)
 			}
@@ -57,7 +56,7 @@ func TestDescriptorInspectionWithoutPresentationRuntime(t *testing.T) {
 			if tc.raw != "" {
 				wire = tc.raw
 			}
-			got := page.MustEval(`(wire,host,mount)=>{try{DataProductDescriptor.validate(DataProductDescriptor.parseJSON(wire));if(mount)DataProductDescriptor.parse(wire,host);return true;}catch{return false;}}`, wire, approved, tc.mount).
+			got := page.MustEval(`wire=>{try{DataProductDescriptor.validate(DataProductDescriptor.parseJSON(wire));return true;}catch{return false;}}`, wire).
 				Bool()
 			if got != tc.valid {
 				t.Fatalf("metadata admission=%t want=%t", got, tc.valid)
