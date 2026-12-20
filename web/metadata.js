@@ -6,11 +6,6 @@
     "data-product-ui/v2": Object.freeze(["status", "resize", "appearance"]),
   });
 
-  /** Return immutable presentation capabilities without creating a session or granting permission. */
-  function supportedCapabilities(version) {
-    return Object.hasOwn(capabilities, version) ? capabilities[version] : Object.freeze([]);
-  }
-
   /** Name only fixed required fields; never reflect unknown keys or publisher values. */
   function requireFields(value, keys, label) {
     if (value === null || typeof value !== "object" || Array.isArray(value) ||
@@ -110,19 +105,7 @@
     return structuredClone(manifest);
   }
 
-  /** Bind validated metadata to the publisher's exact host-origin authorization. */
-  function validate(manifest, hostOrigin) {
-    const checked = validateMetadata(manifest);
-    if (
-      httpsURL(hostOrigin).origin !== hostOrigin ||
-      !checked.contract.hostOrigins.includes(hostOrigin)
-    ) {
-      throw new Error("The publisher has not allowed this host origin.");
-    }
-    return checked;
-  }
-
   window.DataProductMetadata = Object.freeze({
-    validateMetadata, validate, validateURL: httpsURL, supportedCapabilities,
+    validateMetadata, validateURL: httpsURL,
   });
 })();

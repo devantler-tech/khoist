@@ -2,6 +2,7 @@
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "$0")/../.." && pwd)
+# shellcheck source=tests/source/suite.sh
 source "$repo_root/tests/source/suite.sh"
 
 for selected in all lifecycle source replicas contracts sql document graph; do
@@ -43,3 +44,49 @@ for invalid in '' unknown ALL 'sql document' '../graph'; do
 	done
 done
 echo 'PASS: source suites dispatch once and reject invalid configuration before setup'
+
+# Abort setup while the candidate build is active. The build must overlap setup,
+# and cleanup must reap it without changing the cluster setup exit code.
+mkdir "$scratch/bin"
+cat >"$scratch/bin/helm" <<'EOF'
+#!/usr/bin/env bash
+echo v3.22.1
+EOF
+cat >"$scratch/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+build)
+	trap 'echo stopped >"$SOURCE_TEST_SCRATCH/build-stopped"; exit 143' TERM
+	printf '%s\n' "$3" >"$SOURCE_TEST_SCRATCH/build-tag"
+	while :; do sleep 0.05; done
+	;;
+image) exit 1 ;; # The interrupted build produced no image.
+*) exit 99 ;;
+esac
+EOF
+cat >"$scratch/bin/ksail" <<'EOF'
+#!/usr/bin/env bash
+[[ "$1 $2" == 'project init' ]] || exit 99
+for ((attempt = 0; attempt < 100; attempt++)); do
+	if [[ -s "$SOURCE_TEST_SCRATCH/build-tag" ]]; then exit 42; fi
+	sleep 0.05
+done
+exit 99
+EOF
+chmod +x "$scratch/bin/helm" "$scratch/bin/docker" "$scratch/bin/ksail"
+for prerequisite in kubectl jq yq openssl cosign; do
+	ln -s "$scratch/bin/helm" "$scratch/bin/$prerequisite"
+done
+if SOURCE_TEST_SCRATCH=$scratch PATH="$scratch/bin:$PATH" timeout 15s bash "$repo_root/tests/source/run.sh" >"$scratch/result" 2>&1; then
+	echo 'source cluster setup unexpectedly succeeded' >&2
+	exit 1
+else
+	result=$?
+fi
+if [[ "$result" != 42 || ! -f "$scratch/build-stopped" ||
+	$(cat "$scratch/build-tag") != localhost:5055/data-product-controller:dpc-e2e-* ]]; then
+	cat "$scratch/result" >&2
+	echo 'source setup did not stop its own overlapping build' >&2
+	exit 1
+fi
+echo 'PASS: failed source setup stops its overlapping candidate build and preserves the setup error'

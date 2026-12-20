@@ -9,6 +9,56 @@ import (
 	"time"
 )
 
+func TestPostgresCredentialProjectionsOverlap(t *testing.T) {
+	script, err := os.ReadFile("../postgres.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rotation, found := strings.Cut(
+		string(script),
+		"\n[[ $before_pause == \"$(retained_identities)\" ]]\n",
+	)
+	if !found {
+		t.Fatal("credential rotation phase missing")
+	}
+	rotation, _, found = strings.Cut(rotation, "\nphase 'independent source recreation")
+	if !found {
+		t.Fatal("credential rotation phase incomplete")
+	}
+	command := exec.CommandContext(t.Context(), "bash", "-c", `set -euo pipefail
+patched=()
+rejected=()
+recovered=()
+kube() {
+	case "$1 $2" in
+	'get secret'|'get pod') printf '%s:%s\n' "$2" "$*" ;;
+	'patch secret') patched+=("$3") ;;
+	'exec deployment/postgres-query-'*)
+		[[ $3 == -- && $4 == /fixture && $5 == postgres-stale-password ]]
+		rejected+=("${2##*-}") ;;
+	*) exit 99 ;;
+	esac
+}
+query_model() { recovered+=("$1"); }
+matrix_ready() {
+	[[ $1 == True && $2 == SourceReady ]]
+	[[ ${rejected[*]} == 'sql document graph' && ${recovered[*]} == 'sql document graph' ]]
+}
+wait_for() {
+	[[ ${patched[*]} == 'warehouse-app warehouse-document-reader warehouse-graph-reader' ]] || {
+		echo 'an observation delayed a different model credential projection' >&2
+		exit 73
+	}
+	shift
+	"$@"
+}
+`+rotation)
+	command.Env = append(os.Environ(), "test_dir="+t.TempDir())
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("overlapping credential projections: %v\n%s", err, output)
+	}
+}
+
 // Orphan deletion removes credential owners. CNPG does not adopt an existing
 // unowned application Secret, even though retained storage and passwords work.
 func TestPostgresRecoveryRebindsRetainedSQLPublication(t *testing.T) {
