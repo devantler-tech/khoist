@@ -1,0 +1,35 @@
+---
+name: Prove the KHoist coverage runner
+
+on:
+  push:
+    branches: [codex/prove-khoist-coverage-runner-779]
+
+permissions: {}
+
+jobs:
+  coverage-runner:
+    name: Exercise coverage selection and required verdict on Linux Arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the signed coverage-runner candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 5554f2e0a64186226d5d908faed979801589cc5e
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up the repository Go version
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Exercise the selector and required verdict
+        run: |
+          set -euo pipefail
+          uname -sm
+          go version
+          [[ "$(go env GOOS)/$(go env GOARCH)" == linux/arm64 ]]
+          go test -race -count=1 -v ./scripts/ci-plan
