@@ -7,9 +7,9 @@ with a generated one-day certificate and test-only credentials.
 
 The source runs in a separate container on Kind's private Docker network, exposed
 to the connector through a headless Service and EndpointSlice. It has no published
-host port. This exercises the chart's external-source CIDR rule: Cilium's default
-[CIDR policy behavior](https://docs.cilium.io/en/stable/security/policy/layer3/)
-does not match Cilium-managed Pod identities. The suite keeps that default intact.
+host port. This exercises the chart's external-source CIDR rule.
+[Cilium 1.20.1][cilium-cidr-default] excludes in-cluster Pod identities from
+CIDR matches by default. The suite uses that default.
 
 Run it on a machine with Docker (including Buildx), KSail 7.182.6, kubectl,
 Helm 3.13 or newer within major version 3, Cosign, GNU timeout, jq, yq, and OpenSSL:
@@ -223,3 +223,5 @@ and AGE; the Document and Graph profiles cover native Percona and ArangoDB.
 These profiles provide disposable-environment evidence. Production rollout and
 engine-provider gate retirement for all five supported native and hybrid selections
 remain in [#128](https://github.com/devantler-tech/khoist/issues/128).
+
+[cilium-cidr-default]: https://github.com/cilium/cilium/blob/v1.20.1/Documentation/security/policy/layer3.rst?plain=1#L464-L472

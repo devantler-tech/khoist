@@ -3,7 +3,8 @@
 FROM golang:1.27.5-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN go mod download
+# Use HTTP/1.1 for dependency downloads because the hosted proxy connection can reset HTTP/2 streams.
+RUN GODEBUG=http2client=0 go mod download
 COPY . .
 ARG TARGETOS
 ARG TARGETARCH
