@@ -41,32 +41,13 @@ func (c *CloudNativePG) Observe(
 			"Use sql/native with cnpg/v1 and a same-namespace Cluster's generated application Secret.",
 		)
 	}
-	if c.Reader == nil {
-		return unavailable(
-			"SourceUnavailable",
-			"The provider reader is unavailable; check controller configuration.",
-		)
-	}
-	cluster := &unstructured.Unstructured{}
-	cluster.SetGroupVersionKind(
-		schema.GroupVersionKind{Group: "postgresql.cnpg.io", Version: "v1", Kind: "Cluster"},
-	)
-	if err := c.Reader.Get(
+	cluster, failure := readCNPGCluster(
 		ctx,
+		c.Reader,
 		client.ObjectKey{Namespace: namespace, Name: ref.Name},
-		cluster,
-	); err != nil {
-		return readFailure(
-			err,
-			"SourceNotFound",
-			"Create the referenced CloudNativePG Cluster in this product's namespace.",
-		)
-	}
-	if cluster.GetDeletionTimestamp() != nil {
-		return unavailable(
-			"SourceDeleting",
-			"The source is being deleted; restore or replace its reference.",
-		)
+	)
+	if cluster == nil {
+		return failure
 	}
 	// A supplied bootstrap Secret is independently owned and is outside the generated-publication contract.
 	for _, bootstrap := range []string{"initdb", "recovery", "pg_basebackup"} {
@@ -90,24 +71,14 @@ func (c *CloudNativePG) Observe(
 			"The Cluster must report Ready=True, all requested instances ready and a settled primary; inspect its status.",
 		)
 	}
-	secret := &metav1.PartialObjectMetadata{}
-	secret.SetGroupVersionKind(schema.GroupVersionKind{Version: "v1", Kind: "Secret"})
-	if err := c.Reader.Get(
+	secret, failure := readCNPGAppSecretMetadata(
 		ctx,
+		c.Reader,
 		client.ObjectKey{Namespace: namespace, Name: source.ConnectionSecretRef.Name},
-		secret,
-	); err != nil {
-		return readFailure(
-			err,
-			"ConnectionNotPublished",
-			"Wait for the operator to publish the generated application Secret.",
-		)
-	}
-	if secret.GetDeletionTimestamp() != nil {
-		return unavailable(
-			"ConnectionNotPublished",
-			"The connection Secret is being deleted; wait for its publisher.",
-		)
+		"Wait for the operator to publish the generated application Secret.",
+	)
+	if secret == nil {
+		return failure
 	}
 	for _, owner := range secret.GetOwnerReferences() {
 		version, err := schema.ParseGroupVersion(owner.APIVersion)
@@ -127,6 +98,59 @@ func (c *CloudNativePG) Observe(
 		"ConnectionOwnerMismatch",
 		"The application Secret must belong to the current Cluster; wait for its publisher to reconcile.",
 	)
+}
+
+// readCNPGCluster returns a live Cluster or the observation that prevents further reads.
+func readCNPGCluster(
+	ctx context.Context,
+	reader client.Reader,
+	key client.ObjectKey,
+) (*unstructured.Unstructured, provisionerv1.Observation) {
+	if reader == nil {
+		return nil, unavailable(
+			"SourceUnavailable",
+			"The provider reader is unavailable; check controller configuration.",
+		)
+	}
+	cluster := &unstructured.Unstructured{}
+	cluster.SetGroupVersionKind(
+		schema.GroupVersionKind{Group: "postgresql.cnpg.io", Version: "v1", Kind: "Cluster"},
+	)
+	if err := reader.Get(ctx, key, cluster); err != nil {
+		return nil, readFailure(
+			err,
+			"SourceNotFound",
+			"Create the referenced CloudNativePG Cluster in this product's namespace.",
+		)
+	}
+	if cluster.GetDeletionTimestamp() != nil {
+		return nil, unavailable(
+			"SourceDeleting",
+			"The source is being deleted; restore or replace its reference.",
+		)
+	}
+	return cluster, provisionerv1.Observation{}
+}
+
+// readCNPGAppSecretMetadata uses the uncached reader to request only publication metadata.
+func readCNPGAppSecretMetadata(
+	ctx context.Context,
+	reader client.Reader,
+	key client.ObjectKey,
+	missingMessage string,
+) (*metav1.PartialObjectMetadata, provisionerv1.Observation) {
+	secret := &metav1.PartialObjectMetadata{}
+	secret.SetGroupVersionKind(schema.GroupVersionKind{Version: "v1", Kind: "Secret"})
+	if err := reader.Get(ctx, key, secret); err != nil {
+		return nil, readFailure(err, "ConnectionNotPublished", missingMessage)
+	}
+	if secret.GetDeletionTimestamp() != nil {
+		return nil, unavailable(
+			"ConnectionNotPublished",
+			"The connection Secret is being deleted; wait for its publisher.",
+		)
+	}
+	return secret, provisionerv1.Observation{}
 }
 
 // readFailure maps API errors to stable public reasons without exposing provider error text.
