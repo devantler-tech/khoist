@@ -303,12 +303,7 @@ for component in server operator; do
 		image=percona/percona-server-mongodb-operator:1.23.0@sha256:feaff989e25346716d85be9ea918593f89ad7481d30e033df21e0a764a6a484e
 		digest=$operator_digest
 	fi
-	kube get pods -l "$selector" -o json | jq -e --arg container "$container" \
-		--arg image "$image" --arg index "${image##*@}" --arg digest "$digest" '
-    .items | length == 1 and all(.[];
-      ([.spec.containers[] | select(.name == $container and .image == $image)] | length == 1) and
-      ([.status.containerStatuses[] | select(.name == $container and .ready == true and .state.running != null) |
-        select(.imageID | endswith($index) or endswith($digest))] | length == 1))' >/dev/null
+	require_pinned_image "$selector" "$container" "$image" "$digest"
 done
 kubectl --request-timeout=15s version -o json | jq '.serverVersion'
 kube get perconaservermongodb documents -o json | jq '{uid:.metadata.uid,finalizers:.metadata.finalizers,state:.status.state,ready:.status.ready}'
