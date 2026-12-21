@@ -111,7 +111,14 @@ func TestContractChecksRemainIndependentAndDetach(t *testing.T) {
 		readyCondition(t, product).Status != metav1.ConditionTrue {
 		t.Fatalf("removed check still affects readiness: %+v", product.Status)
 	}
-	requireDeploymentAfterProductDeletion(t, reconciler, store, product, deployment, "independent probe was affected by deletion")
+	requireDeploymentAfterProductDeletion(
+		t,
+		reconciler,
+		store,
+		product,
+		deployment,
+		"independent probe was affected by deletion",
+	)
 }
 
 // TestContractObservationScopeAndReleaseFlag requires exact-name, bounded reads only when OpenFeature permits them.

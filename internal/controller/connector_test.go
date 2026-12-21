@@ -207,7 +207,14 @@ func TestConnectorRecoveryAndRemoval(t *testing.T) {
 		readyCondition(t, product).Status != metav1.ConditionTrue {
 		t.Fatalf("reference removal retained connector state: %+v / %+v", product.Status, result)
 	}
-	requireDeploymentAfterProductDeletion(t, reconciler, store, product, deployment, "product deletion affected workload")
+	requireDeploymentAfterProductDeletion(
+		t,
+		reconciler,
+		store,
+		product,
+		deployment,
+		"product deletion affected workload",
+	)
 }
 
 // TestConnectorObservationContinuesDuringOtherFailures prevents unrelated blockers from hiding workload changes.
@@ -390,7 +397,14 @@ func connectorReconciler(
 	}, store
 }
 
-func requireDeploymentAfterProductDeletion(t *testing.T, reconciler *DataProductReconciler, store client.Client, product *datav1alpha1.DataProduct, deployment *appsv1.Deployment, message string) {
+func requireDeploymentAfterProductDeletion(
+	t *testing.T,
+	reconciler *DataProductReconciler,
+	store client.Client,
+	product *datav1alpha1.DataProduct,
+	deployment *appsv1.Deployment,
+	message string,
+) {
 	t.Helper()
 	if err := store.Delete(t.Context(), product); err != nil {
 		t.Fatal(err)
