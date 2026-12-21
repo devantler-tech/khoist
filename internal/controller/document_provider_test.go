@@ -1,18 +1,12 @@
 package controller
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
-	"time"
 
-	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	ctrl "sigs.k8s.io/controller-runtime"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 // TestDocumentProviderReconciliation uses the actual registry through both release gates and independent source status.
@@ -50,58 +44,9 @@ func TestDocumentProviderReconciliation(t *testing.T) {
 		},
 	}
 	r, store := provisionedReconciler(t, product, cluster, secret)
-	reader := &providerCountingReader{Reader: store}
-	r.SourceReader = reader
-	check := func(sourceReason string) {
-		t.Helper()
-		result, err := r.Reconcile(
-			t.Context(),
-			ctrl.Request{NamespacedName: client.ObjectKeyFromObject(product)},
-		)
-		if err != nil || result.RequeueAfter != 30*time.Second {
-			t.Fatalf("reconcile=%+v/%v", result, err)
-		}
-		if err := store.Get(t.Context(), client.ObjectKeyFromObject(product), product); err != nil {
-			t.Fatal(err)
-		}
-		source := meta.FindStatusCondition(
-			product.Status.Conditions,
-			datav1alpha1.ConditionSourceReady,
-		)
-		if source == nil || source.Reason != sourceReason ||
-			source.ObservedGeneration != product.Generation {
-			t.Fatalf("source=%+v want %s", source, sourceReason)
-		}
-		wantReady := sourceReason
-		if sourceReason == "SourceReady" {
-			wantReady = "DependencyNotFound"
-		}
-		if got := readyCondition(t, product); got.Reason != wantReady {
-			t.Fatalf("aggregate readiness=%+v want %s", got, wantReady)
-		}
-	}
-	check("EngineProviderFeatureDisabled")
-	r.EngineProvidersEnabled = func(context.Context) bool { return true }
-	r.SourcesEnabled = func(context.Context) bool { return false }
-	check("SourceFeatureDisabled")
-	if reader.calls.Load() != 0 {
-		t.Fatal("disabled Document provider performed external reads")
-	}
-	r.SourcesEnabled = func(context.Context) bool { return true }
-	check("SourceReady")
-	version := product.ResourceVersion
-	check("SourceReady")
-	if product.ResourceVersion != version {
-		t.Fatal("unchanged Document observation rewrote status")
-	}
-	_ = unstructured.SetNestedField(cluster.Object, int64(2), "status", "ready")
-	if err := store.Update(t.Context(), cluster); err != nil {
-		t.Fatal(err)
-	}
-	check("SourceNotReady")
-	_ = unstructured.SetNestedField(cluster.Object, int64(3), "status", "ready")
-	if err := store.Update(t.Context(), cluster); err != nil {
-		t.Fatal(err)
-	}
-	check("SourceReady")
+	checkProviderReleaseGates(t, r, store, product)
+	updateProviderStatusField(t, store, cluster, "ready", int64(2))
+	checkProviderSourceReason(t, r, store, product, "SourceNotReady")
+	updateProviderStatusField(t, store, cluster, "ready", int64(3))
+	checkProviderSourceReason(t, r, store, product, "SourceReady")
 }
