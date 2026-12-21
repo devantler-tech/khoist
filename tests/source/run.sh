@@ -179,13 +179,8 @@ contract_readiness() {
 }
 # independent_resource_uids records the existing connector and Secret only when neither is deleting or owned by the product.
 independent_resource_uids() {
-	kube get deployment/dpc-http-source secret/existing-export -o json |
-		jq -ceS --arg product_uid "$1" '
-    if (.items | length) == 2 and all(.items[];
-      .metadata.uid != null and .metadata.uid != "" and .metadata.deletionTimestamp == null and
-      all(.metadata.ownerReferences[]?; .uid != $product_uid))
-    then [.items[] | {key: (.kind + "/" + .metadata.name), value: .metadata.uid}] | from_entries
-    else error("connector and credentials must exist independently of the product without pending deletion") end'
+	engine_retained_source_uids "$1" deployment/dpc-http-source secret/existing-export \
+		'connector and credentials must exist independently of the product without pending deletion'
 }
 # disabled_export targets a disabled replica directly and requires refusal on both data and readiness endpoints.
 disabled_export() {

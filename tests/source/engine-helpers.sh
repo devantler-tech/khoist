@@ -24,6 +24,29 @@ engine_wait() {
 	wait_for "$description" "$remaining" "$@"
 }
 
+# Check current-generation conditions before querying the registry projection.
+engine_product_ready() {
+	local product=$1 status=$2 reason=$3
+	kube get dataproduct "$product" -o json | jq -e --arg status "$status" --arg reason "$reason" '
+    . as $product |
+    ([.status.conditions[]? | select(.type == "Ready" or .type == "SourceReady") |
+      select(.status == $status and .observedGeneration == $product.metadata.generation)] | length == 2) and
+    any(.status.conditions[]?; .type == "SourceReady" and .reason == $reason)' >/dev/null &&
+		registry_ready "$(if [[ "$status" == True ]]; then echo true; else echo false; fi)" "$product"
+}
+
+# Record the external identities and refuse deletion or adoption by the product.
+engine_retained_source_uids() {
+	local product_uid=$1 source_ref=$2 publication_ref=$3 diagnostic=$4
+	kube get "$source_ref" "$publication_ref" -o json |
+		jq -ceS --arg product_uid "$product_uid" --arg diagnostic "$diagnostic" '
+    if (.items | length) == 2 and all(.items[];
+      .metadata.uid != null and .metadata.uid != "" and .metadata.deletionTimestamp == null and
+      all(.metadata.ownerReferences[]?; .uid != $product_uid))
+    then [.items[] | {key: (.kind + "/" + .metadata.name), value: .metadata.uid}] | from_entries
+    else error($diagnostic) end'
+}
+
 # Wait for gate changes to reach the actual controller Deployment within the shared budget.
 engine_rollout() {
 	local remaining
