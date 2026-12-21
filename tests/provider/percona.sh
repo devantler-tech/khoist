@@ -20,18 +20,13 @@ for capability in avx2 bmi1 bmi2 fma; do
 done
 echo 'PASS: runner supports the documented Percona x86-64-v3 CPU profile'
 
-test_dir=$(mktemp -d)
-cluster_name="dpc-percona-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-0}-$RANDOM"
-export KUBECONFIG="$test_dir/kubeconfig"
-cluster_config="$test_dir/cluster/ksail.yaml"
-cluster_started=false
-started_at=$SECONDS
-# 33 minutes of assertions plus 4 minutes reserved for cleanup, under the 40-minute job.
-work_deadline=$((started_at + 1980))
-phase_deadline=$work_deadline
+provider_name=percona
+product_name=document-product
+product_id=urn:example:documents
 consumer_pod=document-consumer
-source "$repo_root/tests/provider/budget.sh"
-source "$repo_root/tests/provider/runtime.sh"
+source_api_group=psmdb.percona.com
+source_resource=perconaservermongodbs
+source "$repo_root/tests/provider/common.sh"
 
 # Remove only this run's resources and report failure when cleanup is incomplete.
 cleanup() {
@@ -154,93 +149,7 @@ disabled_without_reads() {
 	echo 'PASS: disabled gate has zero source or Secret reads across a polling interval'
 }
 
-phase setup 360
-mkdir "$test_dir/audit"
-cat >"$test_dir/audit/policy.yaml" <<'YAML'
-apiVersion: audit.k8s.io/v1
-kind: Policy
-omitStages: [RequestReceived]
-rules:
-  - level: Metadata
-    users: [system:serviceaccount:products:dpc]
-    resources:
-      - group: psmdb.percona.com
-        resources: [perconaservermongodbs, perconaservermongodbs/*]
-      - group: ""
-        resources: [secrets, secrets/*]
-  - level: None
-YAML
-bounded ksail project init --name "$cluster_name" --distribution Vanilla --provider Docker \
-	--cni Cilium --gitops-engine None --policy-engine None --load-balancer Disabled \
-	--metrics-server Disabled --mirror-registry '' --local-registry localhost:5055 \
-	--kubeconfig "$KUBECONFIG" --output "$test_dir/cluster" --no-devcontainer
-# Initialization also defaults to public mirrors unless explicitly disabled.
-# Reject generated mirror mounts before booting a node with inactive endpoints.
-if [[ -d $test_dir/cluster/kind/mirrors ]]; then
-	echo 'unexpected public mirror configuration in the direct-pull acceptance profile' >&2
-	exit 1
-fi
-export DPC_TEST_AUDIT_DIR="$test_dir/audit"
-# Kind chooses the kubeadm API version for the pinned Kubernetes node. Omitting
-# apiVersion matches that document; map arguments remain compatible across versions.
-yq -i '.nodes = [.nodes[0]] |
-  .nodes[].image = "kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0" |
-  .containerdConfigPatches += ["[plugins.\"io.containerd.cri.v1.images\".registry]\n  config_path = \"/etc/containerd/certs.d\""] |
-  .nodes[0].extraMounts += [{"hostPath":strenv(DPC_TEST_AUDIT_DIR),"containerPath":"/audit"}] |
-  .nodes[0].kubeadmConfigPatches += ["kind: ClusterConfiguration\napiServer:\n  extraArgs:\n    audit-policy-file: /audit/policy.yaml\n    audit-log-path: /audit/log.json\n  extraVolumes:\n    - name: audit\n      hostPath: /audit\n      mountPath: /audit\n      readOnly: false\n      pathType: Directory"]' "$test_dir/cluster/kind.yaml"
-cluster_started=true
-# Zero CLI node-count overrides preserve Kind's declared image, mounts and
-# kubeadm patches instead of replacing the nodes with KSail's default profile.
-# Public dependencies use direct registry pulls. Disposable pull-through caches
-# add serialized cold-start latency before Cilium can register its CRDs; only
-# the owned local fixture registry is needed by this acceptance profile.
-bounded ksail cluster create --config "$cluster_config" --distribution-config "$test_dir/cluster/kind.yaml" \
-	--control-planes 0 --workers 0 --mirror-registry ''
-control_node=$(docker ps --filter "label=io.x-k8s.kind.cluster=$cluster_name" --filter label=io.x-k8s.kind.role=control-plane --format '{{.Names}}')
-[[ -n $control_node && $control_node != *$'\n'* ]] || {
-	echo 'expected one owned control-plane node' >&2
-	exit 1
-}
-[[ $(docker inspect "$control_node" --format '{{.Config.Image}}') == kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0 ]]
-kubectl --request-timeout=15s version -o json | jq -e '.serverVersion.gitVersion == "v1.35.8"' >/dev/null
-echo 'PASS: running node image and Kubernetes API match the pinned 1.35.8 profile'
-require_audit_server
-kubectl --request-timeout=15s create namespace products >/dev/null
-# Only this run's Kind node resolves the disposable registry through its Docker network.
-registry_dir=/etc/containerd/certs.d/localhost_5055_
-bounded docker exec "$control_node" mkdir -p "$registry_dir"
-printf 'server = "http://%s-local-registry:5000"\n[host."http://%s-local-registry:5000"]\n  capabilities = ["pull", "resolve"]\n' "$cluster_name" "$cluster_name" |
-	bounded docker exec -i "$control_node" cp /dev/stdin "$registry_dir/hosts.toml"
-bounded docker build --tag "dpc-percona:$cluster_name" "$repo_root"
-bounded docker build --file "$repo_root/tests/provider/fixture/Dockerfile" --tag "localhost:5055/provider-fixture:$cluster_name" "$repo_root"
-bounded docker push "localhost:5055/provider-fixture:$cluster_name"
-fixture_image=$(docker image inspect "localhost:5055/provider-fixture:$cluster_name" --format '{{index .RepoDigests 0}}')
-[[ $fixture_image =~ ^localhost:5055/provider-fixture@sha256:[a-f0-9]{64}$ ]] || {
-	echo 'missing pushed fixture digest' >&2
-	exit 1
-}
-bounded docker exec "$control_node" crictl pull "$fixture_image"
-released_image=ghcr.io/devantler-tech/data-product-controller@sha256:683df7a8c7701ba9b5e31d7801769c84ea221a58560bfbc667462c0c2a5368a8
-bounded cosign verify \
-	--certificate-identity https://github.com/devantler-tech/actions/.github/workflows/publish-app.yaml@df7fd4f83edade31c121a9de563d9a7b9b1f900d \
-	--certificate-oidc-issuer https://token.actions.githubusercontent.com \
-	--certificate-github-workflow-repository devantler-tech/data-product-controller \
-	--certificate-github-workflow-ref refs/tags/v1.14.0 \
-	--certificate-github-workflow-sha a199b4c2e8ac4dde2f34c0a8faeeae6940a592d8 "$released_image" >"$test_dir/released-signature.json"
-bounded docker pull "$released_image"
-[[ $(docker image inspect "$released_image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') == a199b4c2e8ac4dde2f34c0a8faeeae6940a592d8 ]]
-# Import only this run's built images into its own node; no release credentials or public push.
-bounded docker save "dpc-percona:$cluster_name" >"$test_dir/images.tar"
-# Kind's containerd may have a private /tmp mount. Stream the archive into the
-# runtime's stdin instead of assuming a copied node path exists in that namespace.
-bounded docker exec -i "$control_node" ctr --namespace k8s.io images import - <"$test_dir/images.tar"
-for image in "dpc-percona:$cluster_name" "$fixture_image"; do
-	bounded docker exec "$control_node" crictl inspecti "$image" >/dev/null
-done
-bounded docker exec "$control_node" crictl pull "$released_image"
-controller_image="dpc-percona:$cluster_name"
-printf 'Controller source: %s\n' "$(git -C "$repo_root" rev-parse HEAD)"
-docker image inspect "$controller_image" "$fixture_image" --format '{{.Id}}'
+start_cluster dpc-percona
 
 # Integrity-checked packages install their real CRDs; no fabricated status is written.
 for chart in psmdb-operator psmdb-operator-crds; do
