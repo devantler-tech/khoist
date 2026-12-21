@@ -174,6 +174,72 @@ type providerCountingReader struct {
 	calls atomic.Int64
 }
 
+func checkProviderReleaseGates(
+	t *testing.T,
+	r *DataProductReconciler,
+	store client.Client,
+	product *datav1alpha1.DataProduct,
+) {
+	t.Helper()
+	reader := &providerCountingReader{Reader: store}
+	r.SourceReader = reader
+	checkProviderSourceReason(t, r, store, product, "EngineProviderFeatureDisabled")
+	r.EngineProvidersEnabled = func(context.Context) bool { return true }
+	r.SourcesEnabled = func(context.Context) bool { return false }
+	checkProviderSourceReason(t, r, store, product, "SourceFeatureDisabled")
+	if reader.calls.Load() != 0 {
+		t.Fatal("disabled provider performed external reads")
+	}
+	r.SourcesEnabled = func(context.Context) bool { return true }
+	checkProviderSourceReason(t, r, store, product, "SourceReady")
+	version := product.ResourceVersion
+	checkProviderSourceReason(t, r, store, product, "SourceReady")
+	if product.ResourceVersion != version {
+		t.Fatal("unchanged provider observation rewrote status")
+	}
+}
+
+func checkProviderSourceReason(
+	t *testing.T,
+	r *DataProductReconciler,
+	store client.Client,
+	product *datav1alpha1.DataProduct,
+	reason string,
+) {
+	t.Helper()
+	result := reconcileProductAndReadStatus(t, r, store, product)
+	if result.RequeueAfter != 30*time.Second {
+		t.Fatalf("reconcile=%+v, want 30s requeue", result)
+	}
+	source := meta.FindStatusCondition(product.Status.Conditions, datav1alpha1.ConditionSourceReady)
+	if source == nil || source.Reason != reason || source.ObservedGeneration != product.Generation {
+		t.Fatalf("source=%+v, want %s for generation %d", source, reason, product.Generation)
+	}
+	wantReady := reason
+	if reason == "SourceReady" {
+		wantReady = "DependencyNotFound"
+	}
+	if got := readyCondition(t, product); got.Reason != wantReady {
+		t.Fatalf("aggregate readiness=%+v, want %s", got, wantReady)
+	}
+}
+
+func updateProviderStatusField(
+	t *testing.T,
+	store client.Client,
+	resource *unstructured.Unstructured,
+	field string,
+	value any,
+) {
+	t.Helper()
+	if err := unstructured.SetNestedField(resource.Object, value, "status", field); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Update(t.Context(), resource); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestProviderStatusSurvivesDependencyReadErrors preserves independent source health and removal during API failure.
 func TestProviderStatusSurvivesDependencyReadErrors(t *testing.T) {
 	t.Parallel()
