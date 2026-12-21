@@ -73,7 +73,7 @@ func TestConnectorUncachedHTTPObservation(t *testing.T) {
 	}{{0, "ConnectorReady"}, {1, "ConnectorNotReady"}, {0, "ConnectorReady"}, {2, "ConnectorAccessDenied"}, {3, "ConnectorUnavailable"}, {0, "ConnectorReady"}} {
 		mode.Store(test.mode)
 		start := time.Now()
-		reconcileConnector(t, reconciler, store, product)
+		reconcileProductAndReadStatus(t, reconciler, store, product)
 		condition := meta.FindStatusCondition(
 			product.Status.Conditions,
 			datav1alpha1.ConditionConnectorReady,

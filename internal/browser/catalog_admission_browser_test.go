@@ -17,20 +17,25 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
+func emptyCatalogAssets(t *testing.T) http.Handler {
+	t.Helper()
+	scheme := runtime.NewScheme()
+	if err := datav1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	return registry.NewHandlerWithOptions(
+		fake.NewClientBuilder().WithScheme(scheme).Build(),
+		registry.HandlerOptions{},
+	)
+}
+
 // catalogWireFixture serves production assets and a caller-controlled public response.
 func catalogWireFixture(
 	t *testing.T,
 	serve func(http.ResponseWriter, *http.Request),
 ) *httptest.Server {
 	t.Helper()
-	scheme := runtime.NewScheme()
-	if err := datav1alpha1.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	assets := registry.NewHandlerWithOptions(
-		fake.NewClientBuilder().WithScheme(scheme).Build(),
-		registry.HandlerOptions{},
-	)
+	assets := emptyCatalogAssets(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {

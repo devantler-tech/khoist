@@ -10,17 +10,6 @@ document_started_at=$SECONDS
 engine_product_file="$test_dir/document-product.json"
 document_source_file="$test_dir/document-source.yaml"
 
-# document_ready checks current product conditions and the actual registry projection together.
-document_ready() {
-	local status=$1 reason=$2
-	kube get dataproduct document-product -o json | jq -e --arg status "$status" --arg reason "$reason" '
-    . as $product |
-    ([.status.conditions[]? | select(.type == "Ready" or .type == "SourceReady") |
-      select(.status == $status and .observedGeneration == $product.metadata.generation)] | length == 2) and
-    any(.status.conditions[]?; .type == "SourceReady" and .reason == $reason)' >/dev/null &&
-		registry_ready "$(if [[ "$status" == True ]]; then echo true; else echo false; fi)" document-product
-}
-
 # document_publish creates synthetic fixture credentials and independently binds source ownership.
 document_publish() {
 	jq -n --arg uid "$1" '{apiVersion:"v1",kind:"Secret",
@@ -33,16 +22,6 @@ document_publish() {
 document_healthy() {
 	kube patch perconaservermongodb documents --subresource=status --type=merge \
 		-p '{"status":{"state":"ready","size":3,"ready":3}}' >/dev/null
-}
-
-# document_retained records external identities and rejects deletion or product adoption.
-document_retained() {
-	kube get perconaservermongodb/documents secret/documents-reader -o json | jq -ceS --arg product_uid "$1" '
-    if (.items | length) == 2 and all(.items[];
-      .metadata.uid != null and .metadata.uid != "" and .metadata.deletionTimestamp == null and
-      all(.metadata.ownerReferences[]?; .uid != $product_uid))
-    then [.items[] | {key: (.kind + "/" + .metadata.name), value: .metadata.uid}] | from_entries
-    else error("Document source and publication must remain independently owned") end'
 }
 
 document_existing_crd=$(kubectl --request-timeout=15s get crd perconaservermongodbs.psmdb.percona.com --ignore-not-found -o name)
@@ -121,40 +100,44 @@ engine_reject 'Document system password publication' '.spec.source.connectionSec
 kube set env deployment/dpc PROVISIONED_SOURCES_ENABLED=false ENGINE_PROVIDERS_ENABLED=false >/dev/null
 engine_rollout
 kube apply -f "$engine_product_file" >/dev/null
-engine_wait 'Document source gate defaults off' document_ready False SourceFeatureDisabled
+engine_wait 'Document source gate defaults off' engine_product_ready document-product False SourceFeatureDisabled
 kube set env deployment/dpc PROVISIONED_SOURCES_ENABLED=true >/dev/null
 engine_rollout
-engine_wait 'Document engine gate defaults off' document_ready False EngineProviderFeatureDisabled
+engine_wait 'Document engine gate defaults off' \
+	engine_product_ready document-product False EngineProviderFeatureDisabled
 kube set env deployment/dpc ENGINE_PROVIDERS_ENABLED=true >/dev/null
 engine_rollout
-engine_wait 'Document requires scoped observation access' document_ready False SourceAccessDenied
+engine_wait 'Document requires scoped observation access' engine_product_ready document-product False SourceAccessDenied
 yq 'with(select(.kind == "RoleBinding"); .subjects[0].name="dpc" | .subjects[0].namespace="products")' \
 	"$repo_root/docs/examples/document-provider-observer-rbac.yaml" >"$test_dir/document-rbac.yaml"
 kube apply -f "$test_dir/document-rbac.yaml" >/dev/null
-engine_wait 'Document missing source is actionable' document_ready False SourceNotFound
+engine_wait 'Document missing source is actionable' engine_product_ready document-product False SourceNotFound
 kube apply -f "$document_source_file" >/dev/null
 document_healthy
-engine_wait 'Document waits for application password publication' document_ready False ConnectionNotPublished
+engine_wait 'Document waits for application password publication' \
+	engine_product_ready document-product False ConnectionNotPublished
 document_source_uid=$(kube get perconaservermongodb documents -o jsonpath='{.metadata.uid}')
 document_publish "$document_source_uid"
-engine_wait 'Document readiness reaches the registry' document_ready True SourceReady
+engine_wait 'Document readiness reaches the registry' engine_product_ready document-product True SourceReady
 
 kube patch perconaservermongodb documents --subresource=status --type=merge -p '{"status":{"ready":2}}' >/dev/null
-engine_wait 'Document replica loss withdraws readiness' document_ready False SourceNotReady
+engine_wait 'Document replica loss withdraws readiness' engine_product_ready document-product False SourceNotReady
 document_healthy
-engine_wait 'Document replica recovery restores readiness' document_ready True SourceReady
+engine_wait 'Document replica recovery restores readiness' engine_product_ready document-product True SourceReady
 kube patch perconaservermongodb documents --type=json -p '[{"op":"add","path":"/spec/users/0/roles/-","value":{"name":"root","db":"admin"}}]' >/dev/null
-engine_wait 'Document privileged publication is rejected' document_ready False ConnectionPublicationUnsupported
+engine_wait 'Document privileged publication is rejected' \
+	engine_product_ready document-product False ConnectionPublicationUnsupported
 kube apply -f "$document_source_file" >/dev/null
-engine_wait 'Document application publication recovery' document_ready True SourceReady
+engine_wait 'Document application publication recovery' engine_product_ready document-product True SourceReady
 engine_delete role documents-observer >/dev/null
-engine_wait 'Document permission revocation withdraws readiness' document_ready False SourceAccessDenied
+engine_wait 'Document permission revocation withdraws readiness' \
+	engine_product_ready document-product False SourceAccessDenied
 kube apply -f "$test_dir/document-rbac.yaml" >/dev/null
-engine_wait 'Document restored permissions recover' document_ready True SourceReady
+engine_wait 'Document restored permissions recover' engine_product_ready document-product True SourceReady
 
 document_secret_uid=$(kube get secret documents-reader -o jsonpath='{.metadata.uid}')
 engine_delete perconaservermongodb documents --cascade=orphan >/dev/null
-engine_wait 'Document deletion removes source readiness' document_ready False SourceNotFound
+engine_wait 'Document deletion removes source readiness' engine_product_ready document-product False SourceNotFound
 kube apply -f "$document_source_file" >/dev/null
 document_healthy
 document_new_uid=$(kube get perconaservermongodb documents -o jsonpath='{.metadata.uid}')
@@ -162,24 +145,30 @@ document_new_uid=$(kube get perconaservermongodb documents -o jsonpath='{.metada
 	echo 'Document UID did not change' >&2
 	exit 1
 }
-engine_wait 'Document recreation rejects the retained password owner' document_ready False ConnectionOwnerMismatch
+engine_wait 'Document recreation rejects the retained password owner' \
+	engine_product_ready document-product False ConnectionOwnerMismatch
 document_publish "$document_new_uid"
-engine_wait 'Document independent publisher rebinds ownership' document_ready True SourceReady
+engine_wait 'Document independent publisher rebinds ownership' engine_product_ready document-product True SourceReady
 kube patch secret documents-reader --type=merge -p '{"stringData":{"password":"synthetic-document-rotated"}}' >/dev/null
 [[ "$(kube get secret documents-reader -o jsonpath='{.metadata.uid}')" == "$document_secret_uid" ]] || {
 	echo 'Document rotation replaced the publication' >&2
 	exit 1
 }
-document_ready True SourceReady
+engine_product_ready document-product True SourceReady
 
 kube set env deployment/dpc ENGINE_PROVIDERS_ENABLED=false >/dev/null
 engine_rollout
-engine_wait 'Document rollback withdraws readiness' document_ready False EngineProviderFeatureDisabled
+engine_wait 'Document rollback withdraws readiness' \
+	engine_product_ready document-product False EngineProviderFeatureDisabled
 document_product_uid=$(kube get dataproduct document-product -o jsonpath='{.metadata.uid}')
-document_uids=$(document_retained "$document_product_uid")
+document_uids=$(engine_retained_source_uids "$document_product_uid" \
+	perconaservermongodb/documents secret/documents-reader \
+	'Document source and publication must remain independently owned')
 engine_delete dataproduct document-product >/dev/null
 engine_wait 'Document deletion removes the registry entry' probe --url http://dpc/api/v1/products --contains '"products":[]'
-[[ "$(document_retained "$document_product_uid")" == "$document_uids" ]] || {
+[[ "$(engine_retained_source_uids "$document_product_uid" \
+	perconaservermongodb/documents secret/documents-reader \
+	'Document source and publication must remain independently owned')" == "$document_uids" ]] || {
 	echo 'Document deletion changed external resources' >&2
 	exit 1
 }

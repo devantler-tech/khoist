@@ -8,16 +8,6 @@ engine_product_file="$test_dir/graph-product.json"
 graph_source_file="$test_dir/graph-source.json"
 graph_fixture="$repo_root/tests/source/fixtures/arango-deployment.json"
 
-graph_ready() {
-	local status=$1 reason=$2
-	kube get dataproduct graph-product -o json | jq -e --arg status "$status" --arg reason "$reason" '
-    . as $product |
-    ([.status.conditions[]? | select(.type == "Ready" or .type == "SourceReady") |
-      select(.status == $status and .observedGeneration == $product.metadata.generation)] | length == 2) and
-    any(.status.conditions[]?; .type == "SourceReady" and .reason == $reason)' >/dev/null &&
-		registry_ready "$(if [[ "$status" == True ]]; then echo true; else echo false; fi)" graph-product
-}
-
 graph_publish() {
 	jq -n --arg uid "$1" '{apiVersion:"v1",kind:"Secret",metadata:{name:"lineage-reader",namespace:"products",
     ownerReferences:[{apiVersion:"database.arangodb.com/v1",kind:"ArangoDeployment",name:"lineage",uid:$uid}],
@@ -30,15 +20,6 @@ graph_publish() {
 graph_healthy() {
 	jq '{status}' "$graph_fixture" >"$test_dir/graph-status.json"
 	kube patch arangodeployment lineage --subresource=status --type=merge --patch-file "$test_dir/graph-status.json" >/dev/null
-}
-
-graph_retained() {
-	kube get arangodeployment/lineage secret/lineage-reader -o json | jq -ceS --arg product_uid "$1" '
-    if (.items | length) == 2 and all(.items[];
-      .metadata.uid != null and .metadata.uid != "" and .metadata.deletionTimestamp == null and
-      all(.metadata.ownerReferences[]?; .uid != $product_uid))
-    then [.items[] | {key:(.kind + "/" + .metadata.name),value:.metadata.uid}] | from_entries
-    else error("Graph source and publication must remain independently owned") end'
 }
 
 graph_existing_crd=$(kubectl --request-timeout=15s get crd arangodeployments.database.arangodb.com --ignore-not-found -o name)
@@ -95,34 +76,34 @@ engine_reject 'Graph hybrid strategy' '.spec.source.engine.provider="cnpg-hybrid
 kube set env deployment/dpc PROVISIONED_SOURCES_ENABLED=false ENGINE_PROVIDERS_ENABLED=false >/dev/null
 engine_rollout
 kube apply -f "$engine_product_file" >/dev/null
-engine_wait 'Graph source gate defaults off' graph_ready False SourceFeatureDisabled
+engine_wait 'Graph source gate defaults off' engine_product_ready graph-product False SourceFeatureDisabled
 kube set env deployment/dpc PROVISIONED_SOURCES_ENABLED=true >/dev/null
 engine_rollout
-engine_wait 'Graph engine gate defaults off' graph_ready False EngineProviderFeatureDisabled
+engine_wait 'Graph engine gate defaults off' engine_product_ready graph-product False EngineProviderFeatureDisabled
 kube set env deployment/dpc ENGINE_PROVIDERS_ENABLED=true >/dev/null
 engine_rollout
-engine_wait 'Graph needs scoped observation access' graph_ready False SourceAccessDenied
+engine_wait 'Graph needs scoped observation access' engine_product_ready graph-product False SourceAccessDenied
 yq 'with(select(.kind == "RoleBinding"); .subjects[0].name="dpc" | .subjects[0].namespace="products")' \
 	"$repo_root/docs/examples/graph-provider-observer-rbac.yaml" >"$test_dir/graph-rbac.yaml"
 kube apply -f "$test_dir/graph-rbac.yaml" >/dev/null
-engine_wait 'Graph missing source is actionable' graph_ready False SourceNotFound
+engine_wait 'Graph missing source is actionable' engine_product_ready graph-product False SourceNotFound
 kube apply -f "$graph_source_file" >/dev/null
 graph_healthy
-engine_wait 'Graph waits for application publication' graph_ready False ConnectionNotPublished
+engine_wait 'Graph waits for application publication' engine_product_ready graph-product False ConnectionNotPublished
 graph_source_uid=$(kube get arangodeployment lineage -o jsonpath='{.metadata.uid}')
 graph_publish "$graph_source_uid"
-engine_wait 'Graph readiness reaches the registry' graph_ready True SourceReady
+engine_wait 'Graph readiness reaches the registry' engine_product_ready graph-product True SourceReady
 
 kube patch arangodeployment lineage --type=merge -p '{"spec":{"downtimeAllowed":true}}' >/dev/null
-engine_wait 'Graph spec change rejects retained ready status' graph_ready False SourceNotReady
+engine_wait 'Graph spec change rejects retained ready status' engine_product_ready graph-product False SourceNotReady
 # Independently frozen checksum for the same raw spec with downtimeAllowed=true.
 kube patch arangodeployment lineage --subresource=status --type=merge \
 	-p '{"status":{"acceptedSpecVersion":"f45d239468706d156b1d80f84a966f9eac1ea15c72c07a59c81cfc2b3d0602b9","appliedVersion":"f45d239468706d156b1d80f84a966f9eac1ea15c72c07a59c81cfc2b3d0602b9"}}' >/dev/null
-engine_wait 'Graph applied current spec recovers readiness' graph_ready True SourceReady
+engine_wait 'Graph applied current spec recovers readiness' engine_product_ready graph-product True SourceReady
 engine_delete role lineage-observer >/dev/null
-engine_wait 'Graph revoked permissions withdraw readiness' graph_ready False SourceAccessDenied
+engine_wait 'Graph revoked permissions withdraw readiness' engine_product_ready graph-product False SourceAccessDenied
 kube apply -f "$test_dir/graph-rbac.yaml" >/dev/null
-engine_wait 'Graph restored permissions recover' graph_ready True SourceReady
+engine_wait 'Graph restored permissions recover' engine_product_ready graph-product True SourceReady
 
 graph_secret_uid=$(kube get secret lineage-reader -o jsonpath='{.metadata.uid}')
 engine_delete arangodeployment lineage --cascade=orphan >/dev/null
@@ -133,24 +114,29 @@ graph_new_uid=$(kube get arangodeployment lineage -o jsonpath='{.metadata.uid}')
 	echo 'Graph UID did not change' >&2
 	exit 1
 }
-engine_wait 'Graph recreation rejects retained publication ownership' graph_ready False ConnectionOwnerMismatch
+engine_wait 'Graph recreation rejects retained publication ownership' \
+	engine_product_ready graph-product False ConnectionOwnerMismatch
 graph_publish "$graph_new_uid"
-engine_wait 'Graph independent publisher rebinds ownership' graph_ready True SourceReady
+engine_wait 'Graph independent publisher rebinds ownership' engine_product_ready graph-product True SourceReady
 kube patch secret lineage-reader --type=merge -p '{"stringData":{"password":"synthetic-graph-rotated"}}' >/dev/null
 [[ "$(kube get secret lineage-reader -o jsonpath='{.metadata.uid}')" == "$graph_secret_uid" ]] || {
 	echo 'Graph rotation replaced publication' >&2
 	exit 1
 }
-graph_ready True SourceReady
+engine_product_ready graph-product True SourceReady
 
 kube set env deployment/dpc ENGINE_PROVIDERS_ENABLED=false >/dev/null
 engine_rollout
-engine_wait 'Graph rollback withdraws readiness' graph_ready False EngineProviderFeatureDisabled
+engine_wait 'Graph rollback withdraws readiness' engine_product_ready graph-product False EngineProviderFeatureDisabled
 graph_product_uid=$(kube get dataproduct graph-product -o jsonpath='{.metadata.uid}')
-graph_uids=$(graph_retained "$graph_product_uid")
+graph_uids=$(engine_retained_source_uids "$graph_product_uid" \
+	arangodeployment/lineage secret/lineage-reader \
+	'Graph source and publication must remain independently owned')
 engine_delete dataproduct graph-product >/dev/null
 engine_wait 'Graph deletion removes the registry entry' probe --url http://dpc/api/v1/products --contains '"products":[]'
-[[ "$(graph_retained "$graph_product_uid")" == "$graph_uids" ]] || {
+[[ "$(engine_retained_source_uids "$graph_product_uid" \
+	arangodeployment/lineage secret/lineage-reader \
+	'Graph source and publication must remain independently owned')" == "$graph_uids" ]] || {
 	echo 'Graph deletion changed external resources' >&2
 	exit 1
 }
