@@ -111,22 +111,7 @@ func TestContractChecksRemainIndependentAndDetach(t *testing.T) {
 		readyCondition(t, product).Status != metav1.ConditionTrue {
 		t.Fatalf("removed check still affects readiness: %+v", product.Status)
 	}
-	if err := store.Delete(t.Context(), product); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := reconciler.Reconcile(
-		t.Context(),
-		ctrl.Request{NamespacedName: client.ObjectKeyFromObject(product)},
-	); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Get(
-		t.Context(),
-		client.ObjectKeyFromObject(deployment),
-		&appsv1.Deployment{},
-	); err != nil {
-		t.Fatalf("independent probe was affected by deletion: %v", err)
-	}
+	requireDeploymentAfterProductDeletion(t, reconciler, store, product, deployment, "independent probe was affected by deletion")
 }
 
 // TestContractObservationScopeAndReleaseFlag requires exact-name, bounded reads only when OpenFeature permits them.
@@ -251,14 +236,7 @@ func TestContractCheckRejectsMisconfiguredAndStaleProbes(t *testing.T) {
 func TestContractStatusSurvivesDependencyReadFailure(t *testing.T) {
 	t.Parallel()
 	product, deployment := contractFixture(t)
-	product.Spec.Inputs = []datav1alpha1.InputPort{
-		{
-			Name:       "upstream",
-			ProductRef: datav1alpha1.ProductReference{Name: "producer", Output: "query"},
-		},
-	}
-	producer := testProduct("producer")
-	setReadiness(producer, metav1.ConditionTrue, "DependenciesReady", "Ready")
+	producer := attachReadyProducer(product)
 	reconciler, store := connectorReconciler(t, product, deployment, producer)
 	reconciler.ContractsEnabled = func(context.Context) bool { return true }
 	reconcileProductAndReadStatus(t, reconciler, store, product)
