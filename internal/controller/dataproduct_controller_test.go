@@ -200,14 +200,9 @@ func reconcileTestProduct(
 ) *datav1alpha1.DataProduct {
 	t.Helper()
 
-	scheme := testScheme(t)
-	store := fake.NewClientBuilder().
-		WithScheme(scheme).
-		WithStatusSubresource(&datav1alpha1.DataProduct{}).
-		WithObjects(append([]client.Object{product}, dependencies...)...).
-		Build()
-	reconciler := &DataProductReconciler{Client: store, Scheme: scheme}
-
+	reconciler, store := testProductReconciler(
+		t,
+		append([]client.Object{product}, dependencies...)...)
 	ctx := context.Background()
 	key := client.ObjectKeyFromObject(product)
 	if _, err := reconciler.Reconcile(ctx, ctrl.Request{NamespacedName: key}); err != nil {
@@ -219,6 +214,20 @@ func reconcileTestProduct(
 		t.Fatalf("read reconciled product %s: %v", key, err)
 	}
 	return updated
+}
+
+func testProductReconciler(
+	t *testing.T,
+	objects ...client.Object,
+) (*DataProductReconciler, client.WithWatch) {
+	t.Helper()
+	scheme := testScheme(t)
+	store := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithStatusSubresource(&datav1alpha1.DataProduct{}).
+		WithObjects(objects...).
+		Build()
+	return &DataProductReconciler{Client: store, Scheme: scheme}, store
 }
 
 func testProduct(name string) *datav1alpha1.DataProduct {

@@ -35,20 +35,8 @@ func TestConnectorDefaultsOff(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	scheme := testScheme(t)
-	store := fake.NewClientBuilder().
-		WithScheme(scheme).
-		WithStatusSubresource(&datav1alpha1.DataProduct{}).
-		WithObjects(product).
-		Build()
-	reconciler := &DataProductReconciler{Client: store, Scheme: scheme}
-	key := client.ObjectKeyFromObject(product)
-	if _, err := reconciler.Reconcile(t.Context(), ctrl.Request{NamespacedName: key}); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Get(t.Context(), key, product); err != nil {
-		t.Fatal(err)
-	}
+	reconciler, store := testProductReconciler(t, product)
+	reconcileProductAndReadStatus(t, reconciler, store, product)
 	for _, name := range []string{"Ready", "ConnectorReady"} {
 		condition := meta.FindStatusCondition(product.Status.Conditions, name)
 		if condition == nil || condition.Status != metav1.ConditionFalse ||
@@ -136,7 +124,7 @@ func TestConnectorObservation(t *testing.T) {
 					return c.Get(ctx, key, obj, opts...)
 				},
 			})
-			result := reconcileConnector(t, reconciler, store, product)
+			result := reconcileProductAndReadStatus(t, reconciler, store, product)
 			condition := meta.FindStatusCondition(product.Status.Conditions, "ConnectorReady")
 			if condition == nil || condition.Reason != test.want ||
 				(condition.Status == metav1.ConditionTrue) != (test.want == "ConnectorReady") ||
@@ -170,10 +158,8 @@ func TestConnectorRecoveryAndRemoval(t *testing.T) {
 	reconciler, store := connectorReconciler(t, product, deployment)
 	for _, available := range []int32{0, 2, 0, 2} {
 		deployment.Status.AvailableReplicas = available
-		if err := store.Status().Update(t.Context(), deployment); err != nil {
-			t.Fatal(err)
-		}
-		reconcileConnector(t, reconciler, store, product)
+		writeDeploymentStatus(t, store, deployment)
+		reconcileProductAndReadStatus(t, reconciler, store, product)
 		response := httptest.NewRecorder()
 		registry.NewHandlerWithOptions(store, registry.HandlerOptions{}).
 			ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/products", nil))
@@ -206,7 +192,7 @@ func TestConnectorRecoveryAndRemoval(t *testing.T) {
 			t.Fatal(err)
 		}
 		version := product.ResourceVersion
-		reconcileConnector(t, reconciler, store, product)
+		reconcileProductAndReadStatus(t, reconciler, store, product)
 		if product.ResourceVersion != version {
 			t.Fatal("unchanged observation rewrote status")
 		}
@@ -215,7 +201,7 @@ func TestConnectorRecoveryAndRemoval(t *testing.T) {
 	if err := store.Update(t.Context(), product); err != nil {
 		t.Fatal(err)
 	}
-	result := reconcileConnector(t, reconciler, store, product)
+	result := reconcileProductAndReadStatus(t, reconciler, store, product)
 	if meta.FindStatusCondition(product.Status.Conditions, "ConnectorReady") != nil ||
 		result.RequeueAfter != 0 ||
 		readyCondition(t, product).Status != metav1.ConditionTrue {
@@ -260,10 +246,8 @@ func TestConnectorObservationContinuesDuringOtherFailures(t *testing.T) {
 			reconciler, store := connectorReconciler(t, product, deployment)
 			for _, available := range []int32{0, 2} {
 				deployment.Status.AvailableReplicas = available
-				if err := store.Status().Update(t.Context(), deployment); err != nil {
-					t.Fatal(err)
-				}
-				reconcileConnector(t, reconciler, store, product)
+				writeDeploymentStatus(t, store, deployment)
+				reconcileProductAndReadStatus(t, reconciler, store, product)
 				connector := meta.FindStatusCondition(product.Status.Conditions, "ConnectorReady")
 				if readyCondition(t, product).Reason != want || connector == nil ||
 					(connector.Status == metav1.ConditionTrue) != (available == 2) {
@@ -301,7 +285,7 @@ func TestConnectorOpenFeatureStates(t *testing.T) {
 					},
 				)
 			}
-			reconcileConnector(t, reconciler, store, product)
+			reconcileProductAndReadStatus(t, reconciler, store, product)
 			if (readyCondition(t, product).Status == metav1.ConditionTrue) != enabled {
 				t.Fatalf("flag %t: %+v", enabled, product.Status)
 			}
@@ -325,14 +309,12 @@ func TestConnectorStatusSurvivesDependencyReadErrors(t *testing.T) {
 			producer := testProduct("producer")
 			setReadiness(producer, metav1.ConditionTrue, "DependenciesReady", "Ready")
 			reconciler, store := connectorReconciler(t, product, deployment, producer)
-			reconcileConnector(t, reconciler, store, product)
+			reconcileProductAndReadStatus(t, reconciler, store, product)
 			if readyCondition(t, product).Status != metav1.ConditionTrue {
 				t.Fatalf("fixture must start ready: %+v", product.Status)
 			}
 			deployment.Status.AvailableReplicas = 0
-			if err := store.Status().Update(t.Context(), deployment); err != nil {
-				t.Fatal(err)
-			}
+			writeDeploymentStatus(t, store, deployment)
 			if remove {
 				product.Spec.Connector = nil
 				if err := store.Update(t.Context(), product); err != nil {
@@ -430,8 +412,15 @@ func connectorReconciler(
 	}, store
 }
 
-// reconcileConnector refreshes the product through the production reconciler for lifecycle assertions.
-func reconcileConnector(
+func writeDeploymentStatus(t *testing.T, store client.Client, deployment *appsv1.Deployment) {
+	t.Helper()
+	if err := store.Status().Update(t.Context(), deployment); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// reconcileProductAndReadStatus runs one successful reconcile and reloads the persisted product.
+func reconcileProductAndReadStatus(
 	t *testing.T,
 	reconciler *DataProductReconciler,
 	store client.Client,
