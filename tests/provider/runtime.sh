@@ -40,6 +40,17 @@ audit_reads() {
 	bounded docker exec "${control_node?}" cat /audit/log.json | jq -s '[.[] | select(.stage == "ResponseComplete" and .verb == "get")] | length'
 }
 
+# require_pinned_image checks the Ready container against its declared image and running digest.
+require_pinned_image() {
+	local selector=$1 container=$2 image=$3 digest=$4
+	kube get pods -l "$selector" -o json | jq -e --arg container "$container" \
+		--arg image "$image" --arg index "${image##*@}" --arg digest "$digest" '
+    .items | length == 1 and all(.[];
+      ([.spec.containers[] | select(.name == $container and .image == $image)] | length == 1) and
+      ([.status.containerStatuses[] | select(.name == $container and .ready == true and .state.running != null) |
+        select(.imageID | endswith($index) or endswith($digest))] | length == 1))' >/dev/null
+}
+
 # platform_digest resolves the unique Linux amd64 child of an immutable image index.
 platform_digest() {
 	local image=$1 file=$2

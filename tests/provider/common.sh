@@ -97,17 +97,6 @@ disabled_without_reads() {
 	echo 'PASS: disabled gate has zero source or Secret reads across a polling interval'
 }
 
-# require_pinned_image checks the Ready container against its declared image and running digest.
-require_pinned_image() {
-	local selector=$1 container=$2 image=$3 digest=$4
-	kube get pods -l "$selector" -o json | jq -e --arg container "$container" \
-		--arg image "$image" --arg index "${image##*@}" --arg digest "$digest" '
-    .items | length == 1 and all(.[];
-      ([.spec.containers[] | select(.name == $container and .image == $image)] | length == 1) and
-      ([.status.containerStatuses[] | select(.name == $container and .ready == true and .state.running != null) |
-        select(.imageID | endswith($index) or endswith($digest))] | length == 1))' >/dev/null
-}
-
 # start_cluster creates the disposable cluster and verifies its effective audit configuration.
 start_cluster() {
 	phase setup 360
