@@ -99,6 +99,9 @@ disabled_without_reads() {
 
 # start_cluster creates the disposable cluster and verifies its effective audit configuration.
 start_cluster() {
+	local image_repository=${1:-dpc-provider} image
+	local built_image="$image_repository:$cluster_name"
+
 	phase setup 360
 	mkdir "$test_dir/audit"
 	cat >"$test_dir/audit/policy.yaml" <<YAML
@@ -148,7 +151,7 @@ YAML
 	bounded docker exec "$control_node" mkdir -p "$registry_dir"
 	printf 'server = "http://%s-local-registry:5000"\n[host."http://%s-local-registry:5000"]\n  capabilities = ["pull", "resolve"]\n' "$cluster_name" "$cluster_name" |
 		bounded docker exec -i "$control_node" cp /dev/stdin "$registry_dir/hosts.toml"
-	bounded docker build --tag "dpc-provider:$cluster_name" "$repo_root"
+	bounded docker build --tag "$built_image" "$repo_root"
 	bounded docker build --file "$repo_root/tests/provider/fixture/Dockerfile" --tag "localhost:5055/provider-fixture:$cluster_name" "$repo_root"
 	bounded docker push "localhost:5055/provider-fixture:$cluster_name"
 	fixture_image=$(docker image inspect "localhost:5055/provider-fixture:$cluster_name" --format '{{index .RepoDigests 0}}')
@@ -167,16 +170,15 @@ YAML
 	bounded docker pull "$released_image"
 	[[ $(docker image inspect "$released_image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') == a199b4c2e8ac4dde2f34c0a8faeeae6940a592d8 ]]
 	# Import only this run's built images into its own node; no release credentials or public push.
-	bounded docker save "dpc-provider:$cluster_name" >"$test_dir/images.tar"
+	bounded docker save "$built_image" >"$test_dir/images.tar"
 	# Kind's containerd may have a private /tmp mount. Stream the archive into the
 	# runtime's stdin instead of assuming a copied node path exists in that namespace.
 	bounded docker exec -i "$control_node" ctr --namespace k8s.io images import - <"$test_dir/images.tar"
-	for image in "dpc-provider:$cluster_name" "$fixture_image"; do
+	for image in "$built_image" "$fixture_image"; do
 		bounded docker exec "$control_node" crictl inspecti "$image" >/dev/null
 	done
 	bounded docker exec "$control_node" crictl pull "$released_image"
-	controller_image="dpc-provider:$cluster_name"
+	controller_image="$built_image"
 	printf 'Controller source: %s\n' "$(git -C "$repo_root" rev-parse HEAD)"
 	docker image inspect "$controller_image" "$fixture_image" --format '{{.Id}}'
-
 }
