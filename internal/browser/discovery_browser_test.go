@@ -27,14 +27,7 @@ import (
 // discoveryFixture serves the real workspace assets against bounded discovery responses.
 func discoveryFixture(t *testing.T) (*httptest.Server, *atomic.Bool, *atomic.Int64) {
 	t.Helper()
-	scheme := runtime.NewScheme()
-	if err := datav1alpha1.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	assets := registry.NewHandlerWithOptions(
-		fake.NewClientBuilder().WithScheme(scheme).Build(),
-		registry.HandlerOptions{},
-	)
+	assets := emptyCatalogAssets(t)
 	unavailable := &atomic.Bool{}
 	catalogStatus := &atomic.Int64{}
 	first := discoveryProduct("summary")
@@ -106,14 +99,7 @@ func discoveryFixture(t *testing.T) (*httptest.Server, *atomic.Bool, *atomic.Int
 
 // TestDiscoveryReportsRejectedProducts keeps omitted metadata visible after paging and filtering.
 func TestDiscoveryReportsRejectedProducts(t *testing.T) {
-	scheme := runtime.NewScheme()
-	if err := datav1alpha1.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	assets := registry.NewHandlerWithOptions(
-		fake.NewClientBuilder().WithScheme(scheme).Build(),
-		registry.HandlerOptions{},
-	)
+	assets := emptyCatalogAssets(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
