@@ -207,22 +207,14 @@ func TestConnectorRecoveryAndRemoval(t *testing.T) {
 		readyCondition(t, product).Status != metav1.ConditionTrue {
 		t.Fatalf("reference removal retained connector state: %+v / %+v", product.Status, result)
 	}
-	if err := store.Delete(t.Context(), product); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := reconciler.Reconcile(
-		t.Context(),
-		ctrl.Request{NamespacedName: client.ObjectKeyFromObject(product)},
-	); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Get(
-		t.Context(),
-		client.ObjectKeyFromObject(deployment),
-		&appsv1.Deployment{},
-	); err != nil {
-		t.Fatalf("product deletion affected workload: %v", err)
-	}
+	requireDeploymentAfterProductDeletion(
+		t,
+		reconciler,
+		store,
+		product,
+		deployment,
+		"product deletion affected workload",
+	)
 }
 
 // TestConnectorObservationContinuesDuringOtherFailures prevents unrelated blockers from hiding workload changes.
@@ -300,14 +292,7 @@ func TestConnectorStatusSurvivesDependencyReadErrors(t *testing.T) {
 		t.Run(map[bool]string{false: "unavailable", true: "removed"}[remove], func(t *testing.T) {
 			t.Parallel()
 			product, deployment := connectorFixture(t)
-			product.Spec.Inputs = []datav1alpha1.InputPort{
-				{
-					Name:       "upstream",
-					ProductRef: datav1alpha1.ProductReference{Name: "producer", Output: "query"},
-				},
-			}
-			producer := testProduct("producer")
-			setReadiness(producer, metav1.ConditionTrue, "DependenciesReady", "Ready")
+			producer := attachReadyProducer(product)
 			reconciler, store := connectorReconciler(t, product, deployment, producer)
 			reconcileProductAndReadStatus(t, reconciler, store, product)
 			if readyCondition(t, product).Status != metav1.ConditionTrue {
@@ -410,6 +395,45 @@ func connectorReconciler(
 		ConnectorReader:   store,
 		ConnectorsEnabled: func(context.Context) bool { return true },
 	}, store
+}
+
+func requireDeploymentAfterProductDeletion(
+	t *testing.T,
+	reconciler *DataProductReconciler,
+	store client.Client,
+	product *datav1alpha1.DataProduct,
+	deployment *appsv1.Deployment,
+	message string,
+) {
+	t.Helper()
+	if err := store.Delete(t.Context(), product); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reconciler.Reconcile(
+		t.Context(),
+		ctrl.Request{NamespacedName: client.ObjectKeyFromObject(product)},
+	); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Get(
+		t.Context(),
+		client.ObjectKeyFromObject(deployment),
+		&appsv1.Deployment{},
+	); err != nil {
+		t.Fatalf("%s: %v", message, err)
+	}
+}
+
+func attachReadyProducer(product *datav1alpha1.DataProduct) *datav1alpha1.DataProduct {
+	product.Spec.Inputs = []datav1alpha1.InputPort{
+		{
+			Name:       "upstream",
+			ProductRef: datav1alpha1.ProductReference{Name: "producer", Output: "query"},
+		},
+	}
+	producer := testProduct("producer")
+	setReadiness(producer, metav1.ConditionTrue, "DependenciesReady", "Ready")
+	return producer
 }
 
 func writeDeploymentStatus(t *testing.T, store client.Client, deployment *appsv1.Deployment) {
