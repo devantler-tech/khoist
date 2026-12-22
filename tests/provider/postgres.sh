@@ -267,18 +267,27 @@ wait_for 'resumed source retains the effective AGE runtime profile' age_profile_
 wait_for 'all persisted SQL, JSONB and AGE records recover' query_all
 wait_for 'all current metadata publications recover' matrix_ready True SourceReady
 [[ $before_pause == "$(retained_identities)" ]]
-for model in sql document graph; do
-	secret="warehouse-$model-reader"
-	[[ $model != sql ]] || secret=warehouse-app
-	secret_uid=$(kube get secret "$secret" -o jsonpath='{.metadata.uid}')
-	pod_uid=$(kube get pod -l "app=postgres-query-$model" -o jsonpath='{.items[0].metadata.uid}')
-	printf '%s' "synthetic-postgres-$model-replacement" >"$test_dir/replacement"
-	password=$(base64 <"$test_dir/replacement" | tr -d '\n')
-	kube patch secret "$secret" --type=merge -p "$(jq -nc --arg password "$password" '{data:{password:$password},metadata:{labels:{"cnpg.io/reload":"true"}}}')" >/dev/null
+rotation_models=(sql document graph)
+rotation_secrets=(warehouse-app warehouse-document-reader warehouse-graph-reader)
+rotation_secret_uids=()
+rotation_pod_uids=()
+for index in "${!rotation_models[@]}"; do
+	rotation_secret_uids[index]=$(kube get secret "${rotation_secrets[index]}" -o jsonpath='{.metadata.uid}')
+	rotation_pod_uids[index]=$(kube get pod -l "app=postgres-query-${rotation_models[index]}" -o jsonpath='{.items[0].metadata.uid}')
+	[[ -n ${rotation_secret_uids[index]} && -n ${rotation_pod_uids[index]} ]]
+done
+
+# Start every independent Secret update before waiting for the kubelet projections.
+for index in "${!rotation_models[@]}"; do
+	password=$(printf '%s' "synthetic-postgres-${rotation_models[index]}-replacement" | base64 | tr -d '\n')
+	kube patch secret "${rotation_secrets[index]}" --type=merge -p "$(jq -nc --arg password "$password" '{data:{password:$password},metadata:{labels:{"cnpg.io/reload":"true"}}}')" >/dev/null
+done
+for index in "${!rotation_models[@]}"; do
+	model=${rotation_models[index]}
 	wait_for "$model stale password is rejected with code 28P01" kube exec "deployment/postgres-query-$model" -- /fixture postgres-stale-password
 	wait_for "$model unchanged query workload reads its rotated projection" query_model "$model"
-	[[ $(kube get secret "$secret" -o jsonpath='{.metadata.uid}') == "$secret_uid" ]]
-	[[ $(kube get pod -l "app=postgres-query-$model" -o jsonpath='{.items[0].metadata.uid}') == "$pod_uid" ]]
+	[[ $(kube get secret "${rotation_secrets[index]}" -o jsonpath='{.metadata.uid}') == "${rotation_secret_uids[index]}" ]]
+	[[ $(kube get pod -l "app=postgres-query-$model" -o jsonpath='{.items[0].metadata.uid}') == "${rotation_pod_uids[index]}" ]]
 done
 wait_for 'rotation preserves all current publications' matrix_ready True SourceReady
 

@@ -32,17 +32,8 @@ func TestProvisionedSourceDefaultsOff(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	scheme := testScheme(t)
-	store := fake.NewClientBuilder().WithScheme(scheme).
-		WithStatusSubresource(&datav1alpha1.DataProduct{}).WithObjects(product).Build()
-	reconciler := &DataProductReconciler{Client: store, Scheme: scheme}
-	key := client.ObjectKeyFromObject(product)
-	if _, err := reconciler.Reconcile(t.Context(), ctrl.Request{NamespacedName: key}); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Get(t.Context(), key, product); err != nil {
-		t.Fatal(err)
-	}
+	reconciler, store := testProductReconciler(t, product)
+	reconcileProductAndReadStatus(t, reconciler, store, product)
 	condition := readyCondition(t, product)
 	if condition.Status != metav1.ConditionFalse || condition.Reason != "SourceFeatureDisabled" {
 		t.Fatalf(
@@ -147,14 +138,7 @@ func TestProvisionedSourceReadiness(t *testing.T) {
 				objects = append(objects, secret)
 			}
 			reconciler, store := provisionedReconciler(t, objects...)
-			key := client.ObjectKeyFromObject(product)
-			result, err := reconciler.Reconcile(t.Context(), ctrl.Request{NamespacedName: key})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := store.Get(t.Context(), key, product); err != nil {
-				t.Fatal(err)
-			}
+			result := reconcileProductAndReadStatus(t, reconciler, store, product)
 			condition := readyCondition(t, product)
 			if condition.Reason != test.want {
 				t.Fatalf(
@@ -228,14 +212,7 @@ func TestProvisionedSourceStillRequiresInputsAndKeepsPolling(t *testing.T) {
 		t.Fatal(err)
 	}
 	reconciler, store := provisionedReconciler(t, product, resource, secret)
-	key := client.ObjectKeyFromObject(product)
-	result, err := reconciler.Reconcile(t.Context(), ctrl.Request{NamespacedName: key})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Get(t.Context(), key, product); err != nil {
-		t.Fatal(err)
-	}
+	result := reconcileProductAndReadStatus(t, reconciler, store, product)
 	if got := readyCondition(
 		t,
 		product,
@@ -248,13 +225,7 @@ func TestProvisionedSourceStillRequiresInputsAndKeepsPolling(t *testing.T) {
 	if err := store.Create(t.Context(), producer); err != nil {
 		t.Fatal(err)
 	}
-	result, err = reconciler.Reconcile(t.Context(), ctrl.Request{NamespacedName: key})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Get(t.Context(), key, product); err != nil {
-		t.Fatal(err)
-	}
+	result = reconcileProductAndReadStatus(t, reconciler, store, product)
 	if got := readyCondition(
 		t,
 		product,
@@ -273,15 +244,7 @@ func TestProvisionedSourceRecoveryRotationAndRetention(t *testing.T) {
 	key := client.ObjectKeyFromObject(product)
 	reconcile := func() {
 		t.Helper()
-		if _, err := reconciler.Reconcile(
-			t.Context(),
-			ctrl.Request{NamespacedName: key},
-		); err != nil {
-			t.Fatal(err)
-		}
-		if err := store.Get(t.Context(), key, product); err != nil {
-			t.Fatal(err)
-		}
+		reconcileProductAndReadStatus(t, reconciler, store, product)
 	}
 	reconcile()
 	if got := readyCondition(t, product).Reason; got != "ConnectionNotPublished" {
