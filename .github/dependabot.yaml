@@ -24,6 +24,12 @@ updates:
       exclude:
         - "devantler-tech/*"
     groups:
+      # The CodeQL steps ship in one release, and each separate bump starts a full CI run.
+      codeql-action:
+        applies-to: version-updates
+        patterns:
+          - "github/codeql-action"
+          - "github/codeql-action/*"
       # One shared workflow release can update several pins and start a full CI run for each.
       # The publish-app action updates like any dependency: releases are signed by this
       # repository's own cd.yaml on its tag, whatever action revision runs
