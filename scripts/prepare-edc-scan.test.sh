@@ -28,6 +28,7 @@ cat >"$scratch/bin/curl" <<'MOCK'
 set -euo pipefail
 while (($#)); do
  if [[ $1 == --output ]]; then destination=$2; shift 2
+ elif [[ $1 == --max-time ]]; then max_time=$2; shift 2
  elif [[ $1 == https://* ]]; then source_url=$1; shift
  else shift; fi
 done
@@ -35,11 +36,17 @@ done
 case ${source_url:-} in
  https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.0/apache-maven-3.10.0-bin.tar.gz)
   printf 'central\n' >>"$SCAN_FIXTURE/downloads"
+  [[ ${max_time:?} == 45 ]] || exit 9
   case $SCAN_CASE in download | rate_limit | fallback_checksum) exit 22 ;; esac
   ;;
  https://archive.apache.org/dist/maven/maven-3/3.10.0/binaries/apache-maven-3.10.0-bin.tar.gz)
   printf 'archive\n' >>"$SCAN_FIXTURE/downloads"
-  [[ $SCAN_CASE != download ]] || exit 22
+  # Model a 60-second archive transfer and curl's partial output on timeout.
+  if [[ $SCAN_CASE == download ]] || ((${max_time:?} < 60)); then
+   printf 'partial archive\n' >"${destination:?}"
+   exit 28
+  fi
+  [[ $max_time == 90 ]] || exit 9
   [[ $SCAN_CASE == rate_limit || $SCAN_CASE == fallback_checksum ]] || exit 9
   ;;
  *) exit 9 ;;
@@ -120,7 +127,7 @@ rm -rf "$scratch/work"
 SCAN_CASE=rate_limit SCAN_FIXTURE=$scratch PATH="$scratch/bin:$PATH" \
 	run_hook >"$scratch/output" 2>"$scratch/error" || {
 	cat "$scratch/error" >&2
-	fail 'the official archive must recover an HTTP transfer error'
+	fail 'the slower official archive must recover a Maven Central HTTP error'
 }
 [[ $(cat "$scratch/downloads") == $'central\narchive' &&
 $(cat "$scratch/output") == "$scratch/work/apache-maven-3.10.0" &&
