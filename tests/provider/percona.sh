@@ -20,26 +20,20 @@ for capability in avx2 bmi1 bmi2 fma; do
 done
 echo 'PASS: runner supports the documented Percona x86-64-v3 CPU profile'
 
-test_dir=$(mktemp -d)
-cluster_name="dpc-percona-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-0}-$RANDOM"
-export KUBECONFIG="$test_dir/kubeconfig"
-cluster_config="$test_dir/cluster/ksail.yaml"
-cluster_started=false
-started_at=$SECONDS
-# 33 minutes of assertions plus 4 minutes reserved for cleanup, under the 40-minute job.
-work_deadline=$((started_at + 1980))
-phase_deadline=$work_deadline
-source "$repo_root/tests/provider/budget.sh"
+provider_name=percona
+product_name=document-product
+product_id=urn:example:documents
+consumer_pod=document-consumer
+source_api_group=psmdb.percona.com
+source_resource=perconaservermongodbs
+source "$repo_root/tests/provider/common.sh"
 
 # Remove only this run's resources and report failure when cleanup is incomplete.
 cleanup() {
 	local result=$? node probe_budget
 	trap - EXIT INT TERM
 	phase_deadline=$((SECONDS + 240))
-	if [[ -n ${registry_forward_pid:-} ]]; then
-		kill "$registry_forward_pid" 2>/dev/null || true
-		wait "$registry_forward_pid" 2>/dev/null || true
-	fi
+	stop_registry_forward
 	if [[ $cluster_started == true ]]; then
 		if [[ $result != 0 ]]; then
 			# Keep diagnostic collection bounded and leave the original failure intact.
@@ -85,26 +79,6 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# Scope API operations to the disposable namespace and bound each request.
-kube() { kubectl --request-timeout=15s -n products "$@"; }
-# Exercise the public query contract from the independent consumer workload.
-query() { kube exec document-consumer -- /fixture probe "$@"; }
-# Replace the previous listener with a forward to the exact current controller revision.
-forward_registry() {
-	if [[ -n ${registry_forward_pid:-} ]]; then
-		kill "$registry_forward_pid" 2>/dev/null || true
-		wait "$registry_forward_pid" 2>/dev/null || true
-	fi
-	registry_port=''
-	wait_for 'current controller revision has one Ready registry pod' registry_target_ready
-	start_registry_forward
-}
-# Retain complete logs from every controller replica before it can be replaced.
-capture_controller_logs() {
-	# Selector-based logs otherwise default to only ten lines. Collect every
-	# current replica before replacement; failed collection is incomplete evidence.
-	kube logs -l app.kubernetes.io/instance=dpc --all-containers=true --prefix=true --tail=-1 >>"$test_dir/controller.log"
-}
 # Render and apply one controller artifact, then verify its current registry listener.
 install_controller() {
 	if [[ ${controller_installed:-false} == true ]]; then
@@ -142,12 +116,6 @@ product_ready() {
 	jq -e --argjson ready "$(if [[ $status == True ]]; then echo true; else echo false; fi)" \
 		'.products | length == 1 and .[0].id == "urn:example:documents" and .[0].ready == $ready' "$test_dir/registry.json" >/dev/null
 }
-# Confirm descriptor deletion is visible through the current registry listener.
-registry_empty() {
-	kill -0 "$registry_forward_pid" 2>/dev/null || return 1
-	curl --fail --silent --max-time 5 "http://127.0.0.1:$registry_port/api/v1/products" >"$test_dir/registry.json" || return 1
-	jq -e '.products | type == "array" and length == 0' "$test_dir/registry.json" >/dev/null
-}
 # Bind the independent credential publication to the observed source identity.
 bind_publication() {
 	local uid=$1
@@ -162,10 +130,6 @@ retained_identities() {
       (.kind == "Secret" and .metadata.name == "documents-reader")) |
       {kind, name:.metadata.name, uid:.metadata.uid, deleting:.metadata.deletionTimestamp}] |
       if length >= 3 and all(.[]; .uid != null and .deleting == null) then sort_by(.kind,.name) else error("retention incomplete") end'
-}
-# Count completed provider observations without consuming the phase or cleanup reserve.
-audit_reads() {
-	bounded docker exec "$control_node" cat /audit/log.json | jq -s '[.[] | select(.stage == "ResponseComplete" and .verb == "get")] | length'
 }
 # Prove a disabled observer adds no reads after enabled observation has been recorded.
 disabled_without_reads() {
@@ -185,104 +149,7 @@ disabled_without_reads() {
 	echo 'PASS: disabled gate has zero source or Secret reads across a polling interval'
 }
 
-# Resolve the single amd64 manifest from a pinned index or retain its immutable digest.
-platform_digest() {
-	local image=$1 file=$2
-	bounded docker buildx imagetools inspect --raw "$image" >"$file" || return 1
-	jq -er --arg immutable "${image##*@}" '
-    if .manifests then
-      [.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64") | .digest] |
-      if length == 1 then .[0] else error("expected exactly one amd64 image") end
-    else $immutable end' "$file"
-}
-
-phase setup 360
-mkdir "$test_dir/audit"
-cat >"$test_dir/audit/policy.yaml" <<'YAML'
-apiVersion: audit.k8s.io/v1
-kind: Policy
-omitStages: [RequestReceived]
-rules:
-  - level: Metadata
-    users: [system:serviceaccount:products:dpc]
-    resources:
-      - group: psmdb.percona.com
-        resources: [perconaservermongodbs, perconaservermongodbs/*]
-      - group: ""
-        resources: [secrets, secrets/*]
-  - level: None
-YAML
-bounded ksail project init --name "$cluster_name" --distribution Vanilla --provider Docker \
-	--cni Cilium --gitops-engine None --policy-engine None --load-balancer Disabled \
-	--metrics-server Disabled --mirror-registry '' --local-registry localhost:5055 \
-	--kubeconfig "$KUBECONFIG" --output "$test_dir/cluster" --no-devcontainer
-# Initialization also defaults to public mirrors unless explicitly disabled.
-# Reject generated mirror mounts before booting a node with inactive endpoints.
-if [[ -d $test_dir/cluster/kind/mirrors ]]; then
-	echo 'unexpected public mirror configuration in the direct-pull acceptance profile' >&2
-	exit 1
-fi
-export DPC_TEST_AUDIT_DIR="$test_dir/audit"
-# Kind chooses the kubeadm API version for the pinned Kubernetes node. Omitting
-# apiVersion matches that document; map arguments remain compatible across versions.
-yq -i '.nodes = [.nodes[0]] |
-  .nodes[].image = "kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0" |
-  .containerdConfigPatches += ["[plugins.\"io.containerd.cri.v1.images\".registry]\n  config_path = \"/etc/containerd/certs.d\""] |
-  .nodes[0].extraMounts += [{"hostPath":strenv(DPC_TEST_AUDIT_DIR),"containerPath":"/audit"}] |
-  .nodes[0].kubeadmConfigPatches += ["kind: ClusterConfiguration\napiServer:\n  extraArgs:\n    audit-policy-file: /audit/policy.yaml\n    audit-log-path: /audit/log.json\n  extraVolumes:\n    - name: audit\n      hostPath: /audit\n      mountPath: /audit\n      readOnly: false\n      pathType: Directory"]' "$test_dir/cluster/kind.yaml"
-cluster_started=true
-# Zero CLI node-count overrides preserve Kind's declared image, mounts and
-# kubeadm patches instead of replacing the nodes with KSail's default profile.
-# Public dependencies use direct registry pulls. Disposable pull-through caches
-# add serialized cold-start latency before Cilium can register its CRDs; only
-# the owned local fixture registry is needed by this acceptance profile.
-bounded ksail cluster create --config "$cluster_config" --distribution-config "$test_dir/cluster/kind.yaml" \
-	--control-planes 0 --workers 0 --mirror-registry ''
-control_node=$(docker ps --filter "label=io.x-k8s.kind.cluster=$cluster_name" --filter label=io.x-k8s.kind.role=control-plane --format '{{.Names}}')
-[[ -n $control_node && $control_node != *$'\n'* ]] || {
-	echo 'expected one owned control-plane node' >&2
-	exit 1
-}
-[[ $(docker inspect "$control_node" --format '{{.Config.Image}}') == kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0 ]]
-kubectl --request-timeout=15s version -o json | jq -e '.serverVersion.gitVersion == "v1.35.8"' >/dev/null
-echo 'PASS: running node image and Kubernetes API match the pinned 1.35.8 profile'
-require_audit_server
-kubectl --request-timeout=15s create namespace products >/dev/null
-# Only this run's Kind node resolves the disposable registry through its Docker network.
-registry_dir=/etc/containerd/certs.d/localhost_5055_
-bounded docker exec "$control_node" mkdir -p "$registry_dir"
-printf 'server = "http://%s-local-registry:5000"\n[host."http://%s-local-registry:5000"]\n  capabilities = ["pull", "resolve"]\n' "$cluster_name" "$cluster_name" |
-	bounded docker exec -i "$control_node" cp /dev/stdin "$registry_dir/hosts.toml"
-bounded docker build --tag "dpc-percona:$cluster_name" "$repo_root"
-bounded docker build --file "$repo_root/tests/provider/fixture/Dockerfile" --tag "localhost:5055/provider-fixture:$cluster_name" "$repo_root"
-bounded docker push "localhost:5055/provider-fixture:$cluster_name"
-fixture_image=$(docker image inspect "localhost:5055/provider-fixture:$cluster_name" --format '{{index .RepoDigests 0}}')
-[[ $fixture_image =~ ^localhost:5055/provider-fixture@sha256:[a-f0-9]{64}$ ]] || {
-	echo 'missing pushed fixture digest' >&2
-	exit 1
-}
-bounded docker exec "$control_node" crictl pull "$fixture_image"
-released_image=ghcr.io/devantler-tech/data-product-controller@sha256:683df7a8c7701ba9b5e31d7801769c84ea221a58560bfbc667462c0c2a5368a8
-bounded cosign verify \
-	--certificate-identity https://github.com/devantler-tech/actions/.github/workflows/publish-app.yaml@df7fd4f83edade31c121a9de563d9a7b9b1f900d \
-	--certificate-oidc-issuer https://token.actions.githubusercontent.com \
-	--certificate-github-workflow-repository devantler-tech/data-product-controller \
-	--certificate-github-workflow-ref refs/tags/v1.14.0 \
-	--certificate-github-workflow-sha a199b4c2e8ac4dde2f34c0a8faeeae6940a592d8 "$released_image" >"$test_dir/released-signature.json"
-bounded docker pull "$released_image"
-[[ $(docker image inspect "$released_image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') == a199b4c2e8ac4dde2f34c0a8faeeae6940a592d8 ]]
-# Import only this run's built images into its own node; no release credentials or public push.
-bounded docker save "dpc-percona:$cluster_name" >"$test_dir/images.tar"
-# Kind's containerd may have a private /tmp mount. Stream the archive into the
-# runtime's stdin instead of assuming a copied node path exists in that namespace.
-bounded docker exec -i "$control_node" ctr --namespace k8s.io images import - <"$test_dir/images.tar"
-for image in "dpc-percona:$cluster_name" "$fixture_image"; do
-	bounded docker exec "$control_node" crictl inspecti "$image" >/dev/null
-done
-bounded docker exec "$control_node" crictl pull "$released_image"
-controller_image="dpc-percona:$cluster_name"
-printf 'Controller source: %s\n' "$(git -C "$repo_root" rev-parse HEAD)"
-docker image inspect "$controller_image" "$fixture_image" --format '{{.Id}}'
+start_cluster dpc-percona
 
 # Integrity-checked packages install their real CRDs; no fabricated status is written.
 for chart in psmdb-operator psmdb-operator-crds; do
@@ -302,15 +169,6 @@ bounded helm upgrade --install percona "$test_dir/psmdb-operator.tgz" --namespac
 mkdir "$test_dir/tls"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -sha256 -subj /CN=disposable-provider-ca \
 	-keyout "$test_dir/tls/ca.key" -out "$test_dir/tls/ca.crt" >/dev/null 2>&1
-# Issue a disposable certificate with only the explicitly declared DNS identities.
-make_certificate() {
-	local name=$1 san=$2 organization=${3:-disposable-provider}
-	openssl req -newkey rsa:2048 -nodes -subj "/CN=$name/O=$organization" \
-		-keyout "$test_dir/tls/$name.key" -out "$test_dir/tls/$name.csr" >/dev/null 2>&1
-	printf 'subjectAltName=%s\nextendedKeyUsage=serverAuth,clientAuth\n' "$san" >"$test_dir/tls/$name.ext"
-	openssl x509 -req -days 1 -sha256 -CA "$test_dir/tls/ca.crt" -CAkey "$test_dir/tls/ca.key" -CAcreateserial \
-		-in "$test_dir/tls/$name.csr" -extfile "$test_dir/tls/$name.ext" -out "$test_dir/tls/$name.crt" >/dev/null 2>&1
-}
 make_certificate documents 'DNS:documents-rs0,DNS:documents-rs0.products,DNS:documents-rs0.products.svc,DNS:documents-rs0.products.svc.cluster.local,DNS:*.documents-rs0.products.svc.cluster.local,DNS:localhost'
 make_certificate document-query 'DNS:document-query.products.svc.cluster.local'
 make_certificate document-client 'DNS:document-query.products.svc.cluster.local' disposable-application
@@ -354,12 +212,7 @@ for component in server operator; do
 		image=percona/percona-server-mongodb-operator:1.23.0@sha256:feaff989e25346716d85be9ea918593f89ad7481d30e033df21e0a764a6a484e
 		digest=$operator_digest
 	fi
-	kube get pods -l "$selector" -o json | jq -e --arg container "$container" \
-		--arg image "$image" --arg index "${image##*@}" --arg digest "$digest" '
-    .items | length == 1 and all(.[];
-      ([.spec.containers[] | select(.name == $container and .image == $image)] | length == 1) and
-      ([.status.containerStatuses[] | select(.name == $container and .ready == true and .state.running != null) |
-        select(.imageID | endswith($index) or endswith($digest))] | length == 1))' >/dev/null
+	require_pinned_image "$selector" "$container" "$image" "$digest"
 done
 kubectl --request-timeout=15s version -o json | jq '.serverVersion'
 kube get perconaservermongodb documents -o json | jq '{uid:.metadata.uid,finalizers:.metadata.finalizers,state:.status.state,ready:.status.ready}'

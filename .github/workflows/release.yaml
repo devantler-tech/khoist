@@ -12,6 +12,6 @@ jobs:
     permissions:
       contents: write # Create the release commit, tag, and GitHub release.
       id-token: write # Mint the reusable workflow's GitHub App identity.
-    uses: devantler-tech/.github/.github/workflows/create-release.yaml@882e931c391d4f5df6b18950a10abade65b215c3 # v26.12.15
+    uses: devantler-tech/.github/.github/workflows/create-release.yaml@c1b899d8d7169adb849e3765f2722b7f19fec533 # v26.21.23
     with:
       disable-issue-side-effects: true

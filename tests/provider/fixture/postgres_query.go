@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -22,46 +21,22 @@ func postgresQueryHandler(
 	read func(context.Context) ([]postgresRecord, error),
 ) http.Handler {
 	path, field := postgresQueryRoute(model)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			w.Header().Set("Allow", "GET")
-			http.Error(w, "GET required", http.StatusMethodNotAllowed)
-			return
+	return fixedReadHandler(path, field, func(w http.ResponseWriter) {
+		_ = json.NewEncoder(w).Encode(postgresOpenAPI(model, path, field))
+	}, func(ctx context.Context) ([]postgresRecord, error) {
+		records, err := read(ctx)
+		if err != nil {
+			return nil, err
 		}
-		if r.URL.RawQuery != "" {
-			http.Error(w, "query parameters are unsupported", http.StatusBadRequest)
-			return
+		if len(records) > 2 {
+			return nil, errors.New("source result has too many records")
 		}
-		if path == "" {
-			http.Error(w, "source unavailable", http.StatusServiceUnavailable)
-			return
-		}
-		switch r.URL.Path {
-		case "/healthz":
-			w.WriteHeader(http.StatusOK)
-		case "/openapi.json":
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(postgresOpenAPI(model, path, field))
-		case path:
-			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-			defer cancel()
-			records, err := read(ctx)
-			if err != nil || len(records) > 2 {
-				http.Error(w, "source unavailable", http.StatusServiceUnavailable)
-				return
+		for _, record := range records {
+			if len(record.ID) > 128 || len(record.Value) > 128 {
+				return nil, errors.New("source record exceeds field length limit")
 			}
-			for _, record := range records {
-				if len(record.ID) > 128 || len(record.Value) > 128 {
-					http.Error(w, "source unavailable", http.StatusServiceUnavailable)
-					return
-				}
-			}
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Cache-Control", "no-store")
-			_ = json.NewEncoder(w).Encode(map[string]any{field: records})
-		default:
-			http.NotFound(w, r)
 		}
+		return records, nil
 	})
 }
 

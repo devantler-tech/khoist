@@ -150,41 +150,7 @@ func readLineage(ctx context.Context) ([]lineageNode, error) {
 
 // graphQueryHandler exposes a fixed bounded read, health and contract without interpreting input as AQL.
 func graphQueryHandler(read func(context.Context) ([]lineageNode, error)) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			w.Header().Set("Allow", "GET")
-			http.Error(w, "GET required", http.StatusMethodNotAllowed)
-			return
-		}
-		if r.URL.RawQuery != "" {
-			http.Error(w, "query parameters are unsupported", http.StatusBadRequest)
-			return
-		}
-		switch r.URL.Path {
-		case "/healthz":
-			w.WriteHeader(http.StatusOK)
-		case "/openapi.json":
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write(
-				[]byte(
-					`{"openapi":"3.1.0","info":{"title":"Product lineage","version":"1.0.0"},"paths":{"/api/lineage":{"get":{"responses":{"200":{"description":"Two-hop product lineage","content":{"application/json":{"schema":{"type":"object","required":["lineage"],"properties":{"lineage":{"type":"array","maxItems":2,"items":{"type":"object","required":["id","depth"],"properties":{"id":{"type":"string"},"depth":{"type":"integer","minimum":1,"maximum":2}}}}}}}}},"503":{"description":"Source unavailable"}}}}}}`,
-				),
-			)
-		case "/api/lineage":
-			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-			defer cancel()
-			nodes, err := read(ctx)
-			if err != nil {
-				http.Error(w, "source unavailable", http.StatusServiceUnavailable)
-				return
-			}
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Cache-Control", "no-store")
-			_ = json.NewEncoder(w).Encode(struct {
-				Lineage []lineageNode `json:"lineage"`
-			}{nodes})
-		default:
-			http.NotFound(w, r)
-		}
-	})
+	return fixedReadHandler("/api/lineage", "lineage", func(w http.ResponseWriter) {
+		_, _ = w.Write([]byte(`{"openapi":"3.1.0","info":{"title":"Product lineage","version":"1.0.0"},"paths":{"/api/lineage":{"get":{"responses":{"200":{"description":"Two-hop product lineage","content":{"application/json":{"schema":{"type":"object","required":["lineage"],"properties":{"lineage":{"type":"array","maxItems":2,"items":{"type":"object","required":["id","depth"],"properties":{"id":{"type":"string"},"depth":{"type":"integer","minimum":1,"maximum":2}}}}}}}}},"503":{"description":"Source unavailable"}}}}}}`))
+	}, read)
 }

@@ -50,11 +50,7 @@ func TestCompositionRejectsCrossNamespaceReads(t *testing.T) {
 			}}
 			r := compositionReconciler(t, products...)
 			foreignReads := 0
-			store, ok := r.Client.(client.WithWatch)
-			if !ok {
-				t.Fatal("test client must support watches")
-			}
-			r.Client = interceptor.NewClient(store, interceptor.Funcs{
+			interceptCompositionReads(t, r, interceptor.Funcs{
 				Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, object client.Object, options ...client.GetOption) error {
 					if key.Namespace == producer.Namespace {
 						foreignReads++
@@ -90,11 +86,8 @@ func TestCompositionRejectsCrossNamespaceReads(t *testing.T) {
 // TestCompositionBoundsLineageSize catches status expansion from repeated or oversized producer metadata.
 func TestCompositionBoundsLineageSize(t *testing.T) {
 	t.Parallel()
-	p, consumer := testProduct("p"), testProduct("consumer")
-	p.Spec.Version = "v1.0.0"
+	p, consumer := readyCompositionPair(t)
 	p.Spec.Owner.Name = strings.Repeat("large owner ", 7000)
-	markCompositionProducerReady(p)
-	composeInput(t, consumer, p.Name, "v1.0.0")
 	got := reconcileComposition(t, compositionReconciler(t, p, consumer), consumer)
 	if readyCondition(t, got).Reason != "CompositionLimitExceeded" || len(got.Status.Inputs) != 0 {
 		t.Fatal("oversized lineage was published instead of a bounded failure")
@@ -104,18 +97,11 @@ func TestCompositionBoundsLineageSize(t *testing.T) {
 // TestCompositionReadFailureClearsReadiness catches stale success and public leakage after API failures.
 func TestCompositionReadFailureClearsReadiness(t *testing.T) {
 	t.Parallel()
-	p, consumer := testProduct("p"), testProduct("consumer")
-	p.Spec.Version = "v1.0.0"
-	markCompositionProducerReady(p)
-	composeInput(t, consumer, p.Name, "v1.0.0")
+	p, consumer := readyCompositionPair(t)
 	r := compositionReconciler(t, p, consumer)
 	reconcileComposition(t, r, consumer)
-	store, ok := r.Client.(client.WithWatch)
-	if !ok {
-		t.Fatal("test client must support watches")
-	}
 	failure := errors.New("private API error sentinel")
-	r.Client = interceptor.NewClient(store, interceptor.Funcs{
+	store := interceptCompositionReads(t, r, interceptor.Funcs{
 		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, object client.Object, options ...client.GetOption) error {
 			if key.Name == "p" {
 				deadline, ok := ctx.Deadline()
@@ -163,11 +149,7 @@ func TestCompositionDiamondReadsEachProducerOnce(t *testing.T) {
 	composeInput(t, c, d.Name, "v1.0.0")
 	r := compositionReconciler(t, a, b, c, d)
 	reads := map[string]int{}
-	store, ok := r.Client.(client.WithWatch)
-	if !ok {
-		t.Fatal("test client must support watches")
-	}
-	r.Client = interceptor.NewClient(store, interceptor.Funcs{
+	interceptCompositionReads(t, r, interceptor.Funcs{
 		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, object client.Object, options ...client.GetOption) error {
 			reads[key.Name]++
 			return c.Get(ctx, key, object, options...)
@@ -245,10 +227,7 @@ func TestCompositionLineageRecovery(t *testing.T) {
 // TestCompositionDisabledFailsClosed proves required contracts cannot bypass a disabled release flag.
 func TestCompositionDisabledFailsClosed(t *testing.T) {
 	t.Parallel()
-	p, consumer := testProduct("p"), testProduct("consumer")
-	p.Spec.Version = "v1.0.0"
-	markCompositionProducerReady(p)
-	composeInput(t, consumer, p.Name, "v1.0.0")
+	p, consumer := readyCompositionPair(t)
 	r := compositionReconciler(t, p, consumer)
 	reconcileComposition(t, r, consumer)
 	r.CompositionEnabled = nil
@@ -347,10 +326,7 @@ func TestCompositionReportsMalformedEdges(t *testing.T) {
 	for _, kind := range []string{"missing", "port", "protocol", "stale", "invalid minimum", "cross namespace"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
-			p, consumer := testProduct("p"), testProduct("consumer")
-			p.Spec.Version = "v1.0.0"
-			markCompositionProducerReady(p)
-			composeInput(t, consumer, p.Name, "v1.0.0")
+			p, consumer := readyCompositionPair(t)
 			want := "ContractIncompatible"
 			switch kind {
 			case "missing":
@@ -481,6 +457,29 @@ func markCompositionProducerReady(product *datav1alpha1.DataProduct) {
 		Type: datav1alpha1.ConditionReady, Status: metav1.ConditionTrue,
 		ObservedGeneration: product.Generation, Reason: "DependenciesReady",
 	}}
+}
+
+func readyCompositionPair(t *testing.T) (*datav1alpha1.DataProduct, *datav1alpha1.DataProduct) {
+	t.Helper()
+	producer, consumer := testProduct("p"), testProduct("consumer")
+	producer.Spec.Version = "v1.0.0"
+	markCompositionProducerReady(producer)
+	composeInput(t, consumer, producer.Name, producer.Spec.Version)
+	return producer, consumer
+}
+
+func interceptCompositionReads(
+	t *testing.T,
+	r *DataProductReconciler,
+	reads interceptor.Funcs,
+) client.WithWatch {
+	t.Helper()
+	store, ok := r.Client.(client.WithWatch)
+	if !ok {
+		t.Fatal("test client must support watches")
+	}
+	r.Client = interceptor.NewClient(store, reads)
+	return store
 }
 
 // compositionReconciler supplies isolated Kubernetes storage with status-subresource behavior.

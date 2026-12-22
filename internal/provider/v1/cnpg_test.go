@@ -2,11 +2,8 @@ package v1
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -75,70 +72,31 @@ func TestCNPGObservation(t *testing.T) {
 			if tc.mutate != nil {
 				tc.mutate(cluster, secret)
 			}
-			var mu sync.Mutex
-			var paths []string
-			server := httptest.NewServer(
-				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					mu.Lock()
-					paths = append(paths, r.Method+" "+r.URL.Path)
-					mu.Unlock()
-					w.Header().Set("Content-Type", "application/json")
-					if r.Method != http.MethodGet {
-						t.Errorf("mutation: %s", r.Method)
-						w.WriteHeader(405)
-						return
-					}
-					var value any
-					var code int
-					switch r.URL.Path {
-					case "/apis/postgresql.cnpg.io/v1/namespaces/products/clusters/warehouse":
-						value = cluster
-						code = tc.sourceCode
-					case "/api/v1/namespaces/products/secrets/warehouse-app":
-						if !strings.Contains(r.Header.Get("Accept"), "as=PartialObjectMetadata") {
-							t.Error("Secret values requested")
-							w.WriteHeader(406)
-							return
-						}
-						value = secret
-						code = tc.secretCode
-					default:
-						t.Errorf("unexpected read: %s", r.URL.Path)
-						w.WriteHeader(404)
-						return
-					}
-					if code != 0 {
-						w.WriteHeader(code)
-						value = map[string]any{
-							"kind":       "Status",
-							"apiVersion": "v1",
-							"status":     "Failure",
-							"reason":     "Failure",
-							"code":       code,
-							"message":    "credential-sentinel",
-						}
-					}
-					if err := json.NewEncoder(w).Encode(value); err != nil {
-						t.Error(err)
-					}
-				}),
+			const failureMessage = "credential-sentinel"
+			host, recordedRequests := startObservationServer(
+				t,
+				observationResponse{
+					path: "/apis/postgresql.cnpg.io/v1/namespaces/products/clusters/warehouse",
+					body: cluster,
+					code: tc.sourceCode,
+				},
+				observationResponse{
+					path: "/api/v1/namespaces/products/secrets/warehouse-app",
+					body: secret,
+					code: tc.secretCode,
+				},
+				failureMessage,
 			)
-			t.Cleanup(server.Close)
-			reader := cnpgReader(t, server.URL)
-			provider := &Registry{Reader: reader}
+			provider := &Registry{Reader: cnpgReader(t, host)}
 			for range 2 {
-				got := provider.Observe(t.Context(), "products", cnpgSource())
-				encoded, err := json.Marshal(got)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if got.Reason != tc.reason || got.Ready != (tc.reason == "SourceReady") ||
-					strings.Contains(string(encoded), "credential-sentinel") {
-					t.Fatalf("observation=%s want %s", encoded, tc.reason)
-				}
+				requireObservation(
+					t,
+					provider.Observe(t.Context(), "products", cnpgSource()),
+					tc.reason,
+					failureMessage,
+				)
 			}
-			mu.Lock()
-			defer mu.Unlock()
+			paths := recordedRequests()
 			if tc.reason == "SourceReady" && len(paths) != 4 {
 				t.Fatalf("reads are not fresh: %v", paths)
 			}
@@ -237,30 +195,11 @@ func cnpgSource() datav1alpha1.ProvisionedSource {
 // cnpgFixture models healthy operator status without inventing mandatory observed generations.
 func cnpgFixture(t *testing.T) (*unstructured.Unstructured, *metav1.PartialObjectMetadata) {
 	t.Helper()
-	cluster := &unstructured.Unstructured{}
-	if err := cluster.UnmarshalJSON(
-		[]byte(
-			`{"apiVersion":"postgresql.cnpg.io/v1","kind":"Cluster","metadata":{"name":"warehouse","namespace":"products","uid":"cluster-uid","generation":3},"spec":{"instances":1},"status":{"instances":1,"readyInstances":1,"currentPrimary":"warehouse-1","targetPrimary":"warehouse-1","conditions":[{"type":"Ready","status":"True"}]}}`,
-		),
-	); err != nil {
-		t.Fatal(err)
-	}
-	secret := &metav1.PartialObjectMetadata{
-		TypeMeta: metav1.TypeMeta{APIVersion: "meta.k8s.io/v1", Kind: "PartialObjectMetadata"},
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "warehouse-app",
-			Namespace: "products",
-			OwnerReferences: []metav1.OwnerReference{
-				{
-					APIVersion: "postgresql.cnpg.io/v1",
-					Kind:       "Cluster",
-					Name:       "warehouse",
-					UID:        "cluster-uid",
-				},
-			},
-		},
-	}
-	return cluster, secret
+	return observationFixture(
+		t,
+		`{"apiVersion":"postgresql.cnpg.io/v1","kind":"Cluster","metadata":{"name":"warehouse","namespace":"products","uid":"cluster-uid","generation":3},"spec":{"instances":1},"status":{"instances":1,"readyInstances":1,"currentPrimary":"warehouse-1","targetPrimary":"warehouse-1","conditions":[{"type":"Ready","status":"True"}]}}`,
+		"warehouse-app",
+	)
 }
 
 // cnpgReader exercises real HTTP encoding and metadata negotiation with fixed fixture API mappings.
