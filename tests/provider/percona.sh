@@ -87,6 +87,7 @@ install_controller() {
 	bounded helm template dpc "$repo_root/charts/data-product-controller" --include-crds --namespace products \
 		--set "image.repository=$1" --set "image.tag=$2" --set "image.digest=$3" --set image.pullPolicy=Never \
 		--set demoProduct.enabled=false --set provisionedSources.enabled=true --set engineProviders.enabled=true |
+		"$repo_root/tests/provider/observe-often.sh" |
 		bounded kubectl --request-timeout=0 -n products apply -f - >/dev/null
 	bounded kubectl --request-timeout=0 -n products rollout status deployment/dpc --timeout="$(remaining)s"
 	controller_installed=true
@@ -140,13 +141,13 @@ disabled_without_reads() {
 		echo 'audit policy has not observed the enabled controller; zero-read evidence is incomplete' >&2
 		return 1
 	}
-	bounded sleep 35
+	bounded sleep 12
 	after=$(audit_reads) || return 1
 	[[ $before == "$after" ]] || {
 		echo 'disabled provider still reads external source or Secret' >&2
 		return 1
 	}
-	echo 'PASS: disabled gate has zero source or Secret reads across a polling interval'
+	echo 'PASS: disabled gate has zero source or Secret reads across two polling intervals'
 }
 
 start_cluster dpc-percona

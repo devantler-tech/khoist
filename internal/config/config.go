@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // ProvisionedSourcesEnabled parses the provisioner observation release flag.
@@ -107,6 +108,24 @@ func validUIHostname(host string) bool {
 		}
 	}
 	return true
+}
+
+// ObservationInterval parses how often the controller reads its dependencies again.
+// An unset value returns zero, which selects the controller's own default.
+func ObservationInterval(value string) (time.Duration, error) {
+	if value == "" {
+		return 0, nil
+	}
+
+	interval, err := time.ParseDuration(value)
+	if err != nil {
+		return 0, fmt.Errorf("parse OBSERVATION_INTERVAL: %w", err)
+	}
+	if interval < time.Second {
+		return 0, fmt.Errorf("OBSERVATION_INTERVAL must be at least one second")
+	}
+
+	return interval, nil
 }
 
 // featureEnabled defaults an unset flag to false and names invalid settings in parsing errors.

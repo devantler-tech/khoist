@@ -131,6 +131,11 @@ func main() {
 		setupLog.Error(err, "invalid registry lineage configuration")
 		os.Exit(1)
 	}
+	observationInterval, err := config.ObservationInterval(os.Getenv("OBSERVATION_INTERVAL"))
+	if err != nil {
+		setupLog.Error(err, "invalid observation interval configuration")
+		os.Exit(1)
+	}
 	flagProvider := featureflag.NewProvider(
 		map[string]bool{
 			provisionedSourcesFlag: sourcesEnabled,
@@ -206,6 +211,7 @@ func main() {
 		SourcesEnabled: func(ctx context.Context) bool {
 			return featureflag.Enabled(ctx, flagClient, provisionedSourcesFlag)
 		},
+		ObservationInterval: observationInterval,
 	}
 	if err := reconciler.SetupWithManager(controllerManager); err != nil {
 		setupLog.Error(err, "register data-product controller")

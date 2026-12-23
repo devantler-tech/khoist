@@ -3,6 +3,7 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestConnectorReadinessEnabled verifies default-off configuration and rejects malformed release settings.
@@ -42,6 +43,35 @@ func TestProvisionedSourcesEnabled(t *testing.T) {
 			}
 			if err != nil && !strings.Contains(err.Error(), "PROVISIONED_SOURCES_ENABLED") {
 				t.Fatalf("error must name the invalid setting: %v", err)
+			}
+		})
+	}
+}
+
+// TestObservationInterval keeps the unset default to the controller and rejects unusable intervals.
+func TestObservationInterval(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		value   string
+		want    time.Duration
+		invalid bool
+	}{
+		{value: ""},
+		{value: "5s", want: 5 * time.Second},
+		{value: "1s", want: time.Second},
+		{value: "999ms", invalid: true},
+		{value: "0s", invalid: true},
+		{value: "-5s", invalid: true},
+		{value: "often", invalid: true},
+	} {
+		t.Run(test.value, func(t *testing.T) {
+			t.Parallel()
+			got, err := ObservationInterval(test.value)
+			if got != test.want || (err != nil) != test.invalid {
+				t.Fatalf("value %q: interval=%s, error=%v", test.value, got, err)
+			}
+			if err != nil && !strings.Contains(err.Error(), "OBSERVATION_INTERVAL") {
+				t.Fatalf("invalid setting not named: %v", err)
 			}
 		})
 	}
