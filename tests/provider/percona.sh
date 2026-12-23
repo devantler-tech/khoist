@@ -141,13 +141,13 @@ disabled_without_reads() {
 		echo 'audit policy has not observed the enabled controller; zero-read evidence is incomplete' >&2
 		return 1
 	}
-	bounded sleep 12
+	bounded sleep 35
 	after=$(audit_reads) || return 1
 	[[ $before == "$after" ]] || {
 		echo 'disabled provider still reads external source or Secret' >&2
 		return 1
 	}
-	echo 'PASS: disabled gate has zero source or Secret reads across two polling intervals'
+	echo 'PASS: disabled gate has zero source or Secret reads across a polling interval'
 }
 
 start_cluster dpc-percona

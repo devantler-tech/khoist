@@ -83,19 +83,19 @@ product_ready() {
 		--arg id "$product_id" '.products | length == 1 and .[0].id == $id and .[0].ready == $ready' "$test_dir/registry.json" >/dev/null
 }
 
-# disabled_without_reads requires a disabled gate to perform no external reads across two polling intervals.
+# disabled_without_reads requires a disabled gate to perform no external reads across a polling interval.
 disabled_without_reads() {
 	local reason=$1 before after
 	product_ready False "$reason" || return 1
 	before=$(audit_reads) || return 1
 	((before > 0)) || return 1
-	bounded sleep 12
+	bounded sleep 35
 	after=$(audit_reads) || return 1
 	[[ $before == "$after" ]] || {
 		echo 'disabled provider still reads external source or Secret' >&2
 		return 1
 	}
-	echo 'PASS: disabled gate has zero source or Secret reads across two polling intervals'
+	echo 'PASS: disabled gate has zero source or Secret reads across a polling interval'
 }
 
 # start_cluster creates the disposable cluster and verifies its effective audit configuration.

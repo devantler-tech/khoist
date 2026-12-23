@@ -330,7 +330,7 @@ for gate in PROVISIONED_SOURCES_ENABLED ENGINE_PROVIDERS_ENABLED; do
 	forward_registry
 	wait_for 'disabled gate withdraws the complete current matrix' matrix_ready False "$reason"
 	before=$(audit_reads)
-	bounded sleep 12
+	bounded sleep 35
 	[[ $before == "$(audit_reads)" ]]
 	query_all
 	capture_controller_logs
