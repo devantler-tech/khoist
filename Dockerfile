@@ -16,7 +16,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -
     CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -trimpath -ldflags="-s -w" -o /out/publisher-review ./cmd/publisher-review && \
     CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -trimpath -ldflags="-s -w" -o /out/product-check ./cmd/product-check
 # Collect the license notices of every module in the binaries, plus the Go standard library's own.
-RUN go run github.com/google/go-licenses/v2@v2.0.1 save . ./cmd/demo-product ./cmd/http-source ./cmd/contract-probe \
+RUN GODEBUG=http2client=0 go run github.com/google/go-licenses/v2@v2.0.1 save . ./cmd/demo-product ./cmd/http-source ./cmd/contract-probe \
       ./cmd/dsp-catalog ./cmd/publisher-review ./cmd/product-check \
       --ignore github.com/devantler-tech/khoist --save_path /out/licenses && \
     cp LICENSE /out/licenses/LICENSE && \
