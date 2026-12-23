@@ -102,6 +102,13 @@ jobs:
       - name: Run Go tests
         run: go test -race -count=1 ./...
 
+      # The provider jobs all use this fixture, so its own tests run once, here.
+      - name: Validate the independent data-plane fixture
+        working-directory: tests/provider/fixture
+        run: |
+          go test -race -count=1 ./...
+          go vet ./...
+
       - name: Verify API-only admission on owned API servers
         run: |
           set -euo pipefail
@@ -316,12 +323,6 @@ jobs:
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
-      - name: Validate the independent data-plane fixture
-        working-directory: tests/provider/fixture
-        run: |
-          go test -race -count=1 ./...
-          go vet ./...
-
       - name: Install verified KSail
         run: |
           curl --fail --location --retry 3 --max-time 180 \
@@ -366,12 +367,6 @@ jobs:
 
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-
-      - name: Validate the independent data-plane fixture
-        working-directory: tests/provider/fixture
-        run: |
-          go test -race -count=1 ./...
-          go vet ./...
 
       - name: Install verified KSail
         run: |
@@ -476,11 +471,6 @@ jobs:
           cache: false
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-      - name: Validate the independent data-plane fixture
-        working-directory: tests/provider/fixture
-        run: |
-          go test -race -count=1 ./...
-          go vet ./...
       - name: Install verified KSail
         run: |
           curl --fail --location --retry 3 --max-time 180 \

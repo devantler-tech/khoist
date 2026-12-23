@@ -6,6 +6,7 @@ cluster_name="dpc-${provider_name}-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:
 export KUBECONFIG="$test_dir/kubeconfig"
 cluster_config="$test_dir/cluster/ksail.yaml"
 cluster_started=false
+declare -A image_builds=()
 started_at=$SECONDS
 # 33 minutes of assertions plus 3 minutes reserved for cleanup, under the 40-minute job.
 work_deadline=$((started_at + 1980))
@@ -19,6 +20,7 @@ cleanup() {
 	trap - EXIT INT TERM
 	phase_deadline=$((SECONDS + 180))
 	stop_registry_forward
+	[[ ${#image_builds[@]} == 0 ]] || kill "${image_builds[@]}" 2>/dev/null || true
 	if [[ $cluster_started == true ]]; then
 		if [[ $result != 0 ]]; then
 			if declare -F provider_diagnostics >/dev/null; then
@@ -98,12 +100,39 @@ disabled_without_reads() {
 	echo 'PASS: disabled gate has zero source or Secret reads across a polling interval'
 }
 
+# start_image_build builds one image in the background within the current phase deadline.
+start_image_build() {
+	local name=$1 left
+	shift
+	left=$(remaining) || return 1
+	timeout --signal=TERM --kill-after=5s "${left}s" docker build "$@" >"$test_dir/build-$name.log" 2>&1 &
+	image_builds[$name]=$!
+}
+
+# finish_image_builds waits for every background build and shows the log of a failed one.
+finish_image_builds() {
+	local name
+	for name in "${!image_builds[@]}"; do
+		wait "${image_builds[$name]}" || {
+			echo "FAIL: building the $name image" >&2
+			cat "$test_dir/build-$name.log" >&2
+			return 1
+		}
+		unset "image_builds[$name]"
+		echo "PASS: built the $name image"
+	done
+}
+
 # start_cluster creates the disposable cluster and verifies its effective audit configuration.
 start_cluster() {
 	local image_repository=${1:-dpc-provider} image
 	local built_image="$image_repository:$cluster_name"
 
 	phase setup 360
+	# The images need only this checkout, so they build while the cluster starts.
+	start_image_build controller --tag "$built_image" "$repo_root"
+	start_image_build fixture --file "$repo_root/tests/provider/fixture/Dockerfile" \
+		--tag "localhost:5055/provider-fixture:$cluster_name" "$repo_root"
 	mkdir "$test_dir/audit"
 	cat >"$test_dir/audit/policy.yaml" <<YAML
 apiVersion: audit.k8s.io/v1
@@ -152,8 +181,7 @@ YAML
 	bounded docker exec "$control_node" mkdir -p "$registry_dir"
 	printf 'server = "http://%s-local-registry:5000"\n[host."http://%s-local-registry:5000"]\n  capabilities = ["pull", "resolve"]\n' "$cluster_name" "$cluster_name" |
 		bounded docker exec -i "$control_node" cp /dev/stdin "$registry_dir/hosts.toml"
-	bounded docker build --tag "$built_image" "$repo_root"
-	bounded docker build --file "$repo_root/tests/provider/fixture/Dockerfile" --tag "localhost:5055/provider-fixture:$cluster_name" "$repo_root"
+	finish_image_builds
 	bounded docker push "localhost:5055/provider-fixture:$cluster_name"
 	fixture_image=$(docker image inspect "localhost:5055/provider-fixture:$cluster_name" --format '{{index .RepoDigests 0}}')
 	[[ $fixture_image =~ ^localhost:5055/provider-fixture@sha256:[a-f0-9]{64}$ ]] || {
