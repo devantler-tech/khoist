@@ -30,6 +30,7 @@ The [HTTP source guide](http-source.md) defines the export workload's own Secret
 ## Conditions and recovery
 
 The controller reads the current Deployment every 30 seconds with a five-second read deadline.
+The `OBSERVATION_INTERVAL` environment variable can shorten that interval, down to one second.
 Its uncached reader uses a fixed apps/v1 Deployment mapping, so cold reads require
 no API discovery outside that deadline. The transport also has a five-second bound.
 A successful API return after cancellation or deadline expiry is unavailable; it

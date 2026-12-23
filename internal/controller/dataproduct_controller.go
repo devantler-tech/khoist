@@ -44,6 +44,21 @@ type DataProductReconciler struct {
 	ContractsEnabled func(context.Context) bool
 	// CompositionEnabled evaluates the default-off graph and compatibility release flag.
 	CompositionEnabled func(context.Context) bool
+	// ObservationInterval separates repeated reads of dependencies that send no events.
+	// Zero selects DefaultObservationInterval.
+	ObservationInterval time.Duration
+}
+
+// DefaultObservationInterval is how often the controller reads dependencies that send no events.
+const DefaultObservationInterval = 30 * time.Second
+
+// observationInterval returns the configured interval or the default.
+func (r *DataProductReconciler) observationInterval() time.Duration {
+	if r.ObservationInterval > 0 {
+		return r.ObservationInterval
+	}
+
+	return DefaultObservationInterval
 }
 
 // requestsForDependency follows reverse edges, including transitive consumers when composition is enabled.
@@ -134,7 +149,7 @@ func (r *DataProductReconciler) Reconcile(
 		datav1alpha1.ConditionCompositionReady,
 	)
 	if composition != nil {
-		result.RequeueAfter = 30 * time.Second
+		result.RequeueAfter = r.observationInterval()
 	}
 	if compositionError != nil {
 		setReadiness(product, metav1.ConditionFalse, composition.Reason, composition.Message)
@@ -144,10 +159,10 @@ func (r *DataProductReconciler) Reconcile(
 		)
 	}
 	if product.Spec.Connector != nil || len(product.Spec.ContractChecks) != 0 {
-		result.RequeueAfter = 30 * time.Second
+		result.RequeueAfter = r.observationInterval()
 	}
 	if product.Spec.Source != nil {
-		result.RequeueAfter = 30 * time.Second
+		result.RequeueAfter = r.observationInterval()
 		if !sourceObservation.Ready {
 			setReadiness(
 				product,

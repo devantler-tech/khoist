@@ -461,3 +461,16 @@ func reconcileProductAndReadStatus(
 	}
 	return result
 }
+
+// TestObservationIntervalIsConfigurable proves a configured interval replaces the default poll.
+func TestObservationIntervalIsConfigurable(t *testing.T) {
+	t.Parallel()
+	reconciler := &DataProductReconciler{}
+	if got := reconciler.observationInterval(); got != DefaultObservationInterval {
+		t.Fatalf("default interval=%s", got)
+	}
+	reconciler.ObservationInterval = 5 * time.Second
+	if got := reconciler.observationInterval(); got != 5*time.Second {
+		t.Fatalf("configured interval=%s", got)
+	}
+}
