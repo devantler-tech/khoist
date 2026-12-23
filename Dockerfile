@@ -21,6 +21,15 @@ RUN GODEBUG=http2client=0 go run github.com/google/go-licenses/v2@v2.0.1 save . 
       --ignore github.com/devantler-tech/khoist --save_path /out/licenses && \
     cp LICENSE /out/licenses/LICENSE && \
     cp "$(go env GOROOT)/LICENSE" /out/licenses/GO-LICENSE
+# Fail the build when a module in any of the binaries has no notice.
+RUN for binary in /out/*; do \
+      [ -f "$binary" ] || continue; \
+      go version -m "$binary" > /tmp/modules || exit 1; \
+      while read -r kind module _; do \
+        [ "$kind" = dep ] || continue; \
+        [ -n "$(find "/out/licenses/$module" -type f 2>/dev/null)" ] || { echo "no license notice for $module"; exit 1; }; \
+      done < /tmp/modules; \
+    done
 
 FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=build /out/manager /manager
