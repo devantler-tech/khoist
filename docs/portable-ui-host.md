@@ -44,6 +44,10 @@ Add the HTTPS route yourself. The chart's network policy lets any Pod in the clu
 policy of your own cannot do that, because network policies add up. The chart refuses an image that is
 not pinned by digest.
 
+Cilium's Gateway has its own identity, which these peers never match. With Cilium, set `ingressFrom` to
+the other callers you trust, and allow the Gateway with your own `CiliumNetworkPolicy` that uses
+`fromEntities: [ingress]`.
+
 ## Enable publisher review and observe health
 
 Set `PUBLISHER_PREFLIGHT_ENABLED=true` to enable report pages and their assets. An unset or false value
