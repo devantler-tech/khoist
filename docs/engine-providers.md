@@ -32,7 +32,8 @@ checks against the externally owned source. Existing untyped Crossplane products
 The [SQL example](examples/sql-provider-product.yaml) refers to a Cluster named `warehouse` in
 `products`. Install and configure CloudNativePG independently, including storage, database ownership,
 network access, backups and retention. Deploy the product's query workload and public contract
-independently; declaring output URLs does not create them.
+independently; declaring output URLs does not create them. The optional
+[`sql-product` workload](sql-product.md) can serve one table.
 
 ## CloudNativePG observation contract
 

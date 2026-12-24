@@ -25,6 +25,7 @@ The current foundation provides:
 - an independently deployed harbour-observations example with its own OpenAPI contract and query API;
 - a live [KSail release browser](ksail-releases.md) with optional catalogue publication, its external public query contract and bounded, credential-free reads;
 - an opt-in, Secret-backed HTTPS JSON export connector with a read-only API, OpenAPI contract, probes, and metrics;
+- an opt-in [PostgreSQL product](sql-product.md) that serves one table through a read-only HTTPS API with an OpenAPI contract;
 - a Helm chart containing CRDs, least-privilege RBAC, hardened workloads, services, and optional Gateway API routing. Leader election uses release-local Leases and core Event create/patch permissions; it grants no cluster-wide Event access.
 
 Provisioned sources use delegated provisioning: an external controller owns infrastructure and credentials. The versioned `crossplane/v1` observer checks readiness and connection publication without creating resources or reading Secret values. See the [provisioned-source guide](provisioned-sources.md) for its contract, scoped access, enablement, and limitations.

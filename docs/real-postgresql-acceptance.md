@@ -12,7 +12,9 @@ The independent owner also checks effective server preloading and the installed 
 over the instance's local socket, before initial queries and after retained-source recovery.
 That check returns only a boolean; query readers gain no server-settings privilege.
 
-Three independently operated query workloads expose fixed HTTPS GET contracts:
+Three independently operated query workloads expose fixed HTTPS GET contracts. The released
+[`sql-product` workload](sql-product.md), rendered from the chart, serves the SQL one. The fixture
+serves the other two, and its own Pods check every reader's grants:
 
 | Model           | Database read                                  | Authorization proof                                                             |
 |-----------------|------------------------------------------------|---------------------------------------------------------------------------------|
@@ -53,7 +55,8 @@ and source subresource GETs. Retries check the phase budget before invoking any
 observation, so expiry cannot start another initialization or rotation callback.
 
 The fixture is a separate Go module at `tests/provider/fixture`, with bounded PostgreSQL connections
-and query responses. No database clients enter the controller module. The hosted job has an absolute
+and query responses. Only the `sql-product` binary contains a database client; lint rules keep the
+driver out of the controller and every other package. The hosted job has an absolute
 33-minute assertion budget and a separate three-minute cleanup allowance, within a 40-minute limit.
 It removes only its own disposable cluster and does not upload database records or credentials.
 
