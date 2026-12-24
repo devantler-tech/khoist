@@ -68,7 +68,8 @@ PUBLISHER_PREFLIGHT_ENABLED=true go run ./cmd/product-check \
 ```
 
 For a released image, replace the digest with an image verified against the
-trusted publisher described in the [README](../README.md):
+trusted publisher described in
+[Check one signature by hand](release-acceptance.md#check-one-signature-by-hand):
 
 ```bash
 docker run --rm --network none --read-only --cap-drop ALL \

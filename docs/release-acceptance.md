@@ -122,4 +122,3 @@ published before `cd.yaml` signed them itself name the portfolio's shared publis
 instead; for those, use the script at the top of this page.
 It checks the image and chart signatures of one release against the release tag and source revision
 you supply.
-

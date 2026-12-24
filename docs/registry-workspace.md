@@ -56,4 +56,3 @@ The sample API and independent publisher hosts handle SIGTERM and interrupt by c
 their listeners and waiting up to ten seconds for active responses to finish.
 They close remaining connections on timeout and exit unsuccessfully if shutdown
 fails.
-

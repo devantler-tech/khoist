@@ -44,6 +44,9 @@ go run ./cmd/demo-product --listen-address 127.0.0.1:8080
 The first run downloads the Go dependencies and can take a few minutes. If the command exits with an
 error, port 8080 is probably in use: choose another port, and use it below as well.
 
+Keep `--listen-address 127.0.0.1`: without it, the example answers on every network your machine is
+connected to.
+
 In a second terminal, ask the example for one station's data:
 
 ```bash
@@ -98,6 +101,9 @@ spec:
       mediaType: application/json
 ```
 
+To check this example with the command above, save it as a file and add `--namespace products`: it does
+not name a namespace itself.
+
 Another product composes this output without copying its data:
 
 ```yaml
@@ -149,8 +155,9 @@ kubectl --namespace data-product-system port-forward service/data-product-contro
 
 - **Public address:** optional, through a Gateway API listener that you already run. Set
   `route.enabled=true` and `route.host`; your platform owns sign-in and access rules.
-- **Image version:** without a digest or `image.tag`, the chart uses its own `appVersion`. A digest wins
-  over a tag. The optional HTTP source and contract probe always need a digest.
+- **Image version:** without `image.digest` or `image.tag`, a published chart uses the image digest of
+  its own release. `image.digest` wins over `image.tag`. The optional HTTP source always needs
+  `image.digest`.
 - **Upgrades:** Helm does not update an existing CRD. Follow the
   [upgrade guide](https://khoist.devantler.tech/guides/upgrade/), which also covers releases from before
   the rename to KHoist.

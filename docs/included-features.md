@@ -3,7 +3,7 @@
 Features marked default-off make no reads and publish nothing until an operator switches them on.
 That is not the same as being ignored: a product that declares something a switched-off feature
 would check, such as a source or a connector, stays not ready until the feature is on. The guides
-linked in this section give each switch and its effect.
+linked on this page give each switch and its effect.
 
 The current foundation provides:
 
@@ -61,4 +61,3 @@ to data and makes no availability claim. Production activation and flag retireme
 are tracked in [#123](https://github.com/devantler-tech/khoist/issues/123).
 
 Engine-specific provisioning, additional source adapters, schema-content compatibility, and data-space exchange remain [roadmap work](https://github.com/devantler-tech/khoist/issues/1).
-
