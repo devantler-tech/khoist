@@ -30,7 +30,7 @@ KHoist is evolving. Its Kubernetes API is `v1alpha1` and can still change.
 
 ## Try it locally
 
-The repository includes an example data product, _Harbour observations_, that serves two made-up
+The repository includes an example data product, *Harbour observations*, that serves two made-up
 measurements and the description of its API. You need Git, `curl`, and Go at the version in
 [`go.mod`](go.mod) or newer. This part shows what a product publishes; it does not start the
 controller or the registry.
