@@ -56,7 +56,11 @@ linters:
             - "$all"
             - "!$test"
             - "!**/internal/sqlproduct/*.go"
+            - "!**/cmd/sql-product/*.go"
           list-mode: strict
+          deny:
+            - pkg: github.com/devantler-tech/khoist/internal/sqlproduct
+              desc: only cmd/sql-product may link the database driver
           allow:
             - $gostd
             # The trusted-base CI selector parses test syntax without executing it.
@@ -102,6 +106,14 @@ linters:
           allow:
             - $gostd
             - github.com/jackc/pgx/v5
+        sql-product-command:
+          files:
+            - "**/cmd/sql-product/*.go"
+            - "!$test"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/devantler-tech/khoist
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0

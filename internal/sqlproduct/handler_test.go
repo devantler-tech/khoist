@@ -63,6 +63,10 @@ func TestRowsMatchThePublishedContract(t *testing.T) {
 
 // TestFailuresHideTheirCause keeps rows, users and hosts out of both the response and the log.
 func TestFailuresHideTheirCause(t *testing.T) {
+	_, connection := pgconn.Connect(t.Context(), "host=/private-host user=private-user")
+	if connection == nil {
+		t.Fatal("the missing socket accepted a connection")
+	}
 	var log bytes.Buffer
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
@@ -73,7 +77,8 @@ func TestFailuresHideTheirCause(t *testing.T) {
 		rows         []Row
 		err          error
 	}{
-		{name: "driver", reason: "connection failed", err: errors.New("private-host private-user")},
+		{name: "driver", reason: "could not be read", err: errors.New("private-host private-user")},
+		{name: "connection", reason: "connection failed", err: connection},
 		{name: "database", reason: "42501", err: fmt.Errorf("read: %w", &pgconn.PgError{
 			Code: "42501", Message: "private-table", Detail: "private-row",
 		})},

@@ -73,8 +73,7 @@ func TestServesHTTPSAndReloadsItsCertificate(t *testing.T) {
 	}()
 	get := func(roots *x509.CertPool, path string) (int, string, error) {
 		client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{
-			DisableKeepAlives: true,
-			TLSClientConfig:   &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13},
+			TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13},
 		}}
 		request, err := http.NewRequestWithContext(
 			t.Context(),
@@ -85,6 +84,7 @@ func TestServesHTTPSAndReloadsItsCertificate(t *testing.T) {
 		if err != nil {
 			return 0, "", err
 		}
+		request.Close = true
 		response, err := client.Do(request)
 		if err != nil {
 			return 0, "", err
