@@ -1,0 +1,11 @@
+---
+import { Image } from "astro:assets";
+import registryDark from "../assets/registry-dark.png";
+import registryLight from "../assets/registry-light.png";
+
+const alt =
+  "The KHoist registry: a list of three products, and the Coastal summary product with its owner, version, readiness, API links and the two products it depends on.";
+---
+
+<Image src={registryLight} class="registry-shot dark:sl-hidden" alt={alt} />
+<Image src={registryDark} class="registry-shot light:sl-hidden" alt={alt} />
