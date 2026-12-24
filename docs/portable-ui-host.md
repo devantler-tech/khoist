@@ -33,7 +33,20 @@ This mode requires an explicit listener and rejects either TLS option. The Gatew
 must expose a verified HTTPS origin to browsers. Restrict access to the HTTP backend
 with the deployment's Service, Gateway and network policy; the command does not
 authenticate peers or establish a Gateway trust relationship. Keep the backend
-private. Platform owns these resources and their rollout.
+private.
+
+## Deploy it with the chart
+
+Set `publisherReview.enabled=true` in the chart to run this host behind your own Gateway. It uses
+the release's verified image, serves internal HTTP on a private Service and has no outbound access.
+Add the HTTPS route yourself. The chart's network policy lets any Pod in the cluster call the page. Set
+`publisherReview.ingressFrom` to your Gateway's namespace or Pods to refuse everyone else. A stricter
+policy of your own cannot do that, because network policies add up. The chart refuses an image that is
+not pinned by digest.
+
+Cilium's Gateway has its own identity, which these peers never match. With Cilium, set `ingressFrom` to
+the other callers you trust, and allow the Gateway with your own `CiliumNetworkPolicy` that uses
+`fromEntities: [ingress]`.
 
 ## Enable publisher review and observe health
 

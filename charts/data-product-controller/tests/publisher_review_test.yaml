@@ -1,0 +1,127 @@
+# Publisher review: off by default, and an isolated offline host on the release image when enabled.
+suite: publisher review
+release:
+  name: dpc
+  namespace: products
+templates:
+  - templates/publisher-review.yaml
+tests:
+  - it: renders nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: runs its own binary behind a gateway, without an API token and read-only
+    set: &enabled
+      image.releaseDigest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+      publisherReview.enabled: true
+      publisherReview.replicas: 2
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: metadata.name
+          value: dpc-publisher-review
+      - equal:
+          path: spec.replicas
+          value: 2
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/devantler-tech/khoist@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: [/publisher-review]
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: [--http-behind-gateway, --listen-address, "0.0.0.0:8080"]
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: PUBLISHER_PREFLIGHT_ENABLED
+              value: "true"
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+  - it: allows requests to its port and no outbound connection
+    set: *enabled
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value: [Ingress, Egress]
+      - notExists:
+          path: spec.egress
+      - equal:
+          path: spec.ingress
+          value:
+            - ports:
+                - port: http
+                  protocol: TCP
+  - it: lets only the chosen peers call it
+    set:
+      <<: *enabled
+      publisherReview.ingressFrom:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gateway
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: spec.ingress
+          value:
+            - ports:
+                - port: http
+                  protocol: TCP
+              from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: gateway
+  - it: renders nothing for a release whose saved values predate it
+    set:
+      publisherReview: null
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: keeps long release names distinct within the name limit
+    release:
+      name: a-release-name-that-is-as-long-as-helm-lets-it-be-one
+    set: *enabled
+    documentSelector:
+      path: kind
+      value: Service
+    asserts:
+      - matchRegex:
+          path: metadata.name
+          pattern: ^a-release-name-that-is-as-long-as-hel-[a-f0-9]{8}-publisher-review$
+  - it: keeps the Service private and on this component only
+    set: *enabled
+    documentSelector:
+      path: kind
+      value: Service
+    asserts:
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: publisher-review
+  - it: rejects an unpinned image
+    set:
+      publisherReview.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: publisherReview requires a released image pinned by sha256 digest
+  - it: rejects the default namespace
+    release:
+      namespace: default
+    set: *enabled
+    asserts:
+      - failedTemplate:
+          errorPattern: publisherReview requires an explicit non-default product namespace
