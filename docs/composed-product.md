@@ -20,7 +20,7 @@ or no longer matches the contract, callers never receive the other half alone. T
 failing input and a reason, without addresses or data.
 
 New fields in a producer's rows are ignored. Removed, renamed or retyped fields count as a breaking
-change. Query parameters give `400`, and any method other than GET gives `405`.
+change, and so does a name that differs only in upper and lower case. Query parameters give `400`, and any method other than GET gives `405`.
 
 ## What you provide
 

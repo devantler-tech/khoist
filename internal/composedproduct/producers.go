@@ -14,6 +14,8 @@ import (
 	"os"
 	"time"
 	"unicode/utf8"
+
+	"github.com/devantler-tech/khoist/internal/jsoninput"
 )
 
 const maxProducerBytes = 1 << 20
@@ -164,20 +166,38 @@ func fetch(ctx context.Context, client *http.Client, address string) ([]byte, er
 	return body, nil
 }
 
+// UnmarshalJSON requires the exact published field names. The default decoding ignores case, so a
+// new field named "ID" would silently replace "id".
+func (r *Row) UnmarshalJSON(body []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return errContract
+	}
+	var id, value *string
+	if json.Unmarshal(fields["id"], &id) != nil || json.Unmarshal(fields["value"], &value) != nil ||
+		id == nil || value == nil {
+		return errContract
+	}
+	r.ID, r.Value = *id, *value
+	return nil
+}
+
 // decodeRows accepts added fields, a compatible change, and rejects missing or renamed ones.
 func decodeRows(body []byte) ([]Row, error) {
-	var answer struct {
-		Rows *[]struct{ ID, Value *string }
-	}
-	if err := json.Unmarshal(body, &answer); err != nil || answer.Rows == nil {
+	var answer map[string]json.RawMessage
+	if !jsoninput.ValidUnicodeEscapes(body) || json.Unmarshal(body, &answer) != nil {
 		return nil, errContract
 	}
-	rows := make([]Row, 0, len(*answer.Rows))
-	for _, row := range *answer.Rows {
-		if row.ID == nil || row.Value == nil {
+	var published []*Row
+	if json.Unmarshal(answer["rows"], &published) != nil || published == nil {
+		return nil, errContract
+	}
+	rows := make([]Row, 0, len(published))
+	for _, row := range published {
+		if row == nil {
 			return nil, errContract
 		}
-		rows = append(rows, Row{ID: *row.ID, Value: *row.Value})
+		rows = append(rows, *row)
 	}
 	return rows, nil
 }

@@ -70,6 +70,24 @@ func TestPublishesBothInputsInOneAnswer(t *testing.T) {
 	}
 }
 
+// TestNewFieldNeverReplacesPublishedOne covers names that differ only in case.
+func TestNewFieldNeverReplacesPublishedOne(t *testing.T) {
+	rows := `{"rows":[{"id":"a","value":"first","ID":"new"}],"Rows":[{"id":"b"}]}`
+	status, body, _ := compose(t, answer(rows), answer(goodExport))
+	want := `{"rows":[{"id":"a","value":"first"}],"export":{"visitors":12}}` + "\n"
+	if status != http.StatusOK || body != want {
+		t.Fatalf("got %d %q", status, body)
+	}
+}
+
+// TestAnswerIsNotInflated keeps HTML characters as they are, so an answer stays near its inputs' size.
+func TestAnswerIsNotInflated(t *testing.T) {
+	status, body, _ := compose(t, answer(goodRows), answer(`"<&>"`))
+	if status != http.StatusOK || !strings.Contains(body, `"export":"<&>"`) {
+		t.Fatalf("got %d %q", status, body)
+	}
+}
+
 // TestCompatibleProducerUpgradeKeepsWorking accepts added fields and drops them from the own contract.
 func TestCompatibleProducerUpgradeKeepsWorking(t *testing.T) {
 	status, body, _ := compose(t,
@@ -92,6 +110,11 @@ func TestNeverPublishesPartialData(t *testing.T) {
 		"export down":         {answer(goodRows), refuse(http.StatusServiceUnavailable), "input=export"},
 		"rows field removed":  {answer(`{"rows":[{"id":"a"}]}`), answer(goodExport), "input=rows"},
 		"rows field retyped":  {answer(`{"rows":[{"id":1,"value":"x"}]}`), answer(goodExport), "input=rows"},
+		"rows field recased":  {answer(`{"rows":[{"ID":"a","Value":"x"}]}`), answer(goodExport), "input=rows"},
+		"rows list recased":   {answer(`{"Rows":[{"id":"a","value":"x"}]}`), answer(goodExport), "input=rows"},
+		"rows entry empty":    {answer(`{"rows":[null]}`), answer(goodExport), "input=rows"},
+		"rows text broken":    {answer(`{"rows":[{"id":"\ud800","value":"x"}]}`), answer(goodExport), "input=rows"},
+		"export too deep":     {answer(goodRows), answer(strings.Repeat("[", 10000) + strings.Repeat("]", 10000)), "input=export"},
 		"rows list removed":   {answer(`{"items":[]}`), answer(goodExport), "input=rows"},
 		"export invalid":      {answer(goodRows), answer(`{"visitors":`), "input=export"},
 		"export oversized":    {answer(goodRows), answer(oversized), "input=export"},

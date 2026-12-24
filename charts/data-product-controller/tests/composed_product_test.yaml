@@ -141,12 +141,16 @@ tests:
     set:
       <<: *enabled
       composedProduct.rowsURL: http://rows.products.svc.cluster.local/api/rows
-      composedProduct.producerEgress: [{}]
+      composedProduct.producerEgress: [{}, { to: [], ports: [] }]
     asserts:
       - failedTemplate:
           errorPattern: "at '/composedProduct/rowsURL'"
       - failedTemplate:
           errorPattern: "at '/composedProduct/producerEgress/0'"
+      - failedTemplate:
+          errorPattern: "at '/composedProduct/producerEgress/1/to': minItems: got 0, want 1"
+      - failedTemplate:
+          errorPattern: "at '/composedProduct/producerEgress/1/ports': minItems: got 0, want 1"
 
   - it: rejects the default namespace
     release:

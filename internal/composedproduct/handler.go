@@ -1,6 +1,7 @@
 package composedproduct
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,13 +19,17 @@ const (
 
 // NewHandler publishes the composition. Callers choose no producer, and no failure detail reaches them.
 func NewHandler(read func(context.Context) (*Composition, error)) http.Handler {
+	description, err := encode(contract())
+	if err != nil {
+		panic("the built-in API description is not valid JSON: " + err.Error())
+	}
 	active := make(chan struct{}, maxActiveReads)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
 	mux.HandleFunc("/openapi.json", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, contract())
+		writeJSON(w, description)
 	})
 	mux.HandleFunc(summaryPath, func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), readTimeout)
@@ -41,8 +46,13 @@ func NewHandler(read func(context.Context) (*Composition, error)) http.Handler {
 			unavailable(w, err)
 			return
 		}
+		body, err := encode(result)
+		if err != nil {
+			unavailable(w, &producerError{input: "export", cause: errContract})
+			return
+		}
 		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, result)
+		writeJSON(w, body)
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -59,9 +69,10 @@ func NewHandler(read func(context.Context) (*Composition, error)) http.Handler {
 	})
 }
 
-// unavailable answers with one fixed message and logs the failing input with a fixed reason.
+// unavailable answers with one fixed message and logs the failing input with a fixed reason. A failure
+// before either read starts, such as a missing CA certificate, affects both.
 func unavailable(w http.ResponseWriter, err error) {
-	input := ""
+	input := "both"
 	var failed *producerError
 	if errors.As(err, &failed) {
 		input = failed.input
@@ -87,10 +98,22 @@ func reason(err error) string {
 	}
 }
 
-// writeJSON writes one bounded response; a client that disconnects needs no further handling.
-func writeJSON(w http.ResponseWriter, value any) {
+// encode builds the whole answer first, so a value that cannot be written never becomes a 200. HTML
+// escaping is off because it can make a producer's text six times larger.
+func encode(value any) ([]byte, error) {
+	var body bytes.Buffer
+	encoder := json.NewEncoder(&body)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(value); err != nil {
+		return nil, err
+	}
+	return body.Bytes(), nil
+}
+
+// writeJSON writes one complete answer; a client that disconnects needs no further handling.
+func writeJSON(w http.ResponseWriter, body []byte) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(value)
+	_, _ = w.Write(body)
 }
 
 // contract describes the composed result without exposing the producers' addresses.
@@ -125,6 +148,8 @@ func contract() map[string]any {
 						},
 					}},
 				},
+				"400": map[string]string{"description": "Query parameters are unsupported"},
+				"405": map[string]string{"description": "Only GET is supported"},
 				"503": map[string]string{
 					"description": "A producer is unavailable or no longer compatible",
 				},

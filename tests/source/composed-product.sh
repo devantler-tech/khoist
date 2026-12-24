@@ -5,14 +5,16 @@
 : "${test_dir:?}" "${source_container:?}" "${DPC_SOURCE_IP:?}" "${DPC_FIXTURE_IMAGE:?}"
 
 summary=https://dpc-composed-product.products.svc.cluster.local
-# summary_probe calls the composed API from the only Pod that trusts its certificate.
+# summary_probe calls the composed API from the consumer, which trusts its certificate.
 summary_probe() { kube exec summary-consumer -- /fixture probe --timeout 10s "$@"; }
 # producers switches the disposable producers between predefined states.
 producers() { docker exec "$source_container" /fixture control "products-$1" >/dev/null; }
-# summary_ready reads the composed product's current observed readiness.
+# summary_ready reads the current readiness, and optionally which berth-status version it used.
 summary_ready() {
-	kube get dataproduct harbour-summary -o json | jq -e --arg reason "$1" --arg status "$2" '
+	kube get dataproduct harbour-summary -o json |
+		jq -e --arg reason "$1" --arg status "$2" --arg version "${3:-}" '
     . as $product |
+    ($version == "" or any(.status.inputs[]?; .productRef.name == "berth-status" and .version == $version)) and
     any(.status.conditions[]?; .type == "Ready" and .reason == $reason and
       .status == $status and .observedGeneration == $product.metadata.generation)' >/dev/null
 }
@@ -28,13 +30,17 @@ kube create secret generic summary-tls --from-file="$test_dir/summary-tls/tls.ke
 	--from-file="$test_dir/summary-tls/tls.crt" >/dev/null
 kube create secret generic producer-ca --from-file=ca.crt="$test_dir/tls/tls.crt" >/dev/null
 kube create configmap summary-ca --from-file=ca.crt="$test_dir/summary-tls/tls.crt" >/dev/null
-yq 'select(.kind == "Pod") | .metadata.name = "summary-consumer" |
+# summary-stranger trusts the certificate too, so only the NetworkPolicy can stop it.
+for pod in summary-consumer=source-consumer summary-stranger=stranger; do
+	name="${pod%%=*}" label="${pod#*=}" yq 'select(.kind == "Pod") | .metadata.name = strenv(name) |
+  .metadata.labels.app = strenv(label) |
   .spec.containers[0].image = strenv(DPC_FIXTURE_IMAGE) |
   .spec.volumes = [{"name": "ca", "configMap": {"name": "summary-ca"}}] |
   .spec.containers[0].volumeMounts = [{"name": "ca", "mountPath": "/ca", "readOnly": true}] |
   .spec.containers[0].env = [{"name": "SSL_CERT_FILE", "value": "/ca/ca.crt"}]' \
-	"$repo_root/tests/source/consumer.yaml" | kube apply -f - >/dev/null
-kube --request-timeout=0 wait pod/summary-consumer --for=condition=Ready --timeout=120s
+		"$repo_root/tests/source/consumer.yaml" | kube apply -f - >/dev/null
+done
+kube --request-timeout=0 wait pod/summary-consumer pod/summary-stranger --for=condition=Ready --timeout=120s
 
 jq -n --arg cidr "$DPC_SOURCE_IP/32" '{composition:{enabled:true},composedProduct:{enabled:true,
   rowsURL:"https://source.products.svc.cluster.local/rows",exportURL:"https://source.products.svc.cluster.local/visitors",
@@ -47,19 +53,20 @@ wait_for 'composed product accepts both inputs' 120 summary_ready DependenciesRe
 wait_for 'consumer reads both inputs in one answer' 60 summary_probe --url "$summary/api/summary" \
 	--contains '{"rows":[{"id":"quay","value":"open"}],"export":{"visitors":12}}'
 summary_probe --url "$summary/openapi.json" --contains '"openapi":"3.1.0"'
-kube exec outsider -- /fixture probe --timeout 3s --url "$summary/healthz" --want-error
+summary_probe --url "$summary/healthz"
+kube exec summary-stranger -- /fixture probe --timeout 3s --url "$summary/healthz" --want-error
 echo 'PASS: only the named consumer reaches the composed product'
 
 producers compatible
 kube patch dataproduct berth-status --type=merge -p '{"spec":{"version":"v1.1.0"}}'
 summary_probe --url "$summary/api/summary" --contains '{"rows":[{"id":"quay","value":"open"}],"export"'
-wait_for 'compatible producer upgrade keeps the composed product ready' 120 summary_ready DependenciesReady True
+wait_for 'compatible producer upgrade keeps the composed product ready' 120 summary_ready DependenciesReady True v1.1.0
 echo 'PASS: compatible producer upgrade changes neither the answer nor the contract'
 
 producers breaking
 kube patch dataproduct berth-status --type=merge -p '{"spec":{"version":"v2.0.0"}}'
 summary_probe --url "$summary/api/summary" --want-status 503 --contains 'a producer is unavailable'
-wait_for 'breaking producer upgrade makes the composed product incompatible' 120 summary_ready ContractIncompatible False
+wait_for 'breaking producer upgrade makes the composed product incompatible' 120 summary_ready ContractIncompatible False v2.0.0
 
 kube patch dataproduct berth-status --type=merge -p '{"spec":{"version":"v1.1.0"}}'
 producers down
@@ -70,7 +77,7 @@ summary_probe --url "$summary/api/summary" --contains '"export":{"visitors":12}'
 wait_for 'composed product recovers with its producers' 120 summary_ready DependenciesReady True
 
 kube delete -f "$repo_root/docs/examples/composed-product.yaml"
-kube delete pod/summary-consumer secret/summary-tls secret/producer-ca configmap/summary-ca --wait=false >/dev/null
+kube delete pod/summary-consumer pod/summary-stranger secret/summary-tls secret/producer-ca configmap/summary-ca --wait=false >/dev/null
 install_chart
 kube get deployments -l app.kubernetes.io/component=composed-product -o json | jq -e '.items | length == 0' >/dev/null
 wait_for 'composed product removal clears the registry' 120 probe --url http://dpc/api/v1/products --contains '"products":[]'
