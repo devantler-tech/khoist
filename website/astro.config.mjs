@@ -8,7 +8,7 @@ export default defineConfig({
     starlight({
       title: "KHoist",
       description:
-        "Publish, discover and compose data products through standard APIs.",
+        "Publish, discover and compose data products on Kubernetes through standard APIs.",
       favicon: "/brand/khoist-mark.svg",
       logo: {
         src: "./src/assets/khoist-mark.svg",
@@ -26,6 +26,24 @@ export default defineConfig({
           "https://github.com/devantler-tech/khoist/edit/main/website/",
       },
       head: [
+        // The picture that chat apps and social sites show with a shared link.
+        {
+          tag: "meta",
+          attrs: {
+            property: "og:image",
+            content: "https://khoist.devantler.tech/brand/khoist-card.jpg",
+          },
+        },
+        { tag: "meta", attrs: { property: "og:image:width", content: "1280" } },
+        { tag: "meta", attrs: { property: "og:image:height", content: "640" } },
+        {
+          tag: "meta",
+          attrs: {
+            property: "og:image:alt",
+            content:
+              "KHoist: describe, connect and find data products on Kubernetes. A harbour crane lifts three connected blocks.",
+          },
+        },
         {
           tag: "link",
           attrs: { rel: "preconnect", href: "https://fonts.googleapis.com" },
