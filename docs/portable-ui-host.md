@@ -35,6 +35,12 @@ with the deployment's Service, Gateway and network policy; the command does not
 authenticate peers or establish a Gateway trust relationship. Keep the backend
 private. Platform owns these resources and their rollout.
 
+## Deploy it with the chart
+
+Set `publisherReview.enabled=true` in the chart to run this host behind your own Gateway. It uses
+the release's verified image, serves internal HTTP on a private Service and has no outbound access.
+Add the HTTPS route yourself. The chart refuses an image that is not pinned by digest.
+
 ## Enable publisher review and observe health
 
 Set `PUBLISHER_PREFLIGHT_ENABLED=true` to enable report pages and their assets. An unset or false value

@@ -181,6 +181,19 @@
         }
       }
     },
+    "publisherReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "replicas": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "resources": { "type": "object" }
+      }
+    },
     "sqlProduct": {
       "type": "object",
       "additionalProperties": false,

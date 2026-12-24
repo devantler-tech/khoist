@@ -60,6 +60,18 @@ httpSource:
       cpu: 100m
       memory: 64Mi
 
+# Offline report review over internal HTTP; put your own HTTPS Gateway in front.
+publisherReview:
+  enabled: false
+  replicas: 1
+  resources:
+    requests:
+      cpu: 5m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
+
 sqlProduct:
   enabled: false
   replicas: 1

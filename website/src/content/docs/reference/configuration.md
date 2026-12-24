@@ -40,7 +40,7 @@ and evaluated:
 `dcatCatalog.id` defaults to an empty string. When enabling the catalogue, supply a
 stable HTTPS URL or URN that identifies it.
 
-The optional `httpSource`, `sqlProduct` and `contractProbe` workloads have separate settings,
+The optional `httpSource`, `sqlProduct`, `contractProbe` and `publisherReview` workloads have separate settings,
 resource limits and access prerequisites. Read their repository guides before enabling
 them; setting one boolean does not supply credentials, network policy or effective access.
 
