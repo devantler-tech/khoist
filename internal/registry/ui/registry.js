@@ -19,6 +19,7 @@ try {
 
 const grid = document.querySelector("#data-product-grid");
 const status = document.querySelector("#registry-status");
+const publishGuide = document.querySelector("#publish-guide");
 const count = document.querySelector("#product-count");
 const interactionTitle = document.querySelector("#interaction-title");
 const interactionDescription = document.querySelector(
@@ -386,6 +387,7 @@ function filterProducts() {
         ? "No products match among loaded products. Load more or clear filters."
         : "No products match these filters. Clear filters to see all products."
       : pageFailure;
+  publishGuide.hidden = Boolean(products.length || !inventoryComplete || rejectedProducts || pageFailure);
   if (pageFailure && !status.textContent.includes(pageFailure))
     status.textContent += ` ${pageFailure}`;
 }
@@ -456,6 +458,7 @@ async function loadProducts() {
   inventoryLoaded = false;
   count.textContent = "Loading…";
   status.textContent = "Loading products…";
+  publishGuide.hidden = true;
   let configurationReady = false;
   try {
     const configurationResponse = await fetch("/api/v1/workspace-config", {cache: "no-store", signal: signal(5000)});
@@ -587,6 +590,7 @@ addEventListener("pagehide", () => {
   refresh.disabled = false;
   count.textContent = "Unavailable";
   status.textContent = "Refresh products to read the current catalog.";
+  publishGuide.hidden = true;
 });
 addEventListener("pageshow", event => {
   documentActive = true;

@@ -445,3 +445,44 @@ func assertDiscoveryExportImports(t *testing.T, description string) {
 		t.Fatalf("download exceeded the public contract: %d bytes", len(download))
 	}
 }
+
+// TestEmptyRegistryLeadsToThePublishingGuide gives a new installation a next step, and withholds it
+// whenever products exist or their absence is not established.
+func TestEmptyRegistryLeadsToThePublishingGuide(t *testing.T) {
+	empty := httptest.NewServer(emptyCatalogAssets(t))
+	t.Cleanup(empty.Close)
+	page := contractBrowser(
+		t,
+	).MustPage().
+		Timeout(15 * time.Second).
+		MustNavigate(empty.URL).
+		MustWaitLoad()
+	guide := page.MustElement("#publish-guide")
+	guide.MustWaitVisible()
+	if !strings.Contains(
+		page.MustElement("#registry-status").MustText(),
+		"No products have been published",
+	) {
+		t.Fatal("the guide is shown beside a different state")
+	}
+	if got := *page.MustElement("#publish-guide a").MustAttribute("href"); got != "https://khoist.devantler.tech/guides/publish-an-api/" {
+		t.Fatalf("guide link = %q", got)
+	}
+
+	server, _, catalogStatus := discoveryFixture(t)
+	page.MustNavigate(server.URL).MustWaitLoad()
+	page.MustElement(".product-card").MustWaitVisible()
+	page.MustElement("#product-search").MustInput("missing")
+	page.MustElement("#registry-status").
+		MustWait(`() => this.textContent.includes("No products match")`)
+	if page.MustElement("#publish-guide").MustVisible() {
+		t.Fatal("an empty search result was presented as an empty registry")
+	}
+	catalogStatus.Store(503)
+	page.MustElement("#refresh-products").MustClick()
+	page.MustElement("#registry-status").
+		MustWait(`() => this.textContent.includes("Could not load products")`)
+	if page.MustElement("#publish-guide").MustVisible() {
+		t.Fatal("an unavailable registry was presented as an empty one")
+	}
+}

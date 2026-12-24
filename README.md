@@ -153,11 +153,23 @@ Then open the registry on your own machine at `http://127.0.0.1:8081`:
 kubectl --namespace data-product-system port-forward service/data-product-controller 8081:80
 ```
 
+The registry starts empty. In a second terminal, add an example product, then select **Refresh products**:
+
+```bash
+kubectl create namespace products
+kubectl apply -f https://khoist.devantler.tech/examples/harbour-product.yaml
+```
+
+*Harbour observations* now appears with its owner, version and API links. Those links are placeholders
+and do not open. Remove the example with
+`kubectl --namespace products delete dataproduct harbour-observations`, then
+[publish your own API](https://khoist.devantler.tech/guides/publish-an-api/).
+
 - **Public address:** optional, through a Gateway API listener that you already run. Set
   `route.enabled=true` and `route.host`; your platform owns sign-in and access rules.
-- **Image version:** without `image.digest` or `image.tag`, a published chart uses the image digest of
-  its own release. `image.digest` wins over `image.tag`. The optional HTTP source always needs
-  `image.digest`.
+- **Image version:** without `image.digest` or `image.tag`, a published chart from v11.0.1 uses the
+  image digest of its own release; older charts use their version tag. `image.digest` wins over
+  `image.tag`. The optional HTTP source always needs `image.digest`.
 - **Upgrades:** Helm does not update an existing CRD. Follow the
   [upgrade guide](https://khoist.devantler.tech/guides/upgrade/), which also covers releases from before
   the rename to KHoist.
