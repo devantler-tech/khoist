@@ -11,6 +11,20 @@ import (
 	"time"
 )
 
+// harnessFunction extracts one shell function, so a test runs the harness's own code.
+func harnessFunction(t *testing.T, script, name string) string {
+	t.Helper()
+	_, body, found := strings.Cut(script, "\n"+name+"() {\n")
+	if !found {
+		t.Fatalf("harness function %s missing", name)
+	}
+	body, _, found = strings.Cut(body, "\n}\n")
+	if !found {
+		t.Fatalf("harness function %s incomplete", name)
+	}
+	return "\n" + name + "() {\n" + body + "\n}\n"
+}
+
 // TestPostgresHarnessRendersActualModelDescriptors executes the harness's real yq expression and verifies every published model and query route.
 func TestPostgresHarnessRendersActualModelDescriptors(t *testing.T) {
 	script, err := os.ReadFile("../postgres.sh")
@@ -38,7 +52,7 @@ kube() {
 	[[ "$*" == 'apply -f -' ]]
 	yq -o=json '.' - >"$DPC_PRODUCT_DIR/$DPC_POSTGRES_MODEL.json"
 }
-`+start+rendering)
+`+harnessFunction(t, string(script), "query_host")+start+rendering)
 	command.Env = append(os.Environ(), "repo_root="+root, "DPC_PRODUCT_DIR="+directory)
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("actual model rendering: %v %s", err, output)
@@ -68,7 +82,7 @@ kube() {
 		if model == "sql" {
 			adapter, provider, publication = "cnpg/v1", "native", "warehouse-app"
 		}
-		base := "https://postgres-query-" + model + ".products.svc.cluster.local:8443"
+		base := postgresQueryBase(model)
 		source := product.Spec.Source
 		if product.Metadata.Name != "postgres-"+model+"-product" ||
 			product.Spec.ID != "urn:example:postgres-"+model ||

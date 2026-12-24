@@ -1,0 +1,176 @@
+{{- if .Values.sqlProduct.enabled }}
+{{- if eq .Release.Namespace "default" }}
+{{- fail "sqlProduct requires an explicit non-default product namespace" }}
+{{- end }}
+{{- $name := printf "%s-sql-product" (include "data-product-controller.fullname" . | trunc 51 | trimSuffix "-") }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "data-product-controller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sql-product
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "data-product-controller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sql-product
+spec:
+  replicas: {{ .Values.sqlProduct.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: data-product-controller
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: sql-product
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: data-product-controller
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: sql-product
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: sql-product
+          image: {{ include "data-product-controller.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [/sql-product]
+          args:
+            - --database-host={{ .Values.sqlProduct.databaseHost }}
+            - --database-name={{ .Values.sqlProduct.databaseName }}
+          ports:
+            - name: https
+              containerPort: 8443
+          # Both probes check the process only. The API itself reports an unavailable database.
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: https
+              scheme: HTTPS
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: https
+              scheme: HTTPS
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop: [ALL]
+            readOnlyRootFilesystem: true
+          resources:
+            {{- toYaml .Values.sqlProduct.resources | nindent 12 }}
+          volumeMounts:
+            - name: credentials
+              mountPath: /etc/sql-product/credentials
+              readOnly: true
+            - name: database-ca
+              mountPath: /etc/sql-product/database-ca
+              readOnly: true
+            - name: tls
+              mountPath: /etc/sql-product/tls
+              readOnly: true
+      volumes:
+        - name: credentials
+          secret:
+            secretName: {{ .Values.sqlProduct.credentialsSecretName | quote }}
+            defaultMode: 0440
+            items:
+              - key: username
+                path: username
+              - key: password
+                path: password
+        - name: database-ca
+          secret:
+            secretName: {{ .Values.sqlProduct.databaseCASecretName | quote }}
+            defaultMode: 0440
+            items:
+              - key: ca.crt
+                path: ca.crt
+        - name: tls
+          secret:
+            secretName: {{ .Values.sqlProduct.tlsSecretName | quote }}
+            defaultMode: 0440
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "data-product-controller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sql-product
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: data-product-controller
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: sql-product
+  ports:
+    - name: https
+      port: 443
+      targetPort: https
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "data-product-controller.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sql-product
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: data-product-controller
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: sql-product
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- toYaml .Values.sqlProduct.consumerPodLabels | nindent 14 }}
+      ports:
+        - port: https
+          protocol: TCP
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- toYaml .Values.sqlProduct.databasePodLabels | nindent 14 }}
+      ports:
+        - port: 5432
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+{{- end }}

@@ -41,6 +41,19 @@ query_model() {
 	shift
 	kube exec postgres-consumer -- /fixture postgres-probe "$model" "$@"
 }
+# query_host names the published HTTPS address of one model. SQL is served by the released workload.
+query_host() {
+	case $1 in
+	sql) echo dpc-sql-product.products.svc.cluster.local ;;
+	*) echo "postgres-query-$1.products.svc.cluster.local:8443" ;;
+	esac
+}
+# query_pod_uid identifies the Pod that serves one model.
+query_pod_uid() {
+	local selector="app=postgres-query-$1"
+	[[ $1 != sql ]] || selector=app.kubernetes.io/component=sql-product
+	kube get pod -l "$selector" -o jsonpath='{.items[0].metadata.uid}'
+}
 # query_all checks the persisted SQL, JSONB and AGE query results.
 query_all() {
 	local model
@@ -177,7 +190,7 @@ kube get cluster warehouse -o json | jq '{image:.status.image,instances:.status.
 mkdir "$test_dir/tls"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -sha256 -subj /CN=disposable-postgres-query \
 	-keyout "$test_dir/tls/ca.key" -out "$test_dir/tls/ca.crt" >/dev/null 2>&1
-make_certificate query 'DNS:postgres-query-sql.products.svc.cluster.local,DNS:postgres-query-document.products.svc.cluster.local,DNS:postgres-query-graph.products.svc.cluster.local'
+make_certificate query 'DNS:dpc-sql-product.products.svc.cluster.local,DNS:postgres-query-document.products.svc.cluster.local,DNS:postgres-query-graph.products.svc.cluster.local'
 kube create secret generic postgres-query-tls --from-file="tls.crt=$test_dir/tls/query.crt" \
 	--from-file="tls.key=$test_dir/tls/query.key" --from-file="ca.crt=$test_dir/tls/ca.crt" >/dev/null
 for model in sql document graph; do
@@ -198,6 +211,17 @@ for model in sql document graph; do
 		"$repo_root/tests/provider/postgres-workloads.yaml" | kube apply -f - >/dev/null
 	bounded kubectl --request-timeout=0 -n products rollout status "deployment/postgres-query-$model" --timeout="$(remaining)s"
 done
+# The released workload publishes SQL; the fixture's SQL Pod only proves the reader's grants.
+kube delete service postgres-query-sql >/dev/null
+bounded helm template dpc "$repo_root/charts/data-product-controller" --namespace products \
+	--show-only templates/sql-product.yaml --set sqlProduct.enabled=true \
+	--set "image.repository=${controller_image%:*}" --set "image.tag=${controller_image##*:}" --set image.pullPolicy=Never \
+	--set sqlProduct.databaseHost=warehouse-rw.products.svc.cluster.local --set sqlProduct.databaseName=catalog \
+	--set-string "sqlProduct.databasePodLabels.cnpg\.io/cluster=warehouse" \
+	--set sqlProduct.credentialsSecretName=warehouse-app --set sqlProduct.databaseCASecretName=warehouse-ca \
+	--set sqlProduct.tlsSecretName=postgres-query-tls \
+	--set sqlProduct.consumerPodLabels.app=postgres-consumer | kube apply -f - >/dev/null
+bounded kubectl --request-timeout=0 -n products rollout status deployment/dpc-sql-product --timeout="$(remaining)s"
 yq 'select(.kind=="Pod") | .spec.containers[].image=strenv(DPC_FIXTURE_IMAGE)' "$repo_root/tests/provider/postgres-workloads.yaml" | kube apply -f - >/dev/null
 kube apply -f "$repo_root/tests/provider/postgres-network-policy.yaml" >/dev/null
 bounded kubectl --request-timeout=0 -n products wait --for=condition=Ready pod/postgres-writer pod/postgres-consumer --timeout="$(remaining)s"
@@ -216,8 +240,8 @@ wait_for 'all authorized query paths recover' query_all
 phase 'released SQL and current three-model publication' 300
 install_controller ghcr.io/devantler-tech/data-product-controller 1.14.0 "${released_image##*@}"
 yq 'with(select(.kind=="RoleBinding"); .subjects[0].name="dpc" | .subjects[0].namespace="products")' "$repo_root/docs/examples/sql-provider-observer-rbac.yaml" | kube apply -f - >/dev/null
-yq '.spec.outputs[0].url="https://postgres-query-sql.products.svc.cluster.local:8443/api/rows" |
-  .spec.outputs[0].contractUrl="https://postgres-query-sql.products.svc.cluster.local:8443/openapi.json"' "$repo_root/docs/examples/sql-provider-product.yaml" | kube apply -f - >/dev/null
+yq '.spec.outputs[0].url="https://dpc-sql-product.products.svc.cluster.local/api/rows" |
+  .spec.outputs[0].contractUrl="https://dpc-sql-product.products.svc.cluster.local/openapi.json"' "$repo_root/docs/examples/sql-provider-product.yaml" | kube apply -f - >/dev/null
 wait_for 'signed released controller publishes the actual native SQL source' product_ready True SourceReady
 query_model sql
 install_controller dpc-provider "$cluster_name" ''
@@ -233,12 +257,14 @@ for model in sql document graph; do
 	document) export DPC_POSTGRES_PATH=/api/documents ;;
 	graph) export DPC_POSTGRES_PATH=/api/lineage ;;
 	esac
+	DPC_POSTGRES_HOST=$(query_host "$model")
+	export DPC_POSTGRES_HOST
 	yq '.metadata.name="postgres-"+strenv(DPC_POSTGRES_MODEL)+"-product" |
     .spec.id="urn:example:postgres-"+strenv(DPC_POSTGRES_MODEL) |
     .spec.name="PostgreSQL "+strenv(DPC_POSTGRES_MODEL) |
     .spec.source.engine.type=strenv(DPC_POSTGRES_MODEL) |
-    .spec.outputs[0].url="https://postgres-query-"+strenv(DPC_POSTGRES_MODEL)+".products.svc.cluster.local:8443" |
-    .spec.outputs[0].contractUrl="https://postgres-query-"+strenv(DPC_POSTGRES_MODEL)+".products.svc.cluster.local:8443/openapi.json" |
+    .spec.outputs[0].url="https://"+strenv(DPC_POSTGRES_HOST) |
+    .spec.outputs[0].contractUrl="https://"+strenv(DPC_POSTGRES_HOST)+"/openapi.json" |
     .spec.outputs[0].url += strenv(DPC_POSTGRES_PATH) |
     with(select(strenv(DPC_POSTGRES_MODEL)!="sql"); .spec.source.adapter="cnpg-hybrid/v1" |
       .spec.source.engine.provider="cnpg-hybrid" | .spec.source.connectionSecretRef.name="warehouse-"+strenv(DPC_POSTGRES_MODEL)+"-reader")' \
@@ -273,7 +299,7 @@ rotation_secret_uids=()
 rotation_pod_uids=()
 for index in "${!rotation_models[@]}"; do
 	rotation_secret_uids[index]=$(kube get secret "${rotation_secrets[index]}" -o jsonpath='{.metadata.uid}')
-	rotation_pod_uids[index]=$(kube get pod -l "app=postgres-query-${rotation_models[index]}" -o jsonpath='{.items[0].metadata.uid}')
+	rotation_pod_uids[index]=$(query_pod_uid "${rotation_models[index]}")
 	[[ -n ${rotation_secret_uids[index]} && -n ${rotation_pod_uids[index]} ]]
 done
 
@@ -287,7 +313,7 @@ for index in "${!rotation_models[@]}"; do
 	wait_for "$model stale password is rejected with code 28P01" kube exec "deployment/postgres-query-$model" -- /fixture postgres-stale-password
 	wait_for "$model unchanged query workload reads its rotated projection" query_model "$model"
 	[[ $(kube get secret "${rotation_secrets[index]}" -o jsonpath='{.metadata.uid}') == "${rotation_secret_uids[index]}" ]]
-	[[ $(kube get pod -l "app=postgres-query-$model" -o jsonpath='{.items[0].metadata.uid}') == "${rotation_pod_uids[index]}" ]]
+	[[ $(query_pod_uid "$model") == "${rotation_pod_uids[index]}" ]]
 done
 wait_for 'rotation preserves all current publications' matrix_ready True SourceReady
 
