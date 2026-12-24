@@ -325,6 +325,7 @@ if source_suite_includes lifecycle; then
 	helm_release_lifecycle
 	# The release history ends with an empty inventory and the default candidate installation.
 	source "$repo_root/tests/source/composition.sh"
+	source "$repo_root/tests/source/composed-product.sh"
 	source "$repo_root/tests/source/catalog.sh"
 elif ((${#installed_families[@]} > 0)); then
 	# Installed families roll back to the same signed baseline without repeating the release history.
