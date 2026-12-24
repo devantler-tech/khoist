@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1.7
 #checkov:skip=CKV_DOCKER_2:Kubernetes probes cover each binary in this multi-entrypoint image.
-FROM golang:1.27.5-alpine AS build
+# Compile on the build machine's own processor; Go targets the requested platform without emulation.
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 # Use HTTP/1.1 for dependency downloads because the hosted proxy connection can reset HTTP/2 streams.
