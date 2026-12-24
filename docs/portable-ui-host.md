@@ -39,9 +39,10 @@ private.
 
 Set `publisherReview.enabled=true` in the chart to run this host behind your own Gateway. It uses
 the release's verified image, serves internal HTTP on a private Service and has no outbound access.
-Add the HTTPS route yourself. The chart's network policy lets any Pod in the cluster reach the page's
-port, so add a stricter policy if only your Gateway may call it. The chart refuses an image that is not
-pinned by digest.
+Add the HTTPS route yourself. The chart's network policy lets any Pod in the cluster call the page. Set
+`publisherReview.ingressFrom` to your Gateway's namespace or Pods to refuse everyone else. A stricter
+policy of your own cannot do that, because network policies add up. The chart refuses an image that is
+not pinned by digest.
 
 ## Enable publisher review and observe health
 

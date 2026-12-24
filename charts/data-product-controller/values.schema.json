@@ -191,6 +191,10 @@
           "minimum": 1,
           "maximum": 2147483647
         },
+        "ingressFrom": {
+          "type": "array",
+          "items": { "type": "object", "minProperties": 1 }
+        },
         "resources": { "type": "object" }
       }
     },

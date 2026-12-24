@@ -62,6 +62,44 @@ tests:
             - ports:
                 - port: http
                   protocol: TCP
+  - it: lets only the chosen peers call it
+    set:
+      <<: *enabled
+      publisherReview.ingressFrom:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gateway
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: spec.ingress
+          value:
+            - ports:
+                - port: http
+                  protocol: TCP
+              from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: gateway
+  - it: renders nothing for a release whose saved values predate it
+    set:
+      publisherReview: null
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: keeps long release names distinct within the name limit
+    release:
+      name: a-release-name-that-is-as-long-as-helm-lets-it-be-one
+    set: *enabled
+    documentSelector:
+      path: kind
+      value: Service
+    asserts:
+      - matchRegex:
+          path: metadata.name
+          pattern: ^a-release-name-that-is-as-long-as-hel-[a-f0-9]{8}-publisher-review$
   - it: keeps the Service private and on this component only
     set: *enabled
     documentSelector:

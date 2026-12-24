@@ -1,11 +1,16 @@
-{{- if .Values.publisherReview.enabled }}
+{{- /* A release upgraded with --reuse-values has no publisherReview map. */}}
+{{- if and .Values.publisherReview .Values.publisherReview.enabled }}
 {{- if eq .Release.Namespace "default" }}
 {{- fail "publisherReview requires an explicit non-default product namespace" }}
 {{- end }}
 {{- if not (regexMatch "^sha256:[a-f0-9]{64}$" (include "data-product-controller.imageDigest" .)) }}
 {{- fail "publisherReview requires a released image pinned by sha256 digest" }}
 {{- end }}
-{{- $name := printf "%s-publisher-review" (include "data-product-controller.fullname" . | trunc 46 | trimSuffix "-") }}
+{{- $fullname := include "data-product-controller.fullname" . }}
+{{- if gt (len $fullname) 46 }}
+{{- $fullname = printf "%s-%s" ($fullname | trunc 37 | trimSuffix "-") (sha256sum $fullname | trunc 8) }}
+{{- end }}
+{{- $name := printf "%s-publisher-review" $fullname }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -120,4 +125,8 @@ spec:
     - ports:
         - port: http
           protocol: TCP
+      {{- with .Values.publisherReview.ingressFrom }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
 {{- end }}

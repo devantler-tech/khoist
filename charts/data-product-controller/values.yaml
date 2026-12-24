@@ -64,6 +64,8 @@ httpSource:
 publisherReview:
   enabled: false
   replicas: 1
+  # NetworkPolicy peers that may call the page; empty lets any peer call it.
+  ingressFrom: []
   resources:
     requests:
       cpu: 5m
