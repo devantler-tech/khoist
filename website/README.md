@@ -68,3 +68,9 @@ the current CLI, chart and API; state when a feature is optional or a provider p
 has only controlled evidence. Retained implementation identifiers remain explicit
 until the corresponding migration has shipped. Link to detailed repository
 contracts rather than copying them into a second reference.
+
+## Share picture
+
+`public/brand/khoist-card.jpg` (1280 × 640 pixels) is the picture that chat apps and social sites show
+with a shared link. `astro.config.mjs` names it for every page. The GitHub repository uses the same
+picture, so replace both together: the repository copy is under Settings, Social preview.
