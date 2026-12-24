@@ -13,6 +13,7 @@ import (
 type source struct {
 	mode         atomic.Int32
 	contractDown atomic.Bool
+	products     atomic.Int32
 }
 
 // contract requires credential-free access and can fail independently of the authenticated export.
@@ -61,6 +62,29 @@ func (s *source) export(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, `{"fixture":"source"}`)
 }
 
+// rows models one published product through a compatible and a breaking upgrade.
+func (s *source) rows(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	switch s.products.Load() {
+	case 1:
+		_, _ = io.WriteString(w, `{"rows":[{"id":"quay","value":"open","unit":"state"}],"total":1}`)
+	case 2:
+		_, _ = io.WriteString(w, `{"items":[{"id":"quay","value":"open"}]}`)
+	default:
+		_, _ = io.WriteString(w, `{"rows":[{"id":"quay","value":"open"}]}`)
+	}
+}
+
+// visitors models a second published product that can become unavailable on its own.
+func (s *source) visitors(w http.ResponseWriter, _ *http.Request) {
+	if s.products.Load() == 3 {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = io.WriteString(w, `{"visitors":12}`)
+}
+
 // control changes only predefined source and contract failure modes through the private listener.
 func (s *source) control(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -78,6 +102,14 @@ func (s *source) control(w http.ResponseWriter, r *http.Request) {
 		s.mode.Store(1)
 	case "/control/rotated":
 		s.mode.Store(2)
+	case "/control/products-healthy":
+		s.products.Store(0)
+	case "/control/products-compatible":
+		s.products.Store(1)
+	case "/control/products-breaking":
+		s.products.Store(2)
+	case "/control/products-down":
+		s.products.Store(3)
 	default:
 		w.WriteHeader(http.StatusBadRequest)
 		return
@@ -106,6 +138,8 @@ func control(ctx context.Context, args []string) error {
 		request.URL.Path = "/control/down"
 	case "rotated":
 		request.URL.Path = "/control/rotated"
+	case "products-healthy", "products-compatible", "products-breaking", "products-down":
+		request.URL.Path = "/control/" + args[0]
 	default:
 		return errors.New("control expects healthy, down, or rotated")
 	}
