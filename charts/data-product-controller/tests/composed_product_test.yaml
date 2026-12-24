@@ -14,7 +14,7 @@ tests:
   - it: runs its own binary against two fixed producers, without an API token
     set: &enabled
       composedProduct.enabled: true
-      composedProduct.rowsURL: https://rows.products.svc.cluster.local/api/rows
+      composedProduct.rowsURL: https://rows.example/api/rows
       composedProduct.exportURL: https://export.example.com/api/data
       composedProduct.producerEgress:
         - to:
@@ -37,7 +37,7 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].args
           value:
-            - --rows-url=https://rows.products.svc.cluster.local/api/rows
+            - --rows-url=https://rows.example/api/rows
             - --export-url=https://export.example.com/api/data
       - equal:
           path: spec.template.spec.automountServiceAccountToken
@@ -140,7 +140,7 @@ tests:
   - it: rejects unencrypted producers and egress to everywhere
     set:
       <<: *enabled
-      composedProduct.rowsURL: http://rows.products.svc.cluster.local/api/rows
+      composedProduct.rowsURL: http://rows.example/api/rows
       composedProduct.producerEgress: [{}, { to: [], ports: [] }]
     asserts:
       - failedTemplate:

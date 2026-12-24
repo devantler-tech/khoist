@@ -32,9 +32,10 @@ func RunTLS(ctx context.Context, address, certificate, key string, handler http.
 		ReadHeaderTimeout: 3 * time.Second,
 		ReadTimeout:       5 * time.Second,
 		WriteTimeout:      10 * time.Second,
-		IdleTimeout:       30 * time.Second,
-		MaxHeaderBytes:    8 << 10,
-		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS13, GetCertificate: load},
+		// Longer than common gateways, which would otherwise reuse a connection as it closes.
+		IdleTimeout:    2 * time.Minute,
+		MaxHeaderBytes: 8 << 10,
+		TLSConfig:      &tls.Config{MinVersion: tls.VersionTLS13, GetCertificate: load},
 	}
 	return Run(
 		ctx,

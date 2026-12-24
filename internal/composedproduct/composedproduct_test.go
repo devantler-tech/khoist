@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -162,8 +163,14 @@ func TestRequiresVerifiedHTTPS(t *testing.T) {
 		t.Fatal("an unknown certificate was accepted")
 	}
 	const good = "https://rows.products.svc/api/rows"
+	withUser := url.URL{
+		Scheme: "https",
+		Host:   "rows.products.svc",
+		Path:   "/",
+		User:   url.UserPassword("user", "test-password"),
+	}
 	for _, bad := range []string{
-		"", "http://rows.products.svc/", "https:///api", "https://user:secret@rows.products.svc/", good + "?a=b", good + "?", good + "#x",
+		"", "http://rows.products.svc/", "https:///api", withUser.String(), good + "?a=b", good + "?", good + "#x",
 	} {
 		if _, err := NewProducers(good, bad, ""); err == nil {
 			t.Errorf("%q was accepted", bad)
