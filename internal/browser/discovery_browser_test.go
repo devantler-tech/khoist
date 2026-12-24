@@ -486,3 +486,32 @@ func TestEmptyRegistryLeadsToThePublishingGuide(t *testing.T) {
 		t.Fatal("an unavailable registry was presented as an empty one")
 	}
 }
+
+// TestEmptyNamespaceIsNotAnEmptyRegistry keeps the first-use hint away from an established registry.
+func TestEmptyNamespaceIsNotAnEmptyRegistry(t *testing.T) {
+	registry, _, _ := discoveryFixture(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v2/products" && r.URL.Query().Get("namespace") == "other" {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"apiVersion": "data-product-discovery/v1",
+				"products":   []any{},
+				"rejected":   0,
+				"continue":   "",
+			})
+			return
+		}
+		registry.Config.Handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	page := contractBrowser(t).MustPage().Timeout(15 * time.Second)
+	page.MustNavigate(server.URL).MustWaitLoad()
+	page.MustElement(".product-card").MustWaitVisible()
+	page.MustElement("#namespace-filter").MustInput("other")
+	page.MustElement("#catalog-scope button").MustClick()
+	page.MustElement("#registry-status").
+		MustWait(`() => this.textContent.includes("No products have been published")`)
+	if page.MustElement("#publish-guide").MustVisible() {
+		t.Fatal("an empty namespace was presented as an empty registry")
+	}
+}

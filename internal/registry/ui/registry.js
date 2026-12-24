@@ -387,7 +387,7 @@ function filterProducts() {
         ? "No products match among loaded products. Load more or clear filters."
         : "No products match these filters. Clear filters to see all products."
       : pageFailure;
-  publishGuide.hidden = Boolean(products.length || !inventoryComplete || rejectedProducts || pageFailure);
+  publishGuide.hidden = Boolean(catalogNamespace || products.length || !inventoryComplete || rejectedProducts || pageFailure);
   if (pageFailure && !status.textContent.includes(pageFailure))
     status.textContent += ` ${pageFailure}`;
 }
