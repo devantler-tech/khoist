@@ -113,6 +113,7 @@ func reason(err error) string {
 		}
 	}
 	var failure *pgconn.PgError
+	var connection *pgconn.ConnectError
 	switch {
 	case errors.As(err, &failure):
 		return "PostgreSQL rejected the read with code " + failure.Code
@@ -120,8 +121,10 @@ func reason(err error) string {
 		return "the read timed out"
 	case errors.Is(err, context.Canceled):
 		return "the caller cancelled the read"
-	default:
+	case errors.As(err, &connection):
 		return "the database connection failed"
+	default:
+		return "the rows could not be read; check that the table and its columns match the contract"
 	}
 }
 
