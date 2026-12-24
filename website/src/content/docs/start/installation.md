@@ -55,6 +55,22 @@ Open `http://127.0.0.1:8081`. A successful port-forward and page response establ
 that you can reach the registry; they do not establish the health of any product API.
 Stop the port-forward with `Ctrl+C`.
 
+## Add a first product
+
+The registry starts empty. In a second terminal, add an example product, then select **Refresh products**:
+
+```bash
+kubectl create namespace products
+kubectl apply -f https://khoist.devantler.tech/examples/harbour-product.yaml
+```
+
+*Harbour observations* now appears with its owner, version and API links. Those links are placeholders
+and do not open. Remove the example with
+`kubectl --namespace products delete dataproduct harbour-observations`, then
+[publish your own API](/guides/publish-an-api/).
+
+## Make the registry public
+
 Public routing is optional. If you enable `route.enabled`, configure its Gateway
 listener, hostname, authentication and access policy through your platform.
 KHoist's registry is cluster-wide and is not a tenant-filtered catalogue.
