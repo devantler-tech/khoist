@@ -320,6 +320,94 @@
           }
         }
       }
+    },
+    "composedProduct": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "replicas": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "rowsURL": {
+          "type": "string"
+        },
+        "exportURL": {
+          "type": "string"
+        },
+        "producerEgress": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "minProperties": 1,
+            "required": [
+              "to",
+              "ports"
+            ]
+          }
+        },
+        "producerCASecretName": {
+          "type": "string"
+        },
+        "tlsSecretName": {
+          "type": "string"
+        },
+        "consumerPodLabels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "resources": {
+          "type": "object"
+        }
+      },
+      "if": {
+        "properties": {
+          "enabled": {
+            "const": true
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "then": {
+        "required": [
+          "rowsURL",
+          "exportURL",
+          "producerEgress",
+          "tlsSecretName",
+          "consumerPodLabels"
+        ],
+        "properties": {
+          "rowsURL": {
+            "pattern": "^https://[A-Za-z0-9]([-A-Za-z0-9.]*[A-Za-z0-9])?(:[0-9]{1,5})?/[-A-Za-z0-9._~/%]*$"
+          },
+          "exportURL": {
+            "pattern": "^https://[A-Za-z0-9]([-A-Za-z0-9.]*[A-Za-z0-9])?(:[0-9]{1,5})?/[-A-Za-z0-9._~/%]*$"
+          },
+          "producerEgress": {
+            "minItems": 1
+          },
+          "producerCASecretName": {
+            "maxLength": 253,
+            "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+          },
+          "tlsSecretName": {
+            "minLength": 1,
+            "maxLength": 253,
+            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+          },
+          "consumerPodLabels": {
+            "minProperties": 1
+          }
+        }
+      }
     }
   }
 }

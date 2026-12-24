@@ -81,6 +81,26 @@ sqlProduct:
       cpu: 100m
       memory: 64Mi
 
+composedProduct:
+  enabled: false
+  replicas: 1
+  # Published HTTPS outputs of the two producers.
+  rowsURL: ""
+  exportURL: ""
+  # NetworkPolicy egress rules that reach the producers; the only egress besides DNS.
+  producerEgress: []
+  # Existing Secrets: ca.crt, only for producers with a private CA; tls.crt and tls.key.
+  producerCASecretName: ""
+  tlsSecretName: ""
+  consumerPodLabels: {}
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
+
 route:
   enabled: false
   host: data-products.local

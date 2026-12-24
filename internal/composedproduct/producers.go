@@ -53,16 +53,19 @@ type Producers struct{ rows, export, authority string }
 
 // NewProducers accepts only operator-supplied HTTPS addresses.
 func NewProducers(rows, export, authority string) (*Producers, error) {
-	for _, address := range []string{rows, export} {
-		parsed, err := url.Parse(address)
-		if err != nil || parsed.Scheme != "https" || parsed.Hostname() == "" || parsed.User != nil ||
-			parsed.RawQuery != "" ||
-			parsed.ForceQuery ||
-			parsed.Fragment != "" {
-			return nil, errAddress
-		}
+	if !publishedAddress(rows) || !publishedAddress(export) {
+		return nil, errAddress
 	}
 	return &Producers{rows: rows, export: export, authority: authority}, nil
+}
+
+// publishedAddress accepts a plain HTTPS address that carries no credentials or parameters.
+func publishedAddress(address string) bool {
+	parsed, err := url.Parse(address)
+	if err != nil || parsed.Scheme != "https" || parsed.Hostname() == "" || parsed.User != nil {
+		return false
+	}
+	return parsed.RawQuery == "" && !parsed.ForceQuery && parsed.Fragment == ""
 }
 
 // Read returns both outputs, or the first failure after cancelling the other read.

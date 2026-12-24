@@ -1,0 +1,157 @@
+# The optional composed product: absent by default, isolated when enabled, and
+# rejected when its configuration is incomplete or unsafe.
+suite: composed product
+release:
+  name: product-test
+  namespace: products
+tests:
+  - it: is absent by default
+    template: templates/composed-product.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: runs its own binary against two fixed producers, without an API token
+    set: &enabled
+      composedProduct.enabled: true
+      composedProduct.rowsURL: https://rows.products.svc.cluster.local/api/rows
+      composedProduct.exportURL: https://export.example.com/api/data
+      composedProduct.producerEgress:
+        - to:
+            - podSelector:
+                matchLabels:
+                  app: rows
+          ports:
+            - port: 8443
+              protocol: TCP
+      composedProduct.tlsSecretName: summary-tls
+      composedProduct.consumerPodLabels.app: trusted-consumer
+    template: templates/composed-product.yaml
+    documentSelector: &deployment
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: [/composed-product]
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - --rows-url=https://rows.products.svc.cluster.local/api/rows
+            - --export-url=https://export.example.com/api/data
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 1
+      - equal:
+          path: spec.template.spec.volumes[0].secret.secretName
+          value: summary-tls
+
+  - it: trusts a private producer CA when one is named
+    set:
+      <<: *enabled
+      composedProduct.producerCASecretName: producer-ca
+    template: templates/composed-product.yaml
+    documentSelector: *deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --producer-ca=/etc/composed-product/producer-ca/ca.crt
+      - equal:
+          path: spec.template.spec.volumes[0].secret
+          value:
+            secretName: producer-ca
+            defaultMode: 0440
+            items:
+              - { key: ca.crt, path: ca.crt }
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[0].mountPath
+          value: /etc/composed-product/producer-ca
+
+  - it: admits only the named consumers and reaches only the producers and DNS
+    set: *enabled
+    template: templates/composed-product.yaml
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value: [Ingress, Egress]
+      - equal:
+          path: spec.ingress[0].from[0].podSelector.matchLabels
+          value:
+            app: trusted-consumer
+      - equal:
+          path: spec.egress[0]
+          value:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app: rows
+            ports:
+              - port: 8443
+                protocol: TCP
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+
+  - it: creates no credentials, API authority, product registration or public route
+    set: *enabled
+    template: templates/composed-product.yaml
+    asserts:
+      - hasDocuments:
+          count: 4
+      - matchRegex:
+          path: kind
+          pattern: ^(ServiceAccount|Deployment|Service|NetworkPolicy)$
+
+  - it: keeps every name valid for a long release name
+    release:
+      name: a-release-name-that-is-exactly-as-long-as-helm-allows
+      namespace: products
+    set: *enabled
+    template: templates/composed-product.yaml
+    asserts:
+      - matchRegex:
+          path: metadata.name
+          pattern: ^[a-z0-9-]{1,46}-composed-product$
+
+  - it: requires both producers, a way to reach them, a certificate and an explicit consumer
+    set:
+      composedProduct.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/composedProduct/rowsURL': '' does not match pattern"
+      - failedTemplate:
+          errorPattern: "at '/composedProduct/exportURL': '' does not match pattern"
+      - failedTemplate:
+          errorPattern: "at '/composedProduct/producerEgress': minItems: got 0, want 1"
+      - failedTemplate:
+          errorPattern: "at '/composedProduct/tlsSecretName': minLength: got 0, want 1"
+      - failedTemplate:
+          errorPattern: "at '/composedProduct/consumerPodLabels': minProperties: got 0, want 1"
+
+  - it: rejects unencrypted producers and egress to everywhere
+    set:
+      <<: *enabled
+      composedProduct.rowsURL: http://rows.products.svc.cluster.local/api/rows
+      composedProduct.producerEgress: [{}]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/composedProduct/rowsURL'"
+      - failedTemplate:
+          errorPattern: "at '/composedProduct/producerEgress/0'"
+
+  - it: rejects the default namespace
+    release:
+      namespace: default
+    set: *enabled
+    asserts:
+      - failedTemplate:
+          errorPattern: composedProduct requires an explicit non-default product namespace
