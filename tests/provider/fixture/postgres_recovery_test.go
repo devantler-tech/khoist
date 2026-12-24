@@ -52,7 +52,7 @@ wait_for() {
 	shift
 	"$@"
 }
-`+rotation)
+`+harnessFunction(t, string(script), "query_pod_uid")+rotation)
 	command.Env = append(os.Environ(), "test_dir="+t.TempDir())
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("overlapping credential projections: %v\n%s", err, output)

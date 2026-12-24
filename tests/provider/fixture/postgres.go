@@ -269,6 +269,14 @@ func postgresSeed(model string) error {
 	return err
 }
 
+// postgresQueryBase names the published service; the released sql-product workload serves SQL.
+func postgresQueryBase(model string) string {
+	if model == "sql" {
+		return "https://dpc-sql-product.products.svc.cluster.local"
+	}
+	return "https://postgres-query-" + model + ".products.svc.cluster.local:8443"
+}
+
 // postgresProbe requires the published HTTPS query and model contract, with distinct isolation and outage evidence.
 func postgresProbe(model, mode string) error {
 	path, field := postgresQueryRoute(model)
@@ -292,9 +300,7 @@ func postgresProbe(model, mode string) error {
 		Timeout:       8 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	response, err := client.Get(
-		"https://postgres-query-" + model + ".products.svc.cluster.local:8443" + path,
-	)
+	response, err := client.Get(postgresQueryBase(model) + path)
 	if err != nil {
 		if mode == "denied" && networkDenial(err) {
 			return nil

@@ -60,6 +60,27 @@ httpSource:
       cpu: 100m
       memory: 64Mi
 
+sqlProduct:
+  enabled: false
+  replicas: 1
+  # Full DNS name of the PostgreSQL server, in this release's namespace.
+  databaseHost: ""
+  databaseName: app
+  # Labels of the database Pods; the only egress besides DNS.
+  databasePodLabels: {}
+  # Existing Secrets: username and password; ca.crt; tls.crt and tls.key.
+  credentialsSecretName: ""
+  databaseCASecretName: ""
+  tlsSecretName: ""
+  consumerPodLabels: {}
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
+
 route:
   enabled: false
   host: data-products.local

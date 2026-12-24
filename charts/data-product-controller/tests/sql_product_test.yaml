@@ -1,0 +1,155 @@
+# The optional SQL product: absent by default, isolated when enabled, and
+# rejected when its configuration is incomplete or unsafe.
+suite: SQL product
+release:
+  name: product-test
+  namespace: products
+tests:
+  - it: is absent by default
+    template: templates/sql-product.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: runs its own binary against the fixed database, without an API token
+    set: &enabled
+      sqlProduct.enabled: true
+      sqlProduct.databaseHost: warehouse-rw.products.svc.cluster.local
+      sqlProduct.databaseName: catalog
+      sqlProduct.databasePodLabels:
+        cnpg.io/cluster: warehouse
+      sqlProduct.credentialsSecretName: warehouse-app
+      sqlProduct.databaseCASecretName: warehouse-ca
+      sqlProduct.tlsSecretName: rows-tls
+      sqlProduct.consumerPodLabels.app: trusted-consumer
+    template: templates/sql-product.yaml
+    documentSelector: &deployment
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: [/sql-product]
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - --database-host=warehouse-rw.products.svc.cluster.local
+            - --database-name=catalog
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - notExists:
+          path: spec.template.spec.containers[0].env
+
+  - it: mounts only the needed Secret keys, as directories, so rotation reaches the pod
+    set: *enabled
+    template: templates/sql-product.yaml
+    documentSelector: *deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[0].secret
+          value:
+            secretName: warehouse-app
+            defaultMode: 0440
+            items:
+              - { key: username, path: username }
+              - { key: password, path: password }
+      - equal:
+          path: spec.template.spec.volumes[1].secret
+          value:
+            secretName: warehouse-ca
+            defaultMode: 0440
+            items:
+              - { key: ca.crt, path: ca.crt }
+      - equal:
+          path: spec.template.spec.volumes[2].secret.secretName
+          value: rows-tls
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts[0].subPath
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts[1].subPath
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts[2].subPath
+
+  - it: admits only the named consumers and reaches only the database and DNS
+    set: *enabled
+    template: templates/sql-product.yaml
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value: [Ingress, Egress]
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app: trusted-consumer
+              ports:
+                - port: https
+                  protocol: TCP
+      - equal:
+          path: spec.egress[0]
+          value:
+            to:
+              - podSelector:
+                  matchLabels:
+                    cnpg.io/cluster: warehouse
+            ports:
+              - port: 5432
+                protocol: TCP
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+
+  - it: creates no credentials, API authority, product registration or public route
+    set: *enabled
+    template: templates/sql-product.yaml
+    asserts:
+      - hasDocuments:
+          count: 4
+      - matchRegex:
+          path: kind
+          pattern: ^(ServiceAccount|Deployment|Service|NetworkPolicy)$
+
+  - it: requires a complete connection and an explicit consumer
+    set:
+      sqlProduct.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/sqlProduct/databaseHost': '' does not match pattern"
+      - failedTemplate:
+          errorPattern: "at '/sqlProduct/databasePodLabels': minProperties: got 0, want 1"
+      - failedTemplate:
+          errorPattern: "at '/sqlProduct/credentialsSecretName': minLength: got 0, want 1"
+      - failedTemplate:
+          errorPattern: "at '/sqlProduct/databaseCASecretName': minLength: got 0, want 1"
+      - failedTemplate:
+          errorPattern: "at '/sqlProduct/tlsSecretName': minLength: got 0, want 1"
+      - failedTemplate:
+          errorPattern: "at '/sqlProduct/consumerPodLabels': minProperties: got 0, want 1"
+
+  - it: rejects a database host that carries another option
+    set:
+      <<: *enabled
+      sqlProduct.databaseHost: "warehouse.products --tls-key=/other"
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/sqlProduct/databaseHost'"
+
+  - it: rejects the default namespace
+    release:
+      namespace: default
+    set: *enabled
+    asserts:
+      - failedTemplate:
+          errorPattern: sqlProduct requires an explicit non-default product namespace

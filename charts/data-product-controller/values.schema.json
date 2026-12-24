@@ -180,6 +180,73 @@
           }
         }
       }
+    },
+    "sqlProduct": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "replicas": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "databaseHost": { "type": "string" },
+        "databaseName": { "type": "string" },
+        "databasePodLabels": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "credentialsSecretName": { "type": "string" },
+        "databaseCASecretName": { "type": "string" },
+        "tlsSecretName": { "type": "string" },
+        "consumerPodLabels": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "resources": { "type": "object" }
+      },
+      "if": {
+        "properties": {
+          "enabled": { "const": true }
+        },
+        "required": ["enabled"]
+      },
+      "then": {
+        "required": [
+          "databaseHost",
+          "databaseName",
+          "databasePodLabels",
+          "credentialsSecretName",
+          "databaseCASecretName",
+          "tlsSecretName",
+          "consumerPodLabels"
+        ],
+        "properties": {
+          "databaseHost": {
+            "maxLength": 253,
+            "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
+          },
+          "databaseName": { "pattern": "^[a-z][a-z0-9_-]{0,62}$" },
+          "databasePodLabels": { "minProperties": 1 },
+          "credentialsSecretName": {
+            "minLength": 1,
+            "maxLength": 253,
+            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+          },
+          "databaseCASecretName": {
+            "minLength": 1,
+            "maxLength": 253,
+            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+          },
+          "tlsSecretName": {
+            "minLength": 1,
+            "maxLength": 253,
+            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+          },
+          "consumerPodLabels": { "minProperties": 1 }
+        }
+      }
     }
   }
 }
