@@ -129,7 +129,8 @@ This part changes a Kubernetes cluster, so use one you are allowed to change. Yo
 
 Replace `<version>` with a version from the [releases](https://github.com/devantler-tech/khoist/releases),
 and `<verified-image-digest>` with the image digest you
-[checked for that release](docs/release-acceptance.md#check-one-signature-by-hand):
+[checked for that release](docs/release-acceptance.md#check-one-signature-by-hand).
+Releases up to v6.0.1 use an older name: replace `charts/khoist` with `charts/data-product-controller`.
 
 ```bash
 helm upgrade --install data-product-controller \

@@ -3,25 +3,14 @@ title: KHoist documentation
 description: Publish, discover and compose reusable data products through standard APIs.
 ---
 
-import { Image } from "astro:assets";
 import ProductIdentity from "../../components/ProductIdentity.astro";
-import registryDark from "../../assets/registry-dark.png";
-import registryLight from "../../assets/registry-light.png";
+import RegistryPicture from "../../components/RegistryPicture.astro";
 
 <ProductIdentity />
 
 ## One place to find every product
 
-<Image
-  src={registryLight}
-  class="registry-shot dark:sl-hidden"
-  alt="The KHoist registry: a list of three products, and the Coastal summary product with its owner, version, readiness, API links and the two products it depends on."
-/>
-<Image
-  src={registryDark}
-  class="registry-shot light:sl-hidden"
-  alt="The KHoist registry: a list of three products, and the Coastal summary product with its owner, version, readiness, API links and the two products it depends on."
-/>
+<RegistryPicture />
 
 The registry lists each product with its owner, its API and what it depends on. This picture shows the
 [three example products](https://github.com/devantler-tech/khoist/blob/main/docs/examples/composition.yaml)
