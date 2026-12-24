@@ -20,7 +20,7 @@ or no longer matches the contract, callers never receive the other half alone. T
 failing input and a reason, without addresses or data.
 
 New fields in a producer's rows are ignored. Removed, renamed or retyped fields count as a breaking
-change.
+change. Query parameters give `400`, and any method other than GET gives `405`.
 
 ## What you provide
 
@@ -33,6 +33,7 @@ change.
   certificates. It then replaces the system's trusted roots for both producers.
 - **A network plugin that enforces NetworkPolicy.** `producerEgress` lists the only destinations the
   workload can reach besides DNS.
+- **Consumers in the release namespace.** Only pods there with the consumer labels can reach the API.
 
 ## Switch it on
 

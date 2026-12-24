@@ -88,6 +88,7 @@ that a change limited to the reviewed browser test files runs the shorter set de
 - `internal/demoproduct/` and `cmd/demo-product/` — independent harbour reference and standard live KSail release interfaces, with default-off optional catalog publication.
 - `internal/httpsource/` and `cmd/http-source/` — default-off, Secret-configured read-only HTTPS JSON export connector with separate query and management listeners.
 - `internal/sqlproduct/` and `cmd/sql-product/` — default-off read-only HTTPS API over one PostgreSQL table; the only packages that may link a database client.
+- `internal/composedproduct/` and `cmd/composed-product/` — default-off read-only HTTPS API that joins the published outputs of two products.
 - `internal/contractprobe/` and `cmd/contract-probe/` — independent credential-free HTTPS contract reachability with bounded requests and management-only endpoints.
 - `pkg/featureflag/` — OpenFeature boundary; provisioned sources, connector readiness, contract readiness, composition and DCAT publication are default-off. The registry workspace is always available.
 - `config/crd/bases/` and `config/rbac/` — generated Kubernetes manifests.
