@@ -5,11 +5,11 @@ HTTPS answer with its own contract. It is absent from default chart installation
 
 ## The contract
 
-| Path                | Answer                                                                    |
-|---------------------|---------------------------------------------------------------------------|
-| `GET /api/summary`  | `{"rows":[{"id":"…","value":"…"}],"export":…}`                            |
-| `GET /openapi.json` | The OpenAPI 3.1 description of that response                              |
-| `GET /healthz`      | 200 while the process runs, whether or not the producers are reachable    |
+| Path                | Answer                                                                 |
+|---------------------|------------------------------------------------------------------------|
+| `GET /api/summary`  | `{"rows":[{"id":"…","value":"…"}],"export":…}`                         |
+| `GET /openapi.json` | The OpenAPI 3.1 description of that response                           |
+| `GET /healthz`      | 200 while the process runs, whether or not the producers are reachable |
 
 - **`rows`** comes from a product that answers like the [PostgreSQL product](sql-product.md).
 - **`export`** is the other product's JSON value, unchanged, for example from the
