@@ -75,7 +75,7 @@ h3,
   }
 }
 
-.header {
+header.header {
   border-top: 3px solid #f97316;
 }
 
@@ -90,4 +90,9 @@ h3,
 :focus-visible {
   outline: 3px solid var(--sl-color-text-accent);
   outline-offset: 4px;
+}
+
+.registry-shot {
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: 0.5rem;
 }

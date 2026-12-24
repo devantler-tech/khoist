@@ -3,9 +3,29 @@ title: KHoist documentation
 description: Publish, discover and compose reusable data products through standard APIs.
 ---
 
+import { Image } from "astro:assets";
 import ProductIdentity from "../../components/ProductIdentity.astro";
+import registryDark from "../../assets/registry-dark.png";
+import registryLight from "../../assets/registry-light.png";
 
 <ProductIdentity />
+
+## One place to find every product
+
+<Image
+  src={registryLight}
+  class="registry-shot dark:sl-hidden"
+  alt="The KHoist registry: a list of three products, and the Coastal summary product with its owner, version, readiness, API links and the two products it depends on."
+/>
+<Image
+  src={registryDark}
+  class="registry-shot light:sl-hidden"
+  alt="The KHoist registry: a list of three products, and the Coastal summary product with its owner, version, readiness, API links and the two products it depends on."
+/>
+
+The registry lists each product with its owner, its API and what it depends on. This picture shows the
+[three example products](https://github.com/devantler-tech/khoist/blob/main/docs/examples/composition.yaml)
+with the optional dependency checks switched on.
 
 ## Get a first result
 
@@ -32,7 +52,7 @@ KHoist is evolving. Its Kubernetes API is `v1alpha1`; optional capabilities have
 explicit release gates. Read [capabilities and maturity](/concepts/capabilities/)
 before choosing a provider or enabling an integration.
 
-The product is named KHoist. Its current repository, chart and image retain the
-`data-product-controller` name. Use the identifiers in these guides when installing.
+The repository, chart and image are all named `khoist` from release v6.0.2. Kubernetes objects in
+these guides keep the earlier `data-product-controller` name.
 The documentation follows the repository's main branch; check your selected release
 before applying an example to an older installation.
