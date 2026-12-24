@@ -106,21 +106,21 @@ func TestNeverPublishesPartialData(t *testing.T) {
 		rows, export http.HandlerFunc
 		input        string
 	}{
-		"rows down":           {refuse(http.StatusServiceUnavailable), answer(goodExport), "input=rows"},
-		"export down":         {answer(goodRows), refuse(http.StatusServiceUnavailable), "input=export"},
-		"rows field removed":  {answer(`{"rows":[{"id":"a"}]}`), answer(goodExport), "input=rows"},
-		"rows field retyped":  {answer(`{"rows":[{"id":1,"value":"x"}]}`), answer(goodExport), "input=rows"},
-		"rows field recased":  {answer(`{"rows":[{"ID":"a","Value":"x"}]}`), answer(goodExport), "input=rows"},
-		"rows list recased":   {answer(`{"Rows":[{"id":"a","value":"x"}]}`), answer(goodExport), "input=rows"},
-		"rows entry empty":    {answer(`{"rows":[null]}`), answer(goodExport), "input=rows"},
-		"rows text broken":    {answer(`{"rows":[{"id":"\ud800","value":"x"}]}`), answer(goodExport), "input=rows"},
-		"export too deep":     {answer(goodRows), answer(strings.Repeat("[", 10000) + strings.Repeat("]", 10000)), "input=export"},
-		"rows list removed":   {answer(`{"items":[]}`), answer(goodExport), "input=rows"},
-		"export invalid":      {answer(goodRows), answer(`{"visitors":`), "input=export"},
-		"export oversized":    {answer(goodRows), answer(oversized), "input=export"},
-		"export is a page":    {answer(goodRows), refuse(http.StatusOK), "input=export"},
-		"export moved":        {answer(goodRows), http.RedirectHandler("/rows", http.StatusFound).ServeHTTP, "input=export"},
-		"export drops midway": {answer(goodRows), func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }, "input=export"},
+		"rows down":              {refuse(http.StatusServiceUnavailable), answer(goodExport), "input=rows"},
+		"export down":            {answer(goodRows), refuse(http.StatusServiceUnavailable), "input=export"},
+		"rows field removed":     {answer(`{"rows":[{"id":"a"}]}`), answer(goodExport), "input=rows"},
+		"rows field retyped":     {answer(`{"rows":[{"id":1,"value":"x"}]}`), answer(goodExport), "input=rows"},
+		"rows field in capitals": {answer(`{"rows":[{"ID":"a","Value":"x"}]}`), answer(goodExport), "input=rows"},
+		"rows list in capitals":  {answer(`{"Rows":[{"id":"a","value":"x"}]}`), answer(goodExport), "input=rows"},
+		"rows entry empty":       {answer(`{"rows":[null]}`), answer(goodExport), "input=rows"},
+		"rows text broken":       {answer(`{"rows":[{"id":"\ud800","value":"x"}]}`), answer(goodExport), "input=rows"},
+		"export too deep":        {answer(goodRows), answer(strings.Repeat("[", 10000) + strings.Repeat("]", 10000)), "input=export"},
+		"rows list removed":      {answer(`{"items":[]}`), answer(goodExport), "input=rows"},
+		"export invalid":         {answer(goodRows), answer(`{"visitors":`), "input=export"},
+		"export oversized":       {answer(goodRows), answer(oversized), "input=export"},
+		"export is a page":       {answer(goodRows), refuse(http.StatusOK), "input=export"},
+		"export moved":           {answer(goodRows), http.RedirectHandler("/rows", http.StatusFound).ServeHTTP, "input=export"},
+		"export drops midway":    {answer(goodRows), func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }, "input=export"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			status, body, logged := compose(t, test.rows, test.export)
