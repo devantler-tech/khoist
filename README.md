@@ -133,10 +133,11 @@ The custom resource is control-plane metadata. Product data and credentials do n
 This part changes a Kubernetes cluster, so use one you are allowed to change. You need Helm,
 `kubectl` access and Kubernetes **1.35 or newer**.
 
-This installs the newest release, with the exact controller image that was published with it:
+This installs the newest release, with the exact controller image that was published with it. If KHoist is
+already installed, follow the [upgrade guide](https://khoist.devantler.tech/guides/upgrade/) instead:
 
 ```bash
-helm upgrade --install data-product-controller \
+helm install data-product-controller \
   oci://ghcr.io/devantler-tech/charts/khoist \
   --namespace data-product-system \
   --create-namespace \

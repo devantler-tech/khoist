@@ -10,8 +10,11 @@ The current chart requires Kubernetes **1.35 or newer**. Check the selected rele
 
 ## Install the newest release
 
+This is for a first installation. If KHoist is already installed, [upgrade it](/guides/upgrade/) instead.
+For a cluster that others depend on, [choose and verify a release](#choose-and-verify-a-release) first.
+
 ```bash
-helm upgrade --install data-product-controller \
+helm install data-product-controller \
   oci://ghcr.io/devantler-tech/charts/khoist \
   --namespace data-product-system --create-namespace \
   --wait --timeout 5m
