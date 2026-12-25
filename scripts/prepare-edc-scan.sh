@@ -48,24 +48,39 @@ printf '%s  %s\n' \
 	"$scan_work/maven.tar.gz" | scan_run sha512sum -c - >&2
 scan_run tar -xzf "$scan_work/maven.tar.gz" -C "$scan_work"
 scan_maven="$scan_work/apache-maven-$maven_version"
-mkdir "$scan_work/home" "$scan_work/repository" "$scan_work/libraries"
-# Trivy reads MAVEN_HOME/conf/settings.xml. Do not change HOME or read host credentials.
-cat >"$scan_maven/conf/settings.xml" <<EOF
+mkdir "$scan_work/home"
+# shellcheck source=tests/dataspace/edc/trusted.sh
+source "$repo_root/tests/dataspace/edc/trusted.sh"
+edc_trust "$repo_root/tests/dataspace/edc/downloads"
+# Fill an empty repository and library folder from one source within its own time limit.
+resolve_libraries() {
+	local url=$1 max_time=$2
+	rm -rf "$scan_work/repository" "$scan_work/libraries" || return 1
+	mkdir "$scan_work/repository" "$scan_work/libraries" || return 1
+	# Trivy reads MAVEN_HOME/conf/settings.xml. Do not change HOME or read host credentials.
+	cat >"$scan_maven/conf/settings.xml" <<EOF || return 1
 <settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">
   <localRepository>$scan_work/repository</localRepository>
   <mirrors><mirror><id>public-central</id><mirrorOf>*</mirrorOf>
-    <url>https://repo.maven.apache.org/maven2</url>
+    <url>$url</url>
   </mirror></mirrors>
 </settings>
 EOF
-scan_run env -u MAVEN_ARGS -u MAVEN_HOME -u M2_HOME -u JAVA_TOOL_OPTIONS -u JDK_JAVA_OPTIONS \
-	MAVEN_SKIP_RC=true MAVEN_OPTS='-Xmx384m -XX:ActiveProcessorCount=1 -XX:-UsePerfData' \
-	"$scan_maven/bin/mvn" -B -ntp -C -Duser.home="$scan_work/home" \
-	-Dmaven.repo.local="$scan_work/repository" \
-	--settings "$scan_maven/conf/settings.xml" --global-settings "$scan_maven/conf/settings.xml" \
-	-f "$repo_root/tests/dataspace/edc/pom.xml" \
-	org.apache.maven.plugins:maven-dependency-plugin:3.9.0:copy-dependencies \
-	-DincludeScope=runtime -DoutputDirectory="$scan_work/libraries" >&2
+	scan_run timeout -s TERM -k 5 "$max_time" \
+		env -u MAVEN_ARGS -u MAVEN_HOME -u M2_HOME -u JAVA_TOOL_OPTIONS -u JDK_JAVA_OPTIONS \
+		MAVEN_SKIP_RC=true MAVEN_OPTS='-Xmx384m -XX:ActiveProcessorCount=1 -XX:-UsePerfData' \
+		"$scan_maven/bin/mvn" -B -ntp -C -Duser.home="$scan_work/home" \
+		-Dmaven.repo.local="$scan_work/repository" \
+		--settings "$scan_maven/conf/settings.xml" --global-settings "$scan_maven/conf/settings.xml" \
+		-f "$repo_root/tests/dataspace/edc/pom.xml" "${edc_trusted_options[@]}" \
+		org.apache.maven.plugins:maven-dependency-plugin:3.9.0:copy-dependencies \
+		-DincludeScope=runtime -DoutputDirectory="$scan_work/libraries" >&2
+}
+# This normally takes a few seconds. Google's public copy covers a refusal or a stall.
+if ! resolve_libraries https://repo.maven.apache.org/maven2 90; then
+	echo "Maven Central did not deliver the EDC libraries; trying Google's public copy" >&2
+	resolve_libraries https://maven-central.storage-download.googleapis.com/maven2 120
+fi
 scan_run bash "$repo_root/tests/dataspace/edc/artifacts.sh" libraries \
 	"$scan_work/libraries" "$repo_root/tests/dataspace/edc/dependencies.sha256" >&2
 ((scan_deadline > SECONDS))

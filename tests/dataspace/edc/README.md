@@ -34,6 +34,10 @@ The runner uses one immutable official Maven 3.10.0 / Temurin 17 linux/amd64
 toolchain for three separate, nonroot and resource-bounded container phases.
 Only dependency resolution has network access; it uses public Maven Central,
 strict checksum checking and a fresh repository without host Maven settings.
+When Maven Central refuses the download or takes longer than 90 seconds, it starts
+again from Google's public copy (`settings-fallback.xml`).
+Before Maven uses any downloaded file, its own plugins included, it compares the file
+with `downloads/checksums.sha256`. A changed or unlisted file stops the download.
 The complete set and bytes of 55 runtime JARs must match `dependencies.sha256`.
 Compilation then runs without networking, with the locked JARs read-only and
 only its output directory writable. The importer runs offline with both JARs
@@ -41,7 +45,7 @@ and compiled classes read-only. No custom image or scanner exception is needed,
 and no Java dependency is added to the controller image or its runtime.
 
 The final receipt binds the toolchain reference and observed image ID, importer
-source, POM, settings, dependency lock and complete compiled-class manifest.
+source, POM, the settings used, dependency lock and complete compiled-class manifest.
 Artifact fault tests reject missing, changed, extra and special files and
 incomplete hash reads before accepting that evidence. The classes and JARs
 are checked again after import controls.
@@ -76,7 +80,9 @@ receipt. Neither path negotiates an offer or accesses data.
 
 When upgrading EDC, resolve the complete runtime graph with the exact Maven
 dependency-plugin version in the runner, regenerate the checksum lock from
-that graph, and check the published dependency/source metadata. Reassess typed
+that graph, regenerate `downloads/checksums.sha256` by adding
+`-Daether.artifactResolver.postProcessor.trustedChecksums.record=true` to that command
+with an empty, writable `downloads` folder, and check the published dependency/source metadata. Reassess typed
 identity losses and the complete independent oracle rather than accepting new
 output automatically. The copied official contexts retain their Apache 2.0
 license; dependency JARs retain their own embedded notices.

@@ -9,7 +9,7 @@ snapshot_hash=$(sha256sum "$edc_work/catalog.json" | cut -d ' ' -f 1)
 bindings_hash=$(sha256sum "$edc_work/bindings.json" | cut -d ' ' -f 1)
 source_hash=$(sha256sum "$edc_fixture/EdcImport.java" | cut -d ' ' -f 1)
 pom_hash=$(sha256sum "$edc_fixture/pom.xml" | cut -d ' ' -f 1)
-settings_hash=$(sha256sum "$edc_fixture/settings.xml" | cut -d ' ' -f 1)
+settings_hash=$(sha256sum "$edc_work/settings.xml" | cut -d ' ' -f 1)
 lock_hash=$(sha256sum "$edc_fixture/dependencies.sha256" | cut -d ' ' -f 1)
 classes_hash=$(sha256sum "$edc_work/classes.sha256" | cut -d ' ' -f 1)
 jq -n --slurpfile observed "$edc_work/receipt.json" --slurpfile release "$edc_work/release/release.json" \
