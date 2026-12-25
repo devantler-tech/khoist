@@ -1,6 +1,6 @@
 ---
 name: Install verified KSail
-description: Download the pinned KSail release, check its checksum and add it to the path.
+description: Download the pinned KSail release, check its checksum and install it.
 runs:
   using: composite
   steps:
@@ -13,6 +13,5 @@ runs:
         printf '%s  %s\n' \
           4c1b561c0f4c5cedb3cad5e91a518ccee25d0ced083ce65b290b1c675013d510 \
           "$RUNNER_TEMP/ksail.tar.gz" | sha256sum --check -
-        mkdir "$RUNNER_TEMP/ksail-bin"
-        tar -xzf "$RUNNER_TEMP/ksail.tar.gz" -C "$RUNNER_TEMP/ksail-bin" ksail
-        echo "$RUNNER_TEMP/ksail-bin" >> "$GITHUB_PATH"
+        tar -xzf "$RUNNER_TEMP/ksail.tar.gz" -C "$RUNNER_TEMP" ksail
+        sudo install -m 0755 "$RUNNER_TEMP/ksail" /usr/local/bin/ksail
