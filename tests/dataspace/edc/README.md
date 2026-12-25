@@ -34,6 +34,8 @@ The runner uses one immutable official Maven 3.10.0 / Temurin 17 linux/amd64
 toolchain for three separate, nonroot and resource-bounded container phases.
 Only dependency resolution has network access; it uses public Maven Central,
 strict checksum checking and a fresh repository without host Maven settings.
+When Maven Central refuses the download, it starts again from Google's public copy
+(`settings-fallback.xml`).
 The complete set and bytes of 55 runtime JARs must match `dependencies.sha256`.
 Compilation then runs without networking, with the locked JARs read-only and
 only its output directory writable. The importer runs offline with both JARs
@@ -41,7 +43,7 @@ and compiled classes read-only. No custom image or scanner exception is needed,
 and no Java dependency is added to the controller image or its runtime.
 
 The final receipt binds the toolchain reference and observed image ID, importer
-source, POM, settings, dependency lock and complete compiled-class manifest.
+source, POM, the settings used, dependency lock and complete compiled-class manifest.
 Artifact fault tests reject missing, changed, extra and special files and
 incomplete hash reads before accepting that evidence. The classes and JARs
 are checked again after import controls.

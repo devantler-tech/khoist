@@ -33,7 +33,7 @@ fi
 [[ $1 == bash ]] || exit 99
 shift
 case "$1" in
-"$EDC_RELEASE_TEST_ROOT/tests/dataspace/edc/artifacts.test.sh"|"$EDC_RELEASE_TEST_ROOT/tests/dataspace/edc/deadline.test.sh") exit 0 ;;
+"$EDC_RELEASE_TEST_ROOT/tests/dataspace/edc/artifacts.test.sh"|"$EDC_RELEASE_TEST_ROOT/tests/dataspace/edc/deadline.test.sh"|"$EDC_RELEASE_TEST_ROOT/tests/dataspace/edc/libraries.test.sh") exit 0 ;;
 "$EDC_RELEASE_TEST_ROOT/scripts/verify-release-artifacts.sh") ;;
 *) exit 99 ;;
 esac

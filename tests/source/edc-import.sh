@@ -37,9 +37,12 @@ trap 'exit 143' TERM
 
 # shellcheck source=tests/dataspace/edc/deadline.sh
 source "$edc_fixture/deadline.sh"
+# shellcheck source=tests/dataspace/edc/libraries.sh
+source "$edc_fixture/libraries.sh"
 
 bounded bash "$edc_fixture/artifacts.test.sh"
 bounded bash "$edc_fixture/deadline.test.sh"
+bounded bash "$edc_fixture/libraries.test.sh"
 bounded bash "$repo_root/scripts/verify-release-artifacts.sh" --profile data-product-controller --tag v4.0.0 \
 	--source-sha 4fbc7d215b3ce30091e74e9909a3ad822e878a05 \
 	--image-digest sha256:cc5bc6b165426daec27e70bbeb90f41a2e30699f99455f8b0733c247fbe57862 \
@@ -55,8 +58,8 @@ released=$(jq -er '.imageReference' "$edc_work/release/release.json")
 cp "$snapshot" "$edc_work/catalog.json"
 cp "$edc_fixture/bindings.json" "$edc_work/bindings.json"
 cp "$edc_fixture/expected.json" "$edc_work/expected.json"
-mkdir "$edc_work/libraries" "$edc_work/classes"
-chmod 755 "$edc_work" "$edc_work/libraries" "$edc_work/classes"
+mkdir "$edc_work/classes"
+chmod 755 "$edc_work" "$edc_work/classes"
 chmod 644 "$edc_work/catalog.json" "$edc_work/bindings.json" "$edc_work/expected.json"
 
 bounded docker pull --platform linux/amd64 "$toolchain"
@@ -64,19 +67,7 @@ bounded docker pull --platform linux/amd64 "$toolchain"
 toolchain_id=$(bounded docker image inspect "$toolchain" --format '{{.Id}}')
 [[ $toolchain_id =~ ^sha256:[a-f0-9]{64}$ ]]
 
-# Only this nonroot, resource-bounded phase has network access. No host Maven settings are mounted.
-bounded docker run --platform linux/amd64 --pull never --rm --name "$container" --read-only \
-	--cap-drop ALL --security-opt no-new-privileges:true --user "$build_uid:$build_gid" \
-	--memory 768m --cpus 1 --pids-limit 128 --tmpfs /tmp:rw,noexec,nosuid,size=256m \
-	--env MAVEN_CONFIG=/tmp/maven \
-	--env 'MAVEN_OPTS=-Xmx384m -XX:ActiveProcessorCount=1 -XX:-UsePerfData' \
-	--mount "type=bind,src=$edc_fixture/pom.xml,dst=/fixture/pom.xml,readonly" \
-	--mount "type=bind,src=$edc_fixture/settings.xml,dst=/fixture/settings.xml,readonly" \
-	--mount "type=bind,src=$edc_work/libraries,dst=/libraries" --entrypoint mvn "$toolchain" \
-	-B -ntp -C -Duser.home=/tmp/maven -Dmaven.repo.local=/tmp/maven/repository \
-	--settings /fixture/settings.xml -f /fixture/pom.xml \
-	org.apache.maven.plugins:maven-dependency-plugin:3.9.0:copy-dependencies \
-	-DincludeScope=runtime -DoutputDirectory=/libraries
+edc_fetch_libraries
 bounded bash "$edc_fixture/artifacts.sh" libraries "$edc_work/libraries" "$edc_fixture/dependencies.sha256"
 
 # Compilation is offline, with locked dependencies read-only and only its output directory writable.

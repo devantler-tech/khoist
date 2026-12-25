@@ -14,6 +14,7 @@ printf '{}\n' >"$scratch/catalog.json"
 cp "$scratch/catalog.json" "$scratch/bindings.json"
 cp "$scratch/catalog.json" "$scratch/receipt.json"
 cp "$scratch/catalog.json" "$scratch/release/release.json"
+cp "$fixture/settings.xml" "$scratch/settings.xml"
 bounded bash "$fixture/receipt.sh" "$scratch" "$fixture" synthetic-toolchain synthetic-image \
 	>"$scratch/receipt-positive.json"
 jq -e '.version=="edc-import/v1" and (.importer.compiledClassManifestSha256|length)==64' \

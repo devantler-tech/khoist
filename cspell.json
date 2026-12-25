@@ -484,7 +484,7 @@
       "ignoreRegExpList": ["/\"ø{200}\"/gu"]
     },
     {
-      "filename": "{scripts/prepare-edc-scan.sh,scripts/prepare-edc-scan.test.sh,tests/source/edc-import.sh}",
+      "filename": "{scripts/prepare-edc-scan.sh,scripts/prepare-edc-scan.test.sh,tests/dataspace/edc/libraries.sh}",
       "ignoreRegExpList": [
         "/-D(?=(?:user\\.home|maven\\.repo\\.local|includeScope|outputDirectory)\\b)/g"
       ]
