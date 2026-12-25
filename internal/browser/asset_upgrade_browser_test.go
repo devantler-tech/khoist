@@ -9,22 +9,14 @@ import (
 	"sync/atomic"
 	"testing"
 
-	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
 	"github.com/devantler-tech/khoist/internal/demoproduct"
 	"github.com/devantler-tech/khoist/internal/registry"
 	"github.com/go-rod/rod"
-	"k8s.io/apimachinery/pkg/runtime"
-	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
 // TestUIUpgrade bypasses an intermediary retaining the previous release's shared asset URLs.
 func TestUIUpgrade(t *testing.T) {
-	scheme := runtime.NewScheme()
-	if err := datav1alpha1.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	reader := fake.NewClientBuilder().WithScheme(scheme).
-		WithObjects(workspaceProduct("https://example.com")).Build()
+	reader := registryReader(t, workspaceProduct("https://example.com"))
 	for _, test := range []struct {
 		name, path, style string
 		scripts           []string

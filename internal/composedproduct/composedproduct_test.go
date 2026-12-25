@@ -63,22 +63,24 @@ func compose(t *testing.T, rows, export http.HandlerFunc) (int, string, string) 
 	return recorder.Code, recorder.Body.String(), output.String()
 }
 
-func TestPublishesBothInputsInOneAnswer(t *testing.T) {
-	status, body, _ := compose(t, answer(goodRows), answer(goodExport))
+// requireComposed expects one complete answer that holds the published row and the export.
+func requireComposed(t *testing.T, rows string) {
+	t.Helper()
+	status, body, _ := compose(t, answer(rows), answer(goodExport))
 	want := `{"rows":[{"id":"a","value":"first"}],"export":{"visitors":12}}` + "\n"
 	if status != http.StatusOK || body != want {
 		t.Fatalf("got %d %q", status, body)
 	}
 }
 
+func TestPublishesBothInputsInOneAnswer(t *testing.T) {
+	requireComposed(t, goodRows)
+}
+
 // TestNewFieldNeverReplacesPublishedOne covers names that differ only in case.
 func TestNewFieldNeverReplacesPublishedOne(t *testing.T) {
 	rows := `{"rows":[{"id":"a","value":"first","ID":"new"}],"Rows":[{"id":"b"}]}`
-	status, body, _ := compose(t, answer(rows), answer(goodExport))
-	want := `{"rows":[{"id":"a","value":"first"}],"export":{"visitors":12}}` + "\n"
-	if status != http.StatusOK || body != want {
-		t.Fatalf("got %d %q", status, body)
-	}
+	requireComposed(t, rows)
 }
 
 // TestAnswerIsNotInflated keeps HTML characters as they are, so an answer stays near its inputs' size.

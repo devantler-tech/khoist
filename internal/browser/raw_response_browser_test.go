@@ -183,12 +183,7 @@ func TestRegistryRawResponseAdmission(t *testing.T) {
 func TestTraceRawResponseAdmission(t *testing.T) {
 	override := &atomic.Value{}
 	server, _, _, _ := lineageFixture(t, override)
-	page := contractBrowser(
-		t,
-	).MustPage().
-		MustNavigate(server.URL + "?product=products%2Froot").
-		MustWaitLoad()
-	page.MustElement("#trace-inputs").MustWaitVisible()
+	page := openRootProduct(t, server.URL)
 	canonical := `{"apiVersion":"data-product-lineage/v1","root":"products/root","complete":true,"issues":[],"nodes":[{"key":"products/root","state":"ready","generation":3,"observedGeneration":3},{"key":"products/upstream","state":"ready","generation":3,"observedGeneration":3}],"edges":[{"from":"products/root","to":"products/upstream","input":"observations","output":"query","depth":1,"state":"resolved","compatibility":"compatible"}]}`
 	for _, tc := range []struct{ old, new string }{
 		{`"complete":true`, `"compl\u0065te":false,"complete":true`},

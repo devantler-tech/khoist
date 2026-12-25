@@ -1,13 +1,11 @@
 package dataspace_test
 
 import (
-	"bytes"
 	"embed"
 	"errors"
 	"strings"
 	"testing"
 
-	"github.com/devantler-tech/khoist/internal/dataspace"
 	"github.com/piprate/json-gold/ld"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
@@ -31,6 +29,20 @@ func (l offlineContexts) LoadDocument(u string) (*ld.RemoteDocument, error) {
 		return nil, errors.New("context not pinned")
 	}
 	return &ld.RemoteDocument{DocumentURL: u, Document: d}, nil
+}
+
+// pinnedContexts loads the official contexts that JSON-LD processing may resolve.
+func pinnedContexts(t *testing.T) offlineContexts {
+	t.Helper()
+	loader := offlineContexts{docs: map[string]any{}}
+	for _, name := range []string{"context", "odrl-profile"} {
+		b, err := standards.ReadFile("testdata/dsp-2025-1-err2/" + name + ".jsonld")
+		if err != nil {
+			t.Fatal(err)
+		}
+		loader.docs["https://w3id.org/dspace/2025/1/"+name+".jsonld"] = object(t, b)
+	}
+	return loader
 }
 
 // TestOfficialSchemasAndIndependentRDF tests wire syntax and meaning separately;
@@ -57,27 +69,13 @@ func TestOfficialSchemasAndIndependentRDF(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	loader := offlineContexts{docs: map[string]any{}}
-	for _, name := range []string{"context", "odrl-profile"} {
-		b, err := standards.ReadFile("testdata/dsp-2025-1-err2/" + name + ".jsonld")
-		if err != nil {
-			t.Fatal(err)
-		}
-		loader.docs["https://w3id.org/dspace/2025/1/"+name+".jsonld"] = object(t, b)
-	}
+	loader := pinnedContexts(t)
 	for _, empty := range []bool{false, true} {
 		bindings := object(t, example(t, "bindings"))
 		if empty {
 			bindings["datasets"] = []any{}
 		}
-		b, err := dataspace.Export(
-			bytes.NewReader(example(t, "catalog")),
-			bytes.NewReader(encode(t, bindings)),
-		)
-		if err != nil {
-			t.Fatal(err)
-		}
-		doc := object(t, b)
+		doc := object(t, export(t, example(t, "catalog"), encode(t, bindings)))
 		if err := schema.Validate(doc); err != nil {
 			t.Fatalf("official schema: %v", err)
 		}

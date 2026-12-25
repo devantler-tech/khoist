@@ -69,6 +69,30 @@ func (r discoveryReader) Get(
 	return r.get(ctx, key, out, opts...)
 }
 
+// listing answers every list with a page that holds only product.
+func listing(
+	t *testing.T,
+	product *datav1alpha1.DataProduct,
+) func(context.Context, client.ObjectList, ...client.ListOption) error {
+	t.Helper()
+	return func(_ context.Context, out client.ObjectList, _ ...client.ListOption) error {
+		discoveryProductList(t, out).Items = []datav1alpha1.DataProduct{*product}
+		return nil
+	}
+}
+
+// getting answers every exact read with product.
+func getting(
+	t *testing.T,
+	product *datav1alpha1.DataProduct,
+) func(context.Context, client.ObjectKey, client.Object, ...client.GetOption) error {
+	t.Helper()
+	return func(_ context.Context, _ client.ObjectKey, out client.Object, _ ...client.GetOption) error {
+		product.DeepCopyInto(discoveryProductObject(t, out))
+		return nil
+	}
+}
+
 // discoveryHandler applies the explicit release policy to the real HTTP handler.
 func discoveryHandler(reader client.Reader, enabled bool) http.Handler {
 	return NewHandlerWithOptions(
@@ -359,12 +383,7 @@ func TestDiscoveryOversizedDescriptorsFailBeforeWriting(t *testing.T) {
 	t.Parallel()
 	product := registryProduct()
 	product.Spec.Description = strings.Repeat("x", 65537)
-	reader := discoveryReader{
-		get: func(_ context.Context, _ client.ObjectKey, out client.Object, _ ...client.GetOption) error {
-			product.DeepCopyInto(discoveryProductObject(t, out))
-			return nil
-		},
-	}
+	reader := discoveryReader{get: getting(t, product)}
 	got := discoveryRequest(
 		t,
 		discoveryHandler(reader, true),
@@ -453,12 +472,7 @@ func TestDiscoveryHealthIsCurrentAndPublic(t *testing.T) {
 			Message:            "private-sentinel",
 		},
 	}
-	reader := discoveryReader{
-		get: func(_ context.Context, _ client.ObjectKey, out client.Object, _ ...client.GetOption) error {
-			product.DeepCopyInto(discoveryProductObject(t, out))
-			return nil
-		},
-	}
+	reader := discoveryReader{get: getting(t, product)}
 	got := discoveryRequest(
 		t,
 		discoveryHandler(reader, true),

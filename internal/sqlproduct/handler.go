@@ -38,6 +38,9 @@ type Row struct {
 
 // NewHandler publishes the fixed query. Callers never supply SQL, and no failure detail reaches them.
 func NewHandler(read func(context.Context) ([]Row, error)) http.Handler {
+	// This package may import only the standard library and pgx (.golangci.yml, sql-product), so it repeats
+	// the request handling of internal/composedproduct instead of sharing it.
+	// jscpd:ignore-start
 	active := make(chan struct{}, maxActiveReads)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -56,6 +59,7 @@ func NewHandler(read func(context.Context) ([]Row, error)) http.Handler {
 			unavailable(w, ctx.Err())
 			return
 		}
+		// jscpd:ignore-end
 		rows, err := read(ctx)
 		if err == nil {
 			err = validate(rows)
@@ -69,6 +73,7 @@ func NewHandler(read func(context.Context) ([]Row, error)) http.Handler {
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		writeJSON(w, map[string][]Row{"rows": rows})
+		// jscpd:ignore-start
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -83,6 +88,7 @@ func NewHandler(read func(context.Context) ([]Row, error)) http.Handler {
 		}
 		mux.ServeHTTP(w, r)
 	})
+	// jscpd:ignore-end
 }
 
 // validate refuses a result outside the published contract instead of shortening it silently.

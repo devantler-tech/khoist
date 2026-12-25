@@ -2,35 +2,23 @@ package dataspace_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 
 	datav1 "github.com/devantler-tech/khoist/api/v1alpha1"
 	"github.com/devantler-tech/khoist/internal/catalog"
+	"github.com/devantler-tech/khoist/internal/catalog/catalogtest"
 	"github.com/devantler-tech/khoist/internal/dataspace"
-	"k8s.io/apimachinery/pkg/runtime"
-	"sigs.k8s.io/controller-runtime/pkg/client/fake"
-	"sigs.k8s.io/yaml"
 )
 
 // TestControllerSnapshotToProviderCatalog crosses the real producer/consumer
 // boundary so a hand-authored JSON fixture cannot conceal profile drift.
 func TestControllerSnapshotToProviderCatalog(t *testing.T) {
 	t.Parallel()
-	b, err := os.ReadFile("../../docs/examples/dcat-product.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var product datav1.DataProduct
-	if err := yaml.Unmarshal(b, &product); err != nil {
-		t.Fatal(err)
-	}
+	product := harbourProduct(t)
 	controllerRoundTrip(t, &product, "urn:example:controller-catalog", http.StatusOK)
 	t.Run("deliberate replacement scalar", func(t *testing.T) {
 		changed := product.DeepCopy()
@@ -80,26 +68,7 @@ func TestControllerSnapshotToProviderCatalog(t *testing.T) {
 
 func controllerRoundTrip(t *testing.T, product *datav1.DataProduct, id string, wantStatus int) {
 	t.Helper()
-	scheme := runtime.NewScheme()
-	if err := datav1.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(product).Build()
-	handler, err := catalog.NewHandler(
-		reader,
-		catalog.Options{
-			ID:      id,
-			Enabled: func(context.Context) bool { return true },
-		},
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	response := httptest.NewRecorder()
-	handler.ServeHTTP(
-		response,
-		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/catalog", nil),
-	)
+	response := catalogtest.Get(t, id, product)
 	if response.Code != wantStatus {
 		t.Fatalf("producer failed: %s", response.Body)
 	}
@@ -133,13 +102,7 @@ func controllerRoundTrip(t *testing.T, product *datav1.DataProduct, id string, w
 		[]byte("urn:example:observations"),
 		[]byte(source.Datasets[0].Distributions[0].ID),
 	)
-	result, err := dataspace.Export(
-		bytes.NewReader(response.Body.Bytes()),
-		bytes.NewReader(bindings),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	result := export(t, response.Body.Bytes(), bindings)
 	if !bytes.Contains(result, []byte(product.Spec.ID)) ||
 		!bytes.Contains(result, []byte(product.Spec.Description)) {
 		t.Fatal("real publisher metadata was not preserved")

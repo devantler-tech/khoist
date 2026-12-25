@@ -12,14 +12,19 @@ import (
 	data "github.com/devantler-tech/khoist/api/v1alpha1"
 )
 
-// selected evaluates explicit in-memory sources as a v2 bundle for regression fixtures.
-func selected(t *testing.T, sources ...string) BundleReport {
-	t.Helper()
+// sourceReaders opens each in-memory source once.
+func sourceReaders(sources []string) []io.Reader {
 	readers := make([]io.Reader, 0, len(sources))
 	for _, source := range sources {
 		readers = append(readers, strings.NewReader(source))
 	}
-	return CheckBundle(context.Background(), readers, "")
+	return readers
+}
+
+// selected evaluates explicit in-memory sources as a v2 bundle for regression fixtures.
+func selected(t *testing.T, sources ...string) BundleReport {
+	t.Helper()
+	return CheckBundle(context.Background(), sourceReaders(sources), "")
 }
 
 // richCode locates an expected public finding and fails when validation omits it.

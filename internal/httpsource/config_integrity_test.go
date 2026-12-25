@@ -25,14 +25,7 @@ func TestSourceConfigRejectsAmbiguousDeclarations(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			var calls atomic.Int32
-			source := httptest.NewTLSServer(
-				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					calls.Add(1)
-					writeTestJSON(w, `{"ok":true}`)
-				}),
-			)
-			defer source.Close()
+			source, calls := countingSource(t, `{"ok":true}`)
 			service, path := fixture(t, source)
 			endpoint := source.URL + "/export"
 			if test.name == "empty-fragment" {
@@ -155,12 +148,7 @@ func TestCancelledQueryPreservesCompletedSourceHealth(t *testing.T) {
 	phase.Store(1)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	done := make(chan struct{})
-	go func() {
-		service.PublicHandler().
-			ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/data", nil))
-		close(done)
-	}()
+	done := startQuery(ctx, service)
 	select {
 	case <-started:
 	case <-time.After(time.Second):

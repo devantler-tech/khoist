@@ -39,7 +39,7 @@ func TestConsumesNamedHarbourOutput(t *testing.T) {
 	}))
 	defer server.Close()
 	endpoint := server.URL + "/api/observations"
-	descriptor := exportedDescriptor(t, endpoint)
+	descriptor := exportedDescriptor(t.Context(), t, endpoint)
 	items, err := consume(
 		context.Background(),
 		bytes.NewReader(descriptor),
@@ -69,7 +69,7 @@ func TestInvalidSelectionMakesNoRequest(t *testing.T) {
 	}))
 	defer server.Close()
 	endpoint := server.URL + "/api/observations"
-	original := exportedDescriptor(t, endpoint)
+	original := exportedDescriptor(t.Context(), t, endpoint)
 	var descriptor map[string]json.RawMessage
 	if err := json.Unmarshal(original, &descriptor); err != nil {
 		t.Fatal(err)
@@ -189,7 +189,7 @@ func TestRedirectsAndCookiesStayWithCaller(t *testing.T) {
 	client.CheckRedirect = callerPolicy
 	items, err := consume(
 		context.Background(),
-		bytes.NewReader(exportedDescriptor(t, endpoint)),
+		bytes.NewReader(exportedDescriptor(t.Context(), t, endpoint)),
 		"observations",
 		endpoint,
 		"",
@@ -277,12 +277,10 @@ func TestRejectsIncompleteAndInvalidResponses(t *testing.T) {
 				}),
 			)
 			defer server.Close()
-			endpoint := server.URL + "/api/observations"
-			items, err := consume(
+			items, err := consumeObservations(
 				context.Background(),
-				bytes.NewReader(exportedDescriptor(t, endpoint)),
-				"observations",
-				endpoint,
+				t,
+				server,
 				"nordhavn",
 				server.Client(),
 			)
@@ -313,7 +311,6 @@ func TestCancellationAndTLSFailure(t *testing.T) {
 				}),
 			)
 			defer server.Close()
-			endpoint := server.URL + "/api/observations"
 			client := server.Client()
 			want := errQuery
 			if phase == "body" {
@@ -329,14 +326,7 @@ func TestCancellationAndTLSFailure(t *testing.T) {
 				}()
 			}
 			start := time.Now()
-			items, err := consume(
-				ctx,
-				bytes.NewReader(exportedDescriptor(t, endpoint)),
-				"observations",
-				endpoint,
-				"",
-				client,
-			)
+			items, err := consumeObservations(ctx, t, server, "", client)
 			if !errors.Is(err, want) || items != nil || time.Since(start) > time.Second {
 				t.Fatal("cancelled query did not stop promptly")
 			}
@@ -346,18 +336,24 @@ func TestCancellationAndTLSFailure(t *testing.T) {
 		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) }),
 	)
 	defer server.Close()
-	endpoint := server.URL + "/api/observations"
-	items, err := consume(
-		context.Background(),
-		bytes.NewReader(exportedDescriptor(t, endpoint)),
-		"observations",
-		endpoint,
-		"",
-		http.DefaultClient,
-	)
+	items, err := consumeObservations(context.Background(), t, server, "", http.DefaultClient)
 	if !errors.Is(err, errQuery) || items != nil {
 		t.Fatal("untrusted TLS certificate was accepted")
 	}
+}
+
+// consumeObservations approves and queries the observations output that server publishes.
+func consumeObservations(
+	ctx context.Context,
+	t *testing.T,
+	server *httptest.Server,
+	station string,
+	client *http.Client,
+) ([]observation, error) {
+	t.Helper()
+	endpoint := server.URL + "/api/observations"
+	descriptor := bytes.NewReader(exportedDescriptor(ctx, t, endpoint))
+	return consume(ctx, descriptor, "observations", endpoint, station, client)
 }
 
 type partialReader struct{ data []byte }
@@ -401,7 +397,7 @@ func (reader *partialReader) Read(out []byte) (int, error) {
 // TestPartialDescriptorReadPublishesNothing rejects failed reads and trailing or oversized data.
 func TestPartialDescriptorReadPublishesNothing(t *testing.T) {
 	endpoint := "https://api.example/api/observations"
-	data := exportedDescriptor(t, endpoint)
+	data := exportedDescriptor(t.Context(), t, endpoint)
 	result, err := selectOutput(&partialReader{data: data}, "observations", endpoint)
 	if !errors.Is(err, errDescriptor) || result != "" {
 		t.Fatal("partial read accepted valid prefix")
@@ -421,7 +417,7 @@ func TestPartialDescriptorReadPublishesNothing(t *testing.T) {
 // Go's default decoder folds field names; a public interface has exact JSON names.
 func TestRejectsNonPublicFieldNames(t *testing.T) {
 	endpoint := "https://api.example/api/observations"
-	data := string(exportedDescriptor(t, endpoint))
+	data := string(exportedDescriptor(t.Context(), t, endpoint))
 	for _, invalid := range []string{
 		strings.Replace(data, `"apiVersion"`, `"APIVersion"`, 1),
 		strings.Replace(data, `"outputs"`, `"Outputs"`, 1),
@@ -442,7 +438,7 @@ func TestRejectsNonPublicFieldNames(t *testing.T) {
 // TestRejectsAmbiguousEndpointAuthorities refuses alternate host and invalid port spellings.
 func TestRejectsAmbiguousEndpointAuthorities(t *testing.T) {
 	valid := "https://api.example/api/observations"
-	data := string(exportedDescriptor(t, valid))
+	data := string(exportedDescriptor(t.Context(), t, valid))
 	for _, endpoint := range []string{"https://api.example:/api/observations", "https://api.example:0/api/observations", "https://api.example:65536/api/observations", "https://127.1/api/observations"} {
 		input := strings.Replace(data, valid, endpoint, 1)
 		if selected, err := selectOutput(
@@ -468,7 +464,7 @@ func TestQueryBindingMakesNoAlteredRequest(t *testing.T) {
 		endpoint := server.URL + "/api/observations" + query
 		items, err := consume(
 			context.Background(),
-			bytes.NewReader(exportedDescriptor(t, endpoint)),
+			bytes.NewReader(exportedDescriptor(t.Context(), t, endpoint)),
 			"observations",
 			endpoint,
 			"nordhavn",
@@ -493,15 +489,7 @@ func TestRecordBudgetAndPartialHTTPResponse(t *testing.T) {
 				}),
 			)
 			defer server.Close()
-			endpoint := server.URL + "/api/observations"
-			items, err := consume(
-				context.Background(),
-				bytes.NewReader(exportedDescriptor(t, endpoint)),
-				"observations",
-				endpoint,
-				"",
-				server.Client(),
-			)
+			items, err := consumeObservations(context.Background(), t, server, "", server.Client())
 			if count == 64 && (err != nil || len(items) != 64) {
 				t.Fatal("valid boundary rejected")
 			}
@@ -516,15 +504,7 @@ func TestRecordBudgetAndPartialHTTPResponse(t *testing.T) {
 		_, _ = io.WriteString(w, `{"items":[`+record+`]}`)
 	}))
 	defer server.Close()
-	endpoint := server.URL + "/api/observations"
-	items, err := consume(
-		context.Background(),
-		bytes.NewReader(exportedDescriptor(t, endpoint)),
-		"observations",
-		endpoint,
-		"",
-		server.Client(),
-	)
+	items, err := consumeObservations(context.Background(), t, server, "", server.Client())
 	if !errors.Is(err, errResponse) || items != nil {
 		t.Fatal("complete JSON prefix from an incomplete HTTP response was accepted")
 	}
@@ -536,7 +516,7 @@ func TestCommandUsesRegularDescriptorAndPublishesValidatedJSON(t *testing.T) {
 	defer server.Close()
 	endpoint := server.URL + "/api/observations"
 	path := filepath.Join(t.TempDir(), "descriptor.json")
-	if err := os.WriteFile(path, exportedDescriptor(t, endpoint), 0o600); err != nil {
+	if err := os.WriteFile(path, exportedDescriptor(t.Context(), t, endpoint), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	args := []string{
@@ -571,7 +551,7 @@ func TestCommandUsesRegularDescriptorAndPublishesValidatedJSON(t *testing.T) {
 }
 
 // The descriptor is produced by the real registry from metadata, rather than a client-shaped fixture.
-func exportedDescriptor(t *testing.T, endpoint string) []byte {
+func exportedDescriptor(ctx context.Context, t *testing.T, endpoint string) []byte {
 	t.Helper()
 	scheme := runtime.NewScheme()
 	if err := datav1alpha1.AddToScheme(scheme); err != nil {
@@ -623,7 +603,7 @@ func exportedDescriptor(t *testing.T, endpoint string) []byte {
 	handler.ServeHTTP(
 		response,
 		httptest.NewRequestWithContext(
-			context.Background(),
+			ctx,
 			http.MethodGet,
 			"https://registry.example/api/v2/products/products/harbour-observations",
 			nil,
