@@ -10,6 +10,16 @@ import (
 	"time"
 )
 
+// bodyServer answers every request with one fixed successful body.
+func bodyServer(t *testing.T, body string) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, body)
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
 func TestIdleServesOnlyHealthAndStopsOnCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	finished := make(chan error, 1)
@@ -155,12 +165,7 @@ func TestProbeChecksResponseAndBounds(t *testing.T) {
 		{"oversized", strings.Repeat("x", (1<<20)+1), nil, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			server := httptest.NewServer(
-				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					_, _ = io.WriteString(w, test.body)
-				}),
-			)
-			t.Cleanup(server.Close)
+			server := bodyServer(t, test.body)
 			args := append([]string{"--url", server.URL, "--want-status", "200"}, test.args...)
 			if err := probe(t.Context(), args); (err != nil) != test.wantError {
 				t.Fatalf("probe error = %v, want error %t", err, test.wantError)

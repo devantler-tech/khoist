@@ -1,9 +1,6 @@
 package main
 
 import (
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 )
 
@@ -25,12 +22,7 @@ func TestProbeRequiresExactRegistryAbsence(t *testing.T) {
 		{"null product", `{"products":[null]}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(
-				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					_, _ = io.WriteString(w, tc.body)
-				}),
-			)
-			t.Cleanup(server.Close)
+			server := bodyServer(t, tc.body)
 			err := probe(
 				t.Context(),
 				[]string{"--url", server.URL, "--registry-absent", "products/existing-export"},

@@ -37,38 +37,7 @@ engine_existing_crd=$(kubectl --request-timeout=15s get crd clusters.postgresql.
 	echo 'engine acceptance requires the preceding examples to have been removed' >&2
 	exit 1
 }
-cat <<'YAML' | kubectl --request-timeout=15s apply -f -
-apiVersion: apiextensions.k8s.io/v1
-kind: CustomResourceDefinition
-metadata:
-  name: clusters.postgresql.cnpg.io
-  labels:
-    data.devantler.tech/test-fixture: engine-provider
-spec:
-  group: postgresql.cnpg.io
-  names:
-    kind: Cluster
-    plural: clusters
-    singular: cluster
-  scope: Namespaced
-  versions:
-    - name: v1
-      served: true
-      storage: true
-      subresources:
-        status: {}
-      schema:
-        openAPIV3Schema:
-          type: object
-          properties:
-            spec:
-              type: object
-              x-kubernetes-preserve-unknown-fields: true
-            status:
-              type: object
-              x-kubernetes-preserve-unknown-fields: true
-YAML
-kubectl --request-timeout=0 wait crd/clusters.postgresql.cnpg.io --for=condition=Established --timeout=30s
+engine_install_fixture_api engine-provider postgresql.cnpg.io Cluster clusters cluster
 engine_crd_uid=$(kubectl --request-timeout=15s get crd clusters.postgresql.cnpg.io -o jsonpath='{.metadata.uid}')
 cat >"$engine_cluster_file" <<'YAML'
 apiVersion: postgresql.cnpg.io/v1

@@ -74,9 +74,7 @@ func changeADRFixture(t *testing.T, repo, path, mode string) []string {
 	write(t, repo, path, "# New decision\n\nA bounded prose decision.\n")
 	switch mode {
 	case "delete":
-		if err := os.Remove(p); err != nil {
-			t.Fatal(err)
-		}
+		removeFile(t, p)
 	case "rename":
 		if err := os.Rename(filepath.Join(repo, existing), p); err != nil {
 			t.Fatal(err)
@@ -90,12 +88,7 @@ func changeADRFixture(t *testing.T, repo, path, mode string) []string {
 		write(t, repo, second, "# Another decision\n")
 		paths = append(paths, second)
 	case "symlink":
-		if err := os.Remove(p); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Symlink("../../go.mod", p); err != nil {
-			t.Fatal(err)
-		}
+		replaceWithSymlink(t, p)
 	case "oversized":
 		write(t, repo, path, strings.Repeat("a", 1024*1024+1))
 	case "binary":

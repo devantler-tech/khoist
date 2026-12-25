@@ -28,6 +28,15 @@ capture_controller_logs() {
 	kube logs -l app.kubernetes.io/instance=dpc --all-containers=true --prefix=true --tail=-1 >>"${test_dir?}/controller.log"
 }
 
+# set_controller_gate changes one controller gate, then forwards the registry of the new rollout.
+set_controller_gate() {
+	local gate=$1 enabled=$2
+	capture_controller_logs
+	kube set env deployment/dpc "$gate=$enabled" >/dev/null
+	bounded kubectl --request-timeout=0 -n products rollout status deployment/dpc --timeout="$(remaining)s"
+	forward_registry
+}
+
 # registry_empty requires the removed descriptor to disappear from the served registry.
 registry_empty() {
 	kill -0 "$registry_forward_pid" 2>/dev/null || return 1

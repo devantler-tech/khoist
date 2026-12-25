@@ -31,38 +31,7 @@ graph_existing_crd=$(kubectl --request-timeout=15s get crd arangodeployments.dat
 	echo 'preceding products must be removed' >&2
 	exit 1
 }
-cat <<'YAML' | kubectl --request-timeout=15s apply -f -
-apiVersion: apiextensions.k8s.io/v1
-kind: CustomResourceDefinition
-metadata:
-  name: arangodeployments.database.arangodb.com
-  labels:
-    data.devantler.tech/test-fixture: graph-provider
-spec:
-  group: database.arangodb.com
-  names:
-    kind: ArangoDeployment
-    plural: arangodeployments
-    singular: arangodeployment
-  scope: Namespaced
-  versions:
-    - name: v1
-      served: true
-      storage: true
-      subresources:
-        status: {}
-      schema:
-        openAPIV3Schema:
-          type: object
-          properties:
-            spec:
-              type: object
-              x-kubernetes-preserve-unknown-fields: true
-            status:
-              type: object
-              x-kubernetes-preserve-unknown-fields: true
-YAML
-kubectl --request-timeout=0 wait crd/arangodeployments.database.arangodb.com --for=condition=Established --timeout=30s
+engine_install_fixture_api graph-provider database.arangodb.com ArangoDeployment arangodeployments arangodeployment
 graph_crd_uid=$(kubectl --request-timeout=15s get crd arangodeployments.database.arangodb.com -o jsonpath='{.metadata.uid}')
 jq 'del(.metadata.uid,.metadata.generation,.status)' "$graph_fixture" >"$graph_source_file"
 yq -o=json "$repo_root/docs/examples/graph-provider-product.yaml" >"$engine_product_file"
