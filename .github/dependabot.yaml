@@ -15,7 +15,9 @@ updates:
         - "github.com/devantler-tech/*"
 
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: daily
     cooldown:

@@ -79,6 +79,8 @@ jobs:
 
       - name: Resolve and require exact tagged signing workflow
         id: identity
+        # Each check names its own inputs, so neither depends on another step.
+        # jscpd:ignore-start
         env:
           REPOSITORY: ${{ github.repository }}
           REPOSITORY_ID: ${{ github.repository_id }}
@@ -88,6 +90,7 @@ jobs:
           SOURCE_SHA: ${{ github.sha }}
           WORKFLOW_REF: ${{ github.workflow_ref }}
           WORKFLOW_SHA: ${{ github.workflow_sha }}
+        # jscpd:ignore-end
         run: |
           set -euo pipefail
           token=$(curl --fail --silent --show-error --max-time 10 \

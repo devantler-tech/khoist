@@ -1,0 +1,18 @@
+---
+name: Install verified KSail
+description: Download the pinned KSail release, check its checksum and add it to the path.
+runs:
+  using: composite
+  steps:
+    - name: Install verified KSail
+      shell: bash
+      run: |
+        curl --fail --location --retry 3 --max-time 180 \
+          --output "$RUNNER_TEMP/ksail.tar.gz" \
+          https://github.com/devantler-tech/ksail/releases/download/v7.182.6/ksail_7.182.6_linux_amd64.tar.gz
+        printf '%s  %s\n' \
+          4c1b561c0f4c5cedb3cad5e91a518ccee25d0ced083ce65b290b1c675013d510 \
+          "$RUNNER_TEMP/ksail.tar.gz" | sha256sum --check -
+        mkdir "$RUNNER_TEMP/ksail-bin"
+        tar -xzf "$RUNNER_TEMP/ksail.tar.gz" -C "$RUNNER_TEMP/ksail-bin" ksail
+        echo "$RUNNER_TEMP/ksail-bin" >> "$GITHUB_PATH"
