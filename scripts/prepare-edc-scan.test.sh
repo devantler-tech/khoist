@@ -87,6 +87,14 @@ done
 [[ ${repository:?} == "$SCAN_FIXTURE/work/repository" && -f $settings ]]
 grep -F "<localRepository>$repository</localRepository>" "$settings" >/dev/null
 mkdir -p "$repository/org/example" "${libraries:?}"
+# Each source must start clean, and only Maven Central then Google's copy may supply libraries.
+[[ -z $(ls -A "$libraries") ]] || exit 9
+source=$(sed -n 's#.*<url>\(.*\)</url>.*#\1#p' "$settings")
+printf '%s\n' "$source" >>"$SCAN_FIXTURE/sources"
+if [[ $SCAN_CASE == central_refused && $source == https://repo.maven.apache.org/maven2 ]]; then
+ touch "$libraries/partial.jar"
+ exit 1
+fi
 printf '<project/>\n' >"$repository/org/example/fixture.pom"
 cp "$SCAN_FIXTURE/fixture.jar" "$libraries/fixture.jar"
 [[ $SCAN_CASE != maven ]] || exit 7
@@ -99,9 +107,12 @@ run_hook() (
 	cd "$scratch/repo"
 	bash -c 'eval "$1" || exit $?; printf "%s\n" "${MAVEN_HOME:?}"' cache-hook "$hook"
 )
+central=https://repo.maven.apache.org/maven2
+both_sources=$central$'\n'https://maven-central.storage-download.googleapis.com/maven2
 for failure in download checksum fallback_checksum maven artifacts; do
 	result=0
 	: >"$scratch/downloads"
+	: >"$scratch/sources"
 	SCAN_CASE=$failure SCAN_FIXTURE=$scratch PATH="$scratch/bin:$PATH" \
 		run_hook >"$scratch/output" 2>"$scratch/error" || result=$?
 	[[ $result != 0 && ! -s $scratch/output && ! -e $scratch/work ]] ||
@@ -111,6 +122,11 @@ for failure in download checksum fallback_checksum maven artifacts; do
 		[[ $(cat "$scratch/downloads") == $'central\narchive' ]] || fail "$failure must try both sources in order"
 		;;
 	*) [[ $(cat "$scratch/downloads") == central ]] || fail "$failure must stop after the primary download" ;;
+	esac
+	case $failure in
+	maven) [[ $(cat "$scratch/sources") == "$both_sources" ]] || fail 'libraries must be tried from both sources in order' ;;
+	artifacts) [[ $(cat "$scratch/sources") == "$central" ]] || fail 'a wrong library must not be replaced from another source' ;;
+	*) [[ ! -s $scratch/sources ]] || fail "$failure must stop before resolving libraries" ;;
 	esac
 done
 : >"$scratch/downloads"
@@ -132,4 +148,13 @@ SCAN_CASE=rate_limit SCAN_FIXTURE=$scratch PATH="$scratch/bin:$PATH" \
 [[ $(cat "$scratch/downloads") == $'central\narchive' &&
 $(cat "$scratch/output") == "$scratch/work/apache-maven-3.10.0" &&
 -f $scratch/work/repository/org/example/fixture.pom ]] || fail 'the fallback must publish the same verified cache'
+rm -rf "$scratch/work"
+: >"$scratch/sources"
+SCAN_CASE=central_refused SCAN_FIXTURE=$scratch PATH="$scratch/bin:$PATH" \
+	run_hook >"$scratch/output" 2>"$scratch/error" || {
+	cat "$scratch/error" >&2
+	fail "Google's copy must recover refused EDC libraries"
+}
+[[ $(cat "$scratch/sources") == "$both_sources" &&
+$(cat "$scratch/output") == "$scratch/work/apache-maven-3.10.0" ]] || fail 'the second source must publish the same verified cache'
 printf '%s\n' 'PASS: scanner cache uses an official fallback and publishes only after complete verified preparation'
