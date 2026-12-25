@@ -144,6 +144,13 @@ helm install data-product-controller \
   --wait
 ```
 
+If this first install fails, for example because an image downloads slowly, remove the failed attempt and
+run the command again:
+
+```bash
+helm uninstall data-product-controller --namespace data-product-system
+```
+
 Then open the registry on your own machine at `http://127.0.0.1:8081`:
 
 ```bash
