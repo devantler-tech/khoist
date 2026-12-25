@@ -141,25 +141,34 @@ func registryIdentity(identity string) bool {
 		!strings.HasPrefix(identity, "/") && !strings.HasSuffix(identity, "/")
 }
 
-// verifyRegistryAbsent requires a valid bounded inventory whose complete identities exclude the selected product.
-func verifyRegistryAbsent(body []byte, identity string) error {
+// registryProducts strictly decodes one present, bounded inventory into the fields its caller checks.
+func registryProducts[T any](body []byte, invalid string) ([]T, error) {
 	if err := registryJSON(body); err != nil {
-		return err
+		return nil, err
 	}
 	var response struct {
-		Products *[]struct {
-			Namespace string `json:"namespace"`
-			Name      string `json:"name"`
-		} `json:"products"`
+		Products *[]T `json:"products"`
 	}
 	if err := json.Unmarshal(
 		body,
 		&response,
 	); err != nil || response.Products == nil ||
 		len(*response.Products) > 256 {
-		return errors.New("registry absence response unavailable or invalid")
+		return nil, errors.New(invalid)
 	}
-	for _, product := range *response.Products {
+	return *response.Products, nil
+}
+
+// verifyRegistryAbsent requires a valid bounded inventory whose complete identities exclude the selected product.
+func verifyRegistryAbsent(body []byte, identity string) error {
+	products, err := registryProducts[struct {
+		Namespace string `json:"namespace"`
+		Name      string `json:"name"`
+	}](body, "registry absence response unavailable or invalid")
+	if err != nil {
+		return err
+	}
+	for _, product := range products {
 		if product.Namespace == "" || product.Name == "" ||
 			!registryIdentity(product.Namespace+"/"+product.Name) {
 			return errors.New("registry product identity unavailable")
@@ -173,28 +182,19 @@ func verifyRegistryAbsent(body []byte, identity string) error {
 
 // verifyRegistryProduct requires exactly one selected descriptor with matching readiness and, when supplied, reason.
 func verifyRegistryProduct(body []byte, identity string, ready bool, reason string) error {
-	if err := registryJSON(body); err != nil {
+	products, err := registryProducts[struct {
+		Namespace string `json:"namespace"`
+		Name      string `json:"name"`
+		Ready     *bool  `json:"ready"`
+		Readiness struct {
+			Reason string `json:"reason"`
+		} `json:"readiness"`
+	}](body, "registry response unavailable or invalid")
+	if err != nil {
 		return err
 	}
-	var response struct {
-		Products *[]struct {
-			Namespace string `json:"namespace"`
-			Name      string `json:"name"`
-			Ready     *bool  `json:"ready"`
-			Readiness struct {
-				Reason string `json:"reason"`
-			} `json:"readiness"`
-		} `json:"products"`
-	}
-	if err := json.Unmarshal(
-		body,
-		&response,
-	); err != nil || response.Products == nil ||
-		len(*response.Products) > 256 {
-		return errors.New("registry response unavailable or invalid")
-	}
 	matches := 0
-	for _, product := range *response.Products {
+	for _, product := range products {
 		if product.Namespace+"/"+product.Name != identity {
 			continue
 		}

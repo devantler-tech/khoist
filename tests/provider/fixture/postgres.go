@@ -7,12 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
-	"os/signal"
 	"reflect"
-	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -293,13 +290,8 @@ func postgresProbe(model, mode string) error {
 	if err != nil {
 		return err
 	}
-	transport := probeTransport(ca)
-	defer transport.CloseIdleConnections()
-	client := &http.Client{
-		Transport:     transport,
-		Timeout:       8 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
+	client := probeClient(ca)
+	defer client.CloseIdleConnections()
 	response, err := client.Get(postgresQueryBase(model) + path)
 	if err != nil {
 		if mode == "denied" && networkDenial(err) {
@@ -317,12 +309,9 @@ func postgresProbe(model, mode string) error {
 		}
 		return errors.New("source outage was not reported")
 	}
-	if response.StatusCode != http.StatusOK {
-		return errors.New("published query unavailable")
-	}
-	body, err := io.ReadAll(io.LimitReader(response.Body, 16385))
-	if err != nil || len(body) > 16384 {
-		return errors.New("invalid query response size")
+	body, err := queryBody(response)
+	if err != nil {
+		return err
 	}
 	if mode == "contract" {
 		var contract struct {
@@ -375,32 +364,10 @@ func postgresRun(mode string) error {
 	case "postgres-probe":
 		return postgresProbe(model, probeMode)
 	case "postgres-serve":
-		server := &http.Server{
-			Addr: ":8443",
-			Handler: postgresQueryHandler(
-				model,
-				func(ctx context.Context) ([]postgresRecord, error) { return readPostgres(ctx, model) },
-			),
-			ReadHeaderTimeout: 3 * time.Second,
-			ReadTimeout:       5 * time.Second,
-			WriteTimeout:      8 * time.Second,
-			IdleTimeout:       10 * time.Second,
-			MaxHeaderBytes:    8192,
-			TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS13},
-		}
-		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-		defer stop()
-		go func() {
-			<-ctx.Done()
-			shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			defer cancel()
-			_ = server.Shutdown(shutdown)
-		}()
-		err := server.ListenAndServeTLS("/query-tls/tls.crt", "/query-tls/tls.key")
-		if errors.Is(err, http.ErrServerClosed) {
-			return nil
-		}
-		return err
+		return serveQueries(postgresQueryHandler(
+			model,
+			func(ctx context.Context) ([]postgresRecord, error) { return readPostgres(ctx, model) },
+		), tls.VersionTLS13)
 	default:
 		return errors.New("unsupported PostgreSQL mode")
 	}

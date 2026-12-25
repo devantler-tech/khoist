@@ -62,6 +62,44 @@ engine_delete() {
 	((remaining <= 20)) || remaining=20
 	kube delete "$@" --wait=true --timeout="${remaining}s"
 }
+
+# Serve one synthetic operator API in the disposable cluster, labeled with its owning fixture.
+engine_install_fixture_api() {
+	local fixture=$1 group=$2 kind=$3 plural=$4 singular=$5
+	cat <<YAML | kubectl --request-timeout=15s apply -f -
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: $plural.$group
+  labels:
+    data.devantler.tech/test-fixture: $fixture
+spec:
+  group: $group
+  names:
+    kind: $kind
+    plural: $plural
+    singular: $singular
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              x-kubernetes-preserve-unknown-fields: true
+            status:
+              type: object
+              x-kubernetes-preserve-unknown-fields: true
+YAML
+	kubectl --request-timeout=0 wait "crd/$plural.$group" --for=condition=Established --timeout=30s
+}
+
 # Count server-side schema rejection only; transport and authorization errors must fail acceptance.
 engine_reject() {
 	local description=$1 filter=$2

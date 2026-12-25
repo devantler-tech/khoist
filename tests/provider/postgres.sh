@@ -2,12 +2,7 @@
 set -euo pipefail
 
 repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
-for command in ksail docker kubectl helm jq yq openssl timeout curl cosign; do
-	command -v "$command" >/dev/null || {
-		echo "missing prerequisite: $command" >&2
-		exit 1
-	}
-done
+source "$repo_root/tests/provider/prerequisites.sh"
 provider_name=postgres
 product_name=warehouse-product
 product_id=urn:example:warehouse
@@ -350,19 +345,13 @@ phase 'independent gates and descriptor deletion retain the data plane' 240
 for gate in PROVISIONED_SOURCES_ENABLED ENGINE_PROVIDERS_ENABLED; do
 	reason=SourceFeatureDisabled
 	[[ $gate != ENGINE_PROVIDERS_ENABLED ]] || reason=EngineProviderFeatureDisabled
-	capture_controller_logs
-	kube set env deployment/dpc "$gate=false" >/dev/null
-	bounded kubectl --request-timeout=0 -n products rollout status deployment/dpc --timeout="$(remaining)s"
-	forward_registry
+	set_controller_gate "$gate" false
 	wait_for 'disabled gate withdraws the complete current matrix' matrix_ready False "$reason"
 	before=$(audit_reads)
 	bounded sleep 35
 	[[ $before == "$(audit_reads)" ]]
 	query_all
-	capture_controller_logs
-	kube set env deployment/dpc "$gate=true" >/dev/null
-	bounded kubectl --request-timeout=0 -n products rollout status deployment/dpc --timeout="$(remaining)s"
-	forward_registry
+	set_controller_gate "$gate" true
 	wait_for 'restored gate republishes every current source' matrix_ready True SourceReady
 done
 before_delete=$(retained_identities)

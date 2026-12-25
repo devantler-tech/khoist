@@ -42,6 +42,7 @@ const dependencyTrace = DataProductLineage.create({
     const [namespace, name] = key.split("/");
     return productURL({namespace, name}).href;
   },
+  boundedJSON,
 });
 let continuation = "";
 let catalogNamespace = "";
