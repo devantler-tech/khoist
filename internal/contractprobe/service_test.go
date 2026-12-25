@@ -132,7 +132,7 @@ func TestProbeOpenFeatureAndRequestBoundary(t *testing.T) {
 func TestProbeRejectsUnsafeConfigurationAndTLS(t *testing.T) {
 	t.Parallel()
 	var requests atomic.Int32
-	upstream := contractServer(t)
+	upstream := contractServer(t, &requests)
 	for _, target := range []string{"", "http://example.com/schema", upstream.URL + "?token=sentinel", upstream.URL + "#fragment", "https://user@example.com/schema", "https://", upstream.URL + "?", upstream.URL + "/$(OTHER)"} {
 		service := NewService(target, func(context.Context) bool { return true })
 		response := request(t, service, "GET", "/readyz")
@@ -219,12 +219,12 @@ func TestProbeBoundsConcurrencyAndCancellation(t *testing.T) {
 	}
 }
 
-// contractServer publishes a minimal contract over TLS until the test ends.
-func contractServer(t *testing.T) *httptest.Server {
+// contractServer publishes a minimal contract over TLS until the test ends and counts its requests.
+func contractServer(t *testing.T, requests *atomic.Int32) *httptest.Server {
 	t.Helper()
 	upstream := httptest.NewTLSServer(
 		http.HandlerFunc(
-			func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "contract") },
+			func(w http.ResponseWriter, _ *http.Request) { requests.Add(1); _, _ = io.WriteString(w, "contract") },
 		),
 	)
 	t.Cleanup(upstream.Close)
@@ -266,7 +266,7 @@ func TestProbeIgnoresAmbientProxy(t *testing.T) {
 	t.Setenv("HTTPS_PROXY", proxy.URL)
 	t.Setenv("HTTP_PROXY", proxy.URL)
 	t.Setenv("NO_PROXY", "")
-	upstream := contractServer(t)
+	upstream := contractServer(t, new(atomic.Int32))
 	service := trustedService(t, upstream)
 	service.target = "https://contract.example.test/schema"
 	transport, ok := service.client.Transport.(*http.Transport)
