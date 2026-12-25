@@ -63,3 +63,5 @@ to data and makes no availability claim. Production activation and flag retireme
 are tracked in [#123](https://github.com/devantler-tech/khoist/issues/123).
 
 Engine-specific provisioning, additional source adapters, schema-content compatibility, and data-space exchange remain [roadmap work](https://github.com/devantler-tech/khoist/issues/1).
+
+This sentence contains a delibrate mispeling, and is never merged.
