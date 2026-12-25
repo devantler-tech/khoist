@@ -5,36 +5,57 @@ edc_fixture=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 edc_work=$(mktemp -d)
 trap 'rm -rf "$edc_work"' EXIT
 container=synthetic toolchain=synthetic build_uid=1000 build_gid=1000
+deadline=$((SECONDS + 60))
+edc_source_limit=1
+# shellcheck source=tests/dataspace/edc/deadline.sh
+source "$edc_fixture/deadline.sh"
 # shellcheck source=tests/dataspace/edc/libraries.sh
 source "$edc_fixture/libraries.sh"
 
-# Stand in for the container: refuse the first $refusals sources, leaving a partial file behind.
-bounded() {
-	[[ $1 == docker && " $* " == *" type=bind,src=$edc_work/settings.xml,dst=/fixture/settings.xml,readonly "* ]] || exit 99
-	calls=$((calls + 1))
-	[[ -z $(ls -A "$edc_work/libraries") ]] || exit 98
-	if ((calls <= refusals)); then
-		touch "$edc_work/libraries/partial.jar"
-		return 1
-	fi
-	touch "$edc_work/libraries/complete.jar"
-}
+# Only Docker is replaced; the shared deadline and the limit for each source are real.
+# The first $EDC_TEST_FAILURES sources refuse or stall, leaving a partial file behind.
+mkdir "$edc_work/bin"
+cat >"$edc_work/bin/docker" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $1 == rm ]]; then
+	[[ " $* " == *' --force synthetic '* ]] || exit 99
+	echo removed >>"$EDC_TEST_WORK/calls"
+	exit 0
+fi
+[[ $1 == run && " $* " == *" type=bind,src=$EDC_TEST_WORK/settings.xml,dst=/fixture/settings.xml,readonly "* ]] || exit 99
+[[ -z $(ls -A "$EDC_TEST_WORK/libraries") ]] || exit 98
+echo run >>"$EDC_TEST_WORK/calls"
+if (($(grep -c '^run$' "$EDC_TEST_WORK/calls") <= EDC_TEST_FAILURES)); then
+	touch "$EDC_TEST_WORK/libraries/partial.jar"
+	[[ $EDC_TEST_KIND == refuse ]] && exit 1
+	exec sleep 30
+fi
+touch "$EDC_TEST_WORK/libraries/complete.jar"
+MOCK
+chmod +x "$edc_work/bin/docker"
+PATH="$edc_work/bin:$PATH"
+export EDC_TEST_WORK=$edc_work EDC_TEST_FAILURES EDC_TEST_KIND
 
-# check runs one fetch and compares its result, the sources tried and the settings that were kept.
+# check runs one fetch and compares its result, the Docker calls and the settings that were kept.
 check() {
-	local want_result=$2 want_calls=$3 want_settings=$4 result=0
-	refusals=$1 calls=0
+	local want_result=$3 want_calls=$4 want_settings=$5 result=0
+	EDC_TEST_KIND=$1 EDC_TEST_FAILURES=$2
+	: >"$edc_work/calls"
 	edc_fetch_libraries 2>"$edc_work/log" || result=$?
-	[[ $result == "$want_result" && $calls == "$want_calls" ]] || {
-		echo "after $refusals refusals: result $result after $calls sources" >&2
+	[[ $result == "$want_result" && $(tr '\n' ' ' <"$edc_work/calls") == "$want_calls " ]] || {
+		echo "$EDC_TEST_KIND $EDC_TEST_FAILURES: result $result after $(tr '\n' ' ' <"$edc_work/calls")" >&2
+		cat "$edc_work/log" >&2
 		exit 1
 	}
 	cmp "$edc_work/settings.xml" "$edc_fixture/$want_settings"
 }
-check 0 0 1 settings.xml
-check 1 0 2 settings-fallback.xml
-[[ $(ls -A "$edc_work/libraries") == complete.jar ]]
-check 2 1 2 settings-fallback.xml
+check refuse 0 0 'run' settings.xml
+for kind in refuse stall; do
+	check "$kind" 1 0 'run removed run' settings-fallback.xml
+	[[ $(ls -A "$edc_work/libraries") == complete.jar ]]
+	check "$kind" 2 1 'run removed run removed' settings-fallback.xml
+done
 grep -q 'https://repo.maven.apache.org/maven2<' "$edc_fixture/settings.xml"
 grep -q 'https://maven-central.storage-download.googleapis.com/maven2<' "$edc_fixture/settings-fallback.xml"
-echo 'PASS: a refused Maven Central download starts clean from the second source, and two refusals fail'
+echo 'PASS: a refused or stalled Maven Central download starts clean from the second source, and two failures fail'

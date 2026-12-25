@@ -2,8 +2,11 @@
 # Sourced by the import runner after deadline.sh. The caller verifies every library afterwards.
 : "${edc_work:?}" "${edc_fixture:?}" "${container:?}" "${toolchain:?}" "${build_uid:?}" "${build_gid:?}"
 
-# edc_fetch_libraries fills $edc_work/libraries from Maven Central. Maven already waits and retries
-# when it is refused; when that is not enough, it starts again from Google's copy of Maven Central.
+# This normally takes a few seconds. The limit leaves time for the second source and the import.
+edc_source_limit=${edc_source_limit:-90}
+
+# edc_fetch_libraries fills $edc_work/libraries from Maven Central. When that is refused, or takes
+# longer than its limit, it starts again from Google's copy of Maven Central.
 # The settings that worked stay in $edc_work/settings.xml for the receipt.
 edc_fetch_libraries() {
 	local settings
@@ -14,13 +17,16 @@ edc_fetch_libraries() {
 		chmod 644 "$edc_work/settings.xml" || return 1
 		if edc_resolve; then return 0; fi
 		echo "EDC libraries could not be downloaded with $settings" >&2
+		# A killed client can leave its container running, which would still hold the name.
+		bounded docker rm --force "$container" >/dev/null 2>&1 || true
 	done
 	return 1
 }
 
 # Only this nonroot, resource-bounded phase has network access. No host Maven settings are mounted.
 edc_resolve() {
-	bounded docker run --platform linux/amd64 --pull never --rm --name "$container" --read-only \
+	bounded timeout --signal=TERM --kill-after=5 "$edc_source_limit" \
+		docker run --platform linux/amd64 --pull never --rm --name "$container" --read-only \
 		--cap-drop ALL --security-opt no-new-privileges:true --user "$build_uid:$build_gid" \
 		--memory 768m --cpus 1 --pids-limit 128 --tmpfs /tmp:rw,noexec,nosuid,size=256m \
 		--env MAVEN_CONFIG=/tmp/maven \

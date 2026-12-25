@@ -86,20 +86,33 @@ done
 [[ ${settings:?} == "${global:?}" && ${user_home:?} == "$SCAN_FIXTURE/work/home" ]]
 [[ ${repository:?} == "$SCAN_FIXTURE/work/repository" && -f $settings ]]
 grep -F "<localRepository>$repository</localRepository>" "$settings" >/dev/null
-mkdir -p "$repository/org/example" "${libraries:?}"
 # Each source must start clean, and only Maven Central then Google's copy may supply libraries.
-[[ -z $(ls -A "$libraries") ]] || exit 9
+[[ -z $(ls -A "${libraries:?}") && -z $(ls -A "$repository") ]] || exit 9
+mkdir -p "$repository/org/example"
 source=$(sed -n 's#.*<url>\(.*\)</url>.*#\1#p' "$settings")
 printf '%s\n' "$source" >>"$SCAN_FIXTURE/sources"
-if [[ $SCAN_CASE == central_refused && $source == https://repo.maven.apache.org/maven2 ]]; then
- touch "$libraries/partial.jar"
- exit 1
+if [[ $source == https://repo.maven.apache.org/maven2 ]]; then
+ case $SCAN_CASE in
+ central_refused) touch "$libraries/partial.jar"; exit 1 ;;
+ central_stalled) touch "$libraries/partial.jar"; exec sleep 30 ;;
+ esac
 fi
 printf '<project/>\n' >"$repository/org/example/fixture.pom"
 cp "$SCAN_FIXTURE/fixture.jar" "$libraries/fixture.jar"
 [[ $SCAN_CASE != maven ]] || exit 7
 if [[ $SCAN_CASE == artifacts ]]; then printf 'unexpected\n' >"$libraries/extra.jar"; fi
 MOCK
+# Shorten only Maven Central's own 90-second limit, so a stalled download is quick to test.
+cat >"$scratch/bin/timeout" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $1 == -s && $3 == -k ]] || exit 9
+limit=$5
+if [[ $limit == 90 && $6 == env ]]; then limit=1; fi
+exec "$SCAN_REAL_TIMEOUT" -s "$2" -k "$4" "$limit" "${@:6}"
+MOCK
+SCAN_REAL_TIMEOUT=$(command -v timeout)
+export SCAN_REAL_TIMEOUT
 chmod +x "$scratch/bin/"* "$scratch/archive/apache-maven-3.10.0/bin/mvn"
 tar -czf "$scratch/archive.tar.gz" -C "$scratch/archive" apache-maven-3.10.0
 # Execute the actual configured hook, requiring its published Maven path on success.
@@ -148,13 +161,16 @@ SCAN_CASE=rate_limit SCAN_FIXTURE=$scratch PATH="$scratch/bin:$PATH" \
 [[ $(cat "$scratch/downloads") == $'central\narchive' &&
 $(cat "$scratch/output") == "$scratch/work/apache-maven-3.10.0" &&
 -f $scratch/work/repository/org/example/fixture.pom ]] || fail 'the fallback must publish the same verified cache'
-rm -rf "$scratch/work"
-: >"$scratch/sources"
-SCAN_CASE=central_refused SCAN_FIXTURE=$scratch PATH="$scratch/bin:$PATH" \
-	run_hook >"$scratch/output" 2>"$scratch/error" || {
-	cat "$scratch/error" >&2
-	fail "Google's copy must recover refused EDC libraries"
-}
-[[ $(cat "$scratch/sources") == "$both_sources" &&
-$(cat "$scratch/output") == "$scratch/work/apache-maven-3.10.0" ]] || fail 'the second source must publish the same verified cache'
+for interruption in central_refused central_stalled; do
+	rm -rf "$scratch/work"
+	: >"$scratch/sources"
+	SCAN_CASE=$interruption SCAN_FIXTURE=$scratch PATH="$scratch/bin:$PATH" \
+		run_hook >"$scratch/output" 2>"$scratch/error" || {
+		cat "$scratch/error" >&2
+		fail "Google's copy must recover the EDC libraries: $interruption"
+	}
+	[[ $(cat "$scratch/sources") == "$both_sources" &&
+	$(cat "$scratch/output") == "$scratch/work/apache-maven-3.10.0" ]] ||
+		fail "the second source must publish the same verified cache: $interruption"
+done
 printf '%s\n' 'PASS: scanner cache uses an official fallback and publishes only after complete verified preparation'

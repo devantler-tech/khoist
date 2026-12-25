@@ -14,11 +14,13 @@ printf '{}\n' >"$scratch/catalog.json"
 cp "$scratch/catalog.json" "$scratch/bindings.json"
 cp "$scratch/catalog.json" "$scratch/receipt.json"
 cp "$scratch/catalog.json" "$scratch/release/release.json"
-cp "$fixture/settings.xml" "$scratch/settings.xml"
+cp "$fixture/settings-fallback.xml" "$scratch/settings.xml"
 bounded bash "$fixture/receipt.sh" "$scratch" "$fixture" synthetic-toolchain synthetic-image \
 	>"$scratch/receipt-positive.json"
 jq -e '.version=="edc-import/v1" and (.importer.compiledClassManifestSha256|length)==64' \
 	"$scratch/receipt-positive.json" >/dev/null
+[[ $(jq -r '.importer.settingsSha256' "$scratch/receipt-positive.json") == \
+	$(sha256sum "$scratch/settings.xml" | cut -d ' ' -f 1) ]]
 cat >"$scratch/bin/sha256sum" <<'EOF'
 #!/usr/bin/env bash
 sleep 3

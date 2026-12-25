@@ -34,8 +34,8 @@ The runner uses one immutable official Maven 3.10.0 / Temurin 17 linux/amd64
 toolchain for three separate, nonroot and resource-bounded container phases.
 Only dependency resolution has network access; it uses public Maven Central,
 strict checksum checking and a fresh repository without host Maven settings.
-When Maven Central refuses the download, it starts again from Google's public copy
-(`settings-fallback.xml`).
+When Maven Central refuses the download or takes longer than 90 seconds, it starts
+again from Google's public copy (`settings-fallback.xml`).
 The complete set and bytes of 55 runtime JARs must match `dependencies.sha256`.
 Compilation then runs without networking, with the locked JARs read-only and
 only its output directory writable. The importer runs offline with both JARs
