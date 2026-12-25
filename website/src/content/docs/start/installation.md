@@ -8,38 +8,20 @@ container registry and permission to install the DataProduct CRD and controller 
 The current chart requires Kubernetes **1.35 or newer**. Check the selected release's
 `kubeVersion` before installing; individual source operators have their own supported versions.
 
-## Select and verify a release
+## Install the newest release
 
-Choose a published version from
-[release tags](https://github.com/devantler-tech/khoist/tags).
-From v6.0.2 the chart and controller image are published under the `khoist` package name,
-which the commands on this page use. Releases up to v6.0.1 keep the earlier
-`data-product-controller` name: for one of those, replace `charts/khoist` with
-`charts/data-product-controller` in each command.
-
-The commands below contain placeholders. Replace `<version>` with the chart version
-and `<verified-image-digest>` with the complete controller digest verified for that
-release, including its `sha256:` prefix.
+This is for a first installation. If KHoist is already installed, [upgrade it](/guides/upgrade/) instead.
+For a cluster that others depend on, [choose and verify a release](#choose-and-verify-a-release) first.
 
 ```bash
-helm show chart oci://ghcr.io/devantler-tech/charts/khoist \
-  --version '<version>'
-```
-
-Use the [released artifact verification procedure](https://github.com/devantler-tech/khoist/blob/main/docs/release-acceptance.md)
-before selecting an image digest. Controller images and charts have different signing
-identities; verifying one does not verify the other.
-
-## Install without public routing
-
-```bash
-helm upgrade --install data-product-controller \
+helm install data-product-controller \
   oci://ghcr.io/devantler-tech/charts/khoist \
-  --version '<version>' \
   --namespace data-product-system --create-namespace \
-  --set-string image.digest='<verified-image-digest>' \
   --wait --timeout 5m
 ```
+
+The chart installs the exact controller image that was published with it, so you do not need to look
+up an image digest. The registry has no public address until you add one.
 
 The registry is available by default. Optional observation and discovery capabilities
 remain off unless you explicitly enable them. See [configuration](/reference/configuration/).
@@ -68,6 +50,24 @@ kubectl apply -f https://khoist.devantler.tech/examples/harbour-product.yaml
 and do not open. Remove the example with
 `kubectl --namespace products delete dataproduct harbour-observations`, then
 [publish your own API](/guides/publish-an-api/).
+
+## Choose and verify a release
+
+For a cluster that others depend on, choose the release yourself and check it first.
+Add `--version` to the install command with the number of a
+[release](https://github.com/devantler-tech/khoist/releases), without its `v`: release `v11.5.0` is
+`--version 11.5.0`. To see a chart's details before installing it:
+
+```bash
+helm show chart oci://ghcr.io/devantler-tech/charts/khoist --version 11.5.0
+```
+
+Then follow the [released artifact verification procedure](https://github.com/devantler-tech/khoist/blob/main/docs/release-acceptance.md).
+Controller images and charts have different signing identities; verifying one does not verify the other.
+
+Charts before v11.0.1 name their image by version. To install the image you verified with one of those,
+also set `image.digest` to its complete digest, including the `sha256:` prefix. Releases up to v6.0.1 keep
+the earlier `data-product-controller` name: replace `charts/khoist` with `charts/data-product-controller`.
 
 ## Make the registry public
 

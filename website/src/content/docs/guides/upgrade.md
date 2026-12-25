@@ -36,7 +36,7 @@ That release retains the field so existing declarations can be removed before th
 Helm installs files in `crds/` on first installation. It does not upgrade or delete
 an existing CRD when you upgrade the chart.
 
-After reviewing the selected release's CRD, replace `<version>` and apply it before
+After reviewing the selected release's CRD, replace `<version>` with its number, without the `v`, and apply it before
 upgrading workloads:
 
 ```bash
