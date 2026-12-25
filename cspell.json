@@ -1,5 +1,6 @@
 {
   "version": "0.2",
+  "ignorePaths": ["tests/dataspace/edc/downloads/checksums.sha256"],
   "words": [
     "GOROOT",
     "addext",
@@ -73,6 +74,7 @@
     "crictl",
     "Crossplane",
     "daemonset",
+    "Daether",
     "databaseadmin",
     "databind",
     "DataProduct",

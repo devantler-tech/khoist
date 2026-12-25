@@ -49,6 +49,9 @@ printf '%s  %s\n' \
 scan_run tar -xzf "$scan_work/maven.tar.gz" -C "$scan_work"
 scan_maven="$scan_work/apache-maven-$maven_version"
 mkdir "$scan_work/home"
+# shellcheck source=tests/dataspace/edc/trusted.sh
+source "$repo_root/tests/dataspace/edc/trusted.sh"
+edc_trust "$repo_root/tests/dataspace/edc/downloads"
 # Fill an empty repository and library folder from one source within its own time limit.
 resolve_libraries() {
 	local url=$1 max_time=$2
@@ -69,7 +72,7 @@ EOF
 		"$scan_maven/bin/mvn" -B -ntp -C -Duser.home="$scan_work/home" \
 		-Dmaven.repo.local="$scan_work/repository" \
 		--settings "$scan_maven/conf/settings.xml" --global-settings "$scan_maven/conf/settings.xml" \
-		-f "$repo_root/tests/dataspace/edc/pom.xml" \
+		-f "$repo_root/tests/dataspace/edc/pom.xml" "${edc_trusted_options[@]}" \
 		org.apache.maven.plugins:maven-dependency-plugin:3.9.0:copy-dependencies \
 		-DincludeScope=runtime -DoutputDirectory="$scan_work/libraries" >&2
 }

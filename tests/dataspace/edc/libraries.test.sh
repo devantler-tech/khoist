@@ -19,18 +19,32 @@ cat >"$edc_work/bin/docker" <<'MOCK'
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ $1 == rm ]]; then
-	[[ " $* " == *' --force synthetic '* ]] || exit 99
+	[[ $* == 'rm --force created-id' ]] || exit 99
 	echo removed >>"$EDC_TEST_WORK/calls"
 	exit 0
 fi
+# The first look after a removal still finds the container.
+if [[ $1 == ps ]]; then
+	[[ $* == *' --filter id=created-id' ]] || exit 95
+	[[ $(tail -n 1 "$EDC_TEST_WORK/calls") == removed ]] && echo created-id
+	echo looked >>"$EDC_TEST_WORK/calls"
+	exit 0
+fi
 [[ $1 == run && " $* " == *" type=bind,src=$EDC_TEST_WORK/settings.xml,dst=/fixture/settings.xml,readonly "* ]] || exit 99
+[[ " $* " == *' -Daether.artifactResolver.postProcessor.trustedChecksums.failIfMissing=true '* ]] || exit 97
+[[ " $* " == *" --cidfile $EDC_TEST_WORK/container-id "* && ! -e $EDC_TEST_WORK/container-id ]] || exit 96
 [[ -z $(ls -A "$EDC_TEST_WORK/libraries") ]] || exit 98
 echo run >>"$EDC_TEST_WORK/calls"
 if (($(grep -c '^run$' "$EDC_TEST_WORK/calls") <= EDC_TEST_FAILURES)); then
 	touch "$EDC_TEST_WORK/libraries/partial.jar"
+	# A name that is already taken: no container was created, so none may be removed.
+	[[ $EDC_TEST_KIND == taken ]] && exit 125
+	echo created-id >"$EDC_TEST_WORK/container-id"
 	[[ $EDC_TEST_KIND == refuse ]] && exit 1
 	exec sleep 30
 fi
+# The second source may take longer than Maven Central's limit.
+[[ $EDC_TEST_KIND == slow ]] && sleep 3
 touch "$EDC_TEST_WORK/libraries/complete.jar"
 MOCK
 chmod +x "$edc_work/bin/docker"
@@ -51,11 +65,12 @@ check() {
 	cmp "$edc_work/settings.xml" "$edc_fixture/$want_settings"
 }
 check refuse 0 0 'run' settings.xml
-for kind in refuse stall; do
-	check "$kind" 1 0 'run removed run' settings-fallback.xml
+for kind in refuse slow; do
+	check "$kind" 1 0 'run removed looked looked run' settings-fallback.xml
 	[[ $(ls -A "$edc_work/libraries") == complete.jar ]]
-	check "$kind" 2 1 'run removed run removed' settings-fallback.xml
 done
+check refuse 2 1 'run removed looked looked run removed looked looked' settings-fallback.xml
+check taken 1 0 'run run' settings-fallback.xml
 grep -q 'https://repo.maven.apache.org/maven2<' "$edc_fixture/settings.xml"
 grep -q 'https://maven-central.storage-download.googleapis.com/maven2<' "$edc_fixture/settings-fallback.xml"
 echo 'PASS: a refused or stalled Maven Central download starts clean from the second source, and two failures fail'

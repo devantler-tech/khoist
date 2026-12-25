@@ -15,7 +15,8 @@ trap 'rm -rf "$scratch"' EXIT
 mkdir -p "$scratch/repo/scripts" "$scratch/repo/tests/dataspace/edc" "$scratch/bin" \
 	"$scratch/archive/apache-maven-3.10.0/bin" "$scratch/archive/apache-maven-3.10.0/conf"
 cp "$repo_root/scripts/prepare-edc-scan.sh" "$scratch/repo/scripts/"
-cp "$repo_root/tests/dataspace/edc/artifacts.sh" "$scratch/repo/tests/dataspace/edc/"
+cp "$repo_root/tests/dataspace/edc/artifacts.sh" "$repo_root/tests/dataspace/edc/trusted.sh" \
+	"$scratch/repo/tests/dataspace/edc/"
 printf '<project/>\n' >"$scratch/repo/tests/dataspace/edc/pom.xml"
 printf 'synthetic runtime artifact\n' >"$scratch/fixture.jar"
 printf '%s  fixture.jar\n' "$(sha256sum "$scratch/fixture.jar" | cut -d ' ' -f 1)" \
@@ -79,11 +80,15 @@ while (($#)); do
  --global-settings) global=$2; shift 2 ;;
  -Dmaven.repo.local=*) repository=${1#*=}; shift ;;
  -Duser.home=*) user_home=${1#*=}; shift ;;
+ -Daether.trustedChecksumsSource.summaryFile.basedir=*) trusted=${1#*=}; shift ;;
+ -Daether.artifactResolver.postProcessor.trustedChecksums.failIfMissing=true) strict=true; shift ;;
  -DoutputDirectory=*) libraries=${1#*=}; shift ;;
  *) shift ;;
  esac
 done
 [[ ${settings:?} == "${global:?}" && ${user_home:?} == "$SCAN_FIXTURE/work/home" ]]
+# Maven must check every download, its own plugins included, against the stored list.
+[[ ${strict:-} == true && ${trusted:?} == "$SCAN_FIXTURE/repo/tests/dataspace/edc/downloads" ]] || exit 8
 [[ ${repository:?} == "$SCAN_FIXTURE/work/repository" && -f $settings ]]
 grep -F "<localRepository>$repository</localRepository>" "$settings" >/dev/null
 # Each source must start clean, and only Maven Central then Google's copy may supply libraries.
