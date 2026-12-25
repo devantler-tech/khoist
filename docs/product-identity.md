@@ -25,7 +25,7 @@ name and does not need a duplicate spoken label.
 The core palette is signal orange `#f97316`, pale orange `#fdba74`, warm white
 `#fff8ee`, ink `#101c2a` and slate `#334155`. Interface text continues to use
 the documentation's existing contrast-adjusted light/dark tokens. The wordmark
-uses the existing Bricolage Grotesque heading face; body copy uses Hanken Grotesque.
+uses the existing Bricolage Grotesque heading face; body copy uses the reader's system font.
 Avoid adding decorative motion or changing these assets' colours independently.
 
 ## Artwork provenance

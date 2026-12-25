@@ -44,27 +44,12 @@ export default defineConfig({
               "KHoist: describe, connect and find data products on Kubernetes. A harbour crane lifts three connected blocks.",
           },
         },
-        {
-          tag: "link",
-          attrs: { rel: "preconnect", href: "https://fonts.googleapis.com" },
-        },
-        {
-          tag: "link",
-          attrs: {
-            rel: "preconnect",
-            href: "https://fonts.gstatic.com",
-            crossorigin: true,
-          },
-        },
-        {
-          tag: "link",
-          attrs: {
-            rel: "stylesheet",
-            href: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;700&family=Hanken+Grotesque:wght@400;500;600;700&display=swap",
-          },
-        },
       ],
-      customCss: ["./src/styles/custom.css"],
+      // The heading font is part of the site, so a visit makes no request to a font service.
+      customCss: [
+        "@fontsource-variable/bricolage-grotesque/opsz.css",
+        "./src/styles/custom.css",
+      ],
       plugins: [starlightLinksValidator()],
       sidebar: [
         {
