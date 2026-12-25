@@ -8,7 +8,6 @@ import (
 	"time"
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
-	"github.com/devantler-tech/khoist/pkg/featureflag"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -173,14 +172,7 @@ func TestProvisionedSourceOpenFeatureStates(t *testing.T) {
 			t.Parallel()
 			product, resource, secret := provisionedFixture()
 			reconciler, store := provisionedReconciler(t, product, resource, secret)
-			flags, err := featureflag.NewClient(
-				t.Name(),
-				featureflag.NewProvider(map[string]bool{"provisioned-sources": enabled}),
-			)
-			if err != nil {
-				t.Fatal(err)
-			}
-			reconciler.SourcesEnabled = func(ctx context.Context) bool { return featureflag.Enabled(ctx, flags, "provisioned-sources") }
+			reconciler.SourcesEnabled = releaseFlag(t, "provisioned-sources", enabled)
 			key := client.ObjectKeyFromObject(product)
 			if _, err := reconciler.Reconcile(
 				t.Context(),
@@ -241,7 +233,6 @@ func TestProvisionedSourceRecoveryRotationAndRetention(t *testing.T) {
 	t.Parallel()
 	product, resource, secret := provisionedFixture()
 	reconciler, store := provisionedReconciler(t, product, resource)
-	key := client.ObjectKeyFromObject(product)
 	reconcile := func() {
 		t.Helper()
 		reconcileProductAndReadStatus(t, reconciler, store, product)
@@ -266,12 +257,7 @@ func TestProvisionedSourceRecoveryRotationAndRetention(t *testing.T) {
 	if product.ResourceVersion != version {
 		t.Fatal("credential rotation must not rewrite public product status")
 	}
-	if err := store.Delete(t.Context(), product); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := reconciler.Reconcile(t.Context(), ctrl.Request{NamespacedName: key}); err != nil {
-		t.Fatal(err)
-	}
+	deleteProductAndReconcile(t, reconciler, store, product)
 	retained := &corev1.Secret{}
 	if err := store.Get(t.Context(), client.ObjectKeyFromObject(secret), retained); err != nil {
 		t.Fatal(err)

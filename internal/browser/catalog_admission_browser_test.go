@@ -11,22 +11,13 @@ import (
 	"testing"
 	"time"
 
-	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
 	"github.com/devantler-tech/khoist/internal/registry"
-	"k8s.io/apimachinery/pkg/runtime"
-	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"github.com/go-rod/rod"
 )
 
 func emptyCatalogAssets(t *testing.T) http.Handler {
 	t.Helper()
-	scheme := runtime.NewScheme()
-	if err := datav1alpha1.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	return registry.NewHandlerWithOptions(
-		fake.NewClientBuilder().WithScheme(scheme).Build(),
-		registry.HandlerOptions{},
-	)
+	return registry.NewHandlerWithOptions(registryReader(t), registry.HandlerOptions{})
 }
 
 // catalogWireFixture serves production assets and a caller-controlled public response.
@@ -67,6 +58,25 @@ func catalogPage(products ...map[string]any) map[string]any {
 	}
 }
 
+// openCatalogInventory opens the registry and waits until its inventory has loaded or failed.
+func openCatalogInventory(t *testing.T, browser *rod.Browser, origin string) *rod.Page {
+	t.Helper()
+	page := browser.MustPage().
+		Timeout(10 * time.Second).
+		MustNavigate(origin).
+		MustWaitLoad()
+	t.Cleanup(func() { _ = page.Close() })
+	page.MustElement("#product-count").MustWait(`() => this.textContent !== "Loading…"`)
+	return page
+}
+
+// openUnavailableProduct links straight to the product and waits until the registry reports the failure.
+func openUnavailableProduct(page *rod.Page, origin string) {
+	page.MustNavigate(origin + "?product=products%2Fharbour").MustWaitLoad()
+	page.MustElement("#selection-status").
+		MustWait(`() => !this.hidden && !this.textContent.includes("Loading")`)
+}
+
 // TestCatalogRejectsMalformedDescriptors verifies admission before display or export on both discovery paths.
 func TestCatalogRejectsMalformedDescriptors(t *testing.T) {
 	browser := contractBrowser(t)
@@ -99,18 +109,11 @@ func TestCatalogRejectsMalformedDescriptors(t *testing.T) {
 					_ = json.NewEncoder(w).Encode(bad)
 				}
 			})
-			page := browser.MustPage().
-				Timeout(10 * time.Second).
-				MustNavigate(server.URL).
-				MustWaitLoad()
-			defer func() { _ = page.Close() }()
-			page.MustElement("#product-count").MustWait(`() => this.textContent !== "Loading…"`)
+			page := openCatalogInventory(t, browser, server.URL)
 			if len(page.MustElements(".product-card")) != 0 {
 				t.Fatal("malformed descriptor became a catalog card")
 			}
-			page.MustNavigate(server.URL + "?product=products%2Fharbour").MustWaitLoad()
-			page.MustElement("#selection-status").
-				MustWait(`() => !this.hidden && !this.textContent.includes("Loading")`)
+			openUnavailableProduct(page, server.URL)
 			if !page.MustEval(`() => document.querySelector('#product-metadata').hidden &&
 				document.querySelector('#descriptor-actions').hidden &&
 				document.querySelectorAll('iframe').length === 0`).Bool() {
@@ -141,18 +144,11 @@ func TestCatalogBoundsStreamedResponses(t *testing.T) {
 				fixtureValue[http.Flusher](t, w).Flush()
 				_, _ = w.Write([]byte(tc.wire))
 			})
-			page := browser.MustPage().
-				Timeout(10 * time.Second).
-				MustNavigate(server.URL).
-				MustWaitLoad()
-			defer func() { _ = page.Close() }()
-			page.MustElement("#product-count").MustWait(`() => this.textContent !== "Loading…"`)
+			page := openCatalogInventory(t, browser, server.URL)
 			if page.MustElement("#product-count").MustText() != "Unavailable" {
 				t.Fatal("invalid streamed inventory became usable")
 			}
-			page.MustNavigate(server.URL + "?product=products%2Fharbour").MustWaitLoad()
-			page.MustElement("#selection-status").
-				MustWait(`() => !this.hidden && !this.textContent.includes("Loading")`)
+			openUnavailableProduct(page, server.URL)
 			if !page.MustEval(`() => document.querySelector('#descriptor-actions').hidden`).Bool() {
 				t.Fatal("invalid streamed exact response became exportable")
 			}

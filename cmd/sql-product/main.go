@@ -5,25 +5,13 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"log/slog"
-	"os"
-	"os/signal"
-	"syscall"
 
 	"github.com/devantler-tech/khoist/internal/httpserver"
 	"github.com/devantler-tech/khoist/internal/sqlproduct"
 )
 
 // main reports only configuration and listener failures; query failures stay inside the handler.
-func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := run(ctx, os.Args[1:])
-	stop()
-	if err != nil {
-		slog.Error("run SQL product", "error", err)
-		os.Exit(1)
-	}
-}
+func main() { httpserver.RunCommand("SQL product", run) }
 
 // run serves the fixed query until interrupted.
 func run(ctx context.Context, arguments []string) error {

@@ -14,11 +14,7 @@ import (
 // apiBundle evaluates fresh explicit sources so comparisons never reuse consumed readers.
 func apiBundle(t *testing.T, sources ...string) BundleReport {
 	t.Helper()
-	readers := make([]io.Reader, 0, len(sources))
-	for _, source := range sources {
-		readers = append(readers, strings.NewReader(source))
-	}
-	return CheckAPIOnlyBundle(t.Context(), readers, "")
+	return CheckAPIOnlyBundle(t.Context(), sourceReaders(sources), "")
 }
 
 // TestAPIOnlyRetainsDeliveredValidation preserves admission, graph, parsing and shared-limit behavior.
@@ -62,17 +58,7 @@ func TestAPIOnlyRetainsDeliveredValidation(t *testing.T) {
 func TestAPIOnlyRejectsLegacyUIWithoutLeakingMetadata(t *testing.T) {
 	for _, version := range []string{"", "data-product-ui/v1", "data-product-ui/v2"} {
 		p := product("with-ui")
-		ui := registry.LegacyDescriptorUI{
-			URL:   "https://ui.example.test/PRIVATE_PATH",
-			Title: "PRIVATE_TITLE",
-		}
-		if version != "" {
-			ui.Contract = &registry.LegacyDescriptorUIContract{
-				APIVersion: version, HostOrigins: []string{"https://host.example.test"},
-				Capabilities: []string{"status", "resize"},
-			}
-		}
-		selection := "null\n---\n" + bundleWithRetiredUI(t, p, ui)
+		selection := "null\n---\n" + bundleWithRetiredUI(t, p, retiredUI(version))
 		legacy := selected(t, selection)
 		if legacy.Valid || legacy.Complete || len(legacy.Descriptors) != 0 {
 			t.Fatalf("delivered create schema accepted legacy UI for %s: %+v", version, legacy)

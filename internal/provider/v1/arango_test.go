@@ -11,7 +11,6 @@ import (
 	"github.com/devantler-tech/khoist/tests/source/fixtures"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/client-go/rest"
 )
 
 // TestArangoObservation catches missing Graph dispatch, stale readiness and credential-value reads.
@@ -27,7 +26,7 @@ func TestArangoObservation(t *testing.T) {
 		}
 		var value any
 		switch r.URL.Path {
-		case "/apis/database.arangodb.com/v1/namespaces/products/arangodeployments/lineage":
+		case arangoSourcePath:
 			value = cluster
 		case "/api/v1/namespaces/products/secrets/lineage-reader":
 			if !strings.Contains(r.Header.Get("Accept"), "as=PartialObjectMetadata") {
@@ -46,11 +45,7 @@ func TestArangoObservation(t *testing.T) {
 		}
 	}))
 	t.Cleanup(server.Close)
-	reader, err := NewEngineReader(&rest.Config{Host: server.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := (&Registry{Reader: reader}).Observe(t.Context(), "products", arangoSource())
+	got := observeProduct(t, server.URL, arangoSource())
 	if !got.Ready || got.Reason != "SourceReady" {
 		t.Fatalf("Graph observation=%+v, want SourceReady", got)
 	}

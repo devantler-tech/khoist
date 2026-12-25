@@ -8,11 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
-	"os/signal"
-	"syscall"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -158,13 +155,8 @@ func probe() error {
 	if err != nil {
 		return err
 	}
-	transport := probeTransport(config)
-	defer transport.CloseIdleConnections()
-	client := &http.Client{
-		Transport:     transport,
-		Timeout:       8 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
+	client := probeClient(config)
+	defer client.CloseIdleConnections()
 	path := "/api/documents"
 	host := "document-query"
 	if os.Getenv("PROVIDER_ENGINE") == "graph" {
@@ -190,12 +182,9 @@ func probe() error {
 		}
 		return nil
 	}
-	if response.StatusCode != http.StatusOK {
-		return errors.New("published query unavailable")
-	}
-	body, err := io.ReadAll(io.LimitReader(response.Body, 16385))
-	if err != nil || len(body) > 16384 {
-		return errors.New("invalid query response size")
+	body, err := queryBody(response)
+	if err != nil {
+		return err
 	}
 	if path == "/openapi.json" {
 		var contract struct {
@@ -250,29 +239,7 @@ func run() error {
 		if os.Getenv("PROVIDER_ENGINE") == "graph" {
 			handler = graphQueryHandler(readLineage)
 		}
-		server := &http.Server{
-			Addr:              ":8443",
-			Handler:           handler,
-			ReadHeaderTimeout: 3 * time.Second,
-			ReadTimeout:       5 * time.Second,
-			WriteTimeout:      8 * time.Second,
-			IdleTimeout:       10 * time.Second,
-			MaxHeaderBytes:    8192,
-			TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12},
-		}
-		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-		defer stop()
-		go func() {
-			<-ctx.Done()
-			shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			defer cancel()
-			_ = server.Shutdown(shutdown)
-		}()
-		err := server.ListenAndServeTLS("/query-tls/tls.crt", "/query-tls/tls.key")
-		if errors.Is(err, http.ErrServerClosed) {
-			return nil
-		}
-		return err
+		return serveQueries(handler, tls.VersionTLS12)
 	case "probe":
 		return probe()
 	case "bootstrap", "rotate", "seed", "writer-check", "privileges", "stale-password":

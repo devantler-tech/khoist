@@ -66,6 +66,14 @@ func check(t *testing.T, text string) Report {
 	return CheckFiles(context.Background(), []io.Reader{strings.NewReader(text)}, "")
 }
 
+// checkMutated validates an otherwise valid product after one change.
+func checkMutated(t *testing.T, mutate func(*data.DataProduct)) Report {
+	t.Helper()
+	p := product("one")
+	mutate(&p)
+	return check(t, bundle(t, p))
+}
+
 func requireCode(t *testing.T, report Report, code string) {
 	t.Helper()
 	for _, diagnostic := range report.Diagnostics {
@@ -227,9 +235,7 @@ func TestGeneratedAdmissionRules(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			p := product("one")
-			tc.mutate(&p)
-			r := check(t, bundle(t, p))
+			r := checkMutated(t, tc.mutate)
 			if r.Valid || len(r.Descriptors) != 0 {
 				t.Fatalf("invalid admission accepted: %+v", r)
 			}
@@ -326,9 +332,7 @@ func TestPublicPublicationProfile(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			p := product("one")
-			tc.mutate(&p)
-			r := check(t, bundle(t, p))
+			r := checkMutated(t, tc.mutate)
 			requireCode(t, r, tc.code)
 			if r.Valid || len(r.Descriptors) != 0 {
 				t.Fatalf("unsafe publication accepted: %+v", r)

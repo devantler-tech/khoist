@@ -30,12 +30,7 @@ func TestProbeSelectsExactRegistryProduct(t *testing.T) {
 		{"Unicode folded namespace", `{"products":[{"namespace":"other","name\u017fpace":"products","name":"existing-export","ready":true,"readiness":{"reason":"Ready"}}]}`, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			server := httptest.NewServer(
-				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					_, _ = io.WriteString(w, test.body)
-				}),
-			)
-			t.Cleanup(server.Close)
+			server := bodyServer(t, test.body)
 			err := probe(
 				t.Context(),
 				[]string{

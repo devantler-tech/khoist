@@ -2,12 +2,7 @@
 set -euo pipefail
 
 repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
-for command in ksail docker kubectl helm jq yq openssl timeout curl cosign; do
-	command -v "$command" >/dev/null || {
-		echo "missing prerequisite: $command" >&2
-		exit 1
-	}
-done
+source "$repo_root/tests/provider/prerequisites.sh"
 [[ $(uname -m) == x86_64 ]] || {
 	echo 'Percona UBI10 acceptance requires an amd64 x86-64-v3 runner' >&2
 	exit 1
@@ -26,96 +21,38 @@ product_id=urn:example:documents
 consumer_pod=document-consumer
 source_api_group=psmdb.percona.com
 source_resource=perconaservermongodbs
+# The startup probe needs a longer cleanup reserve than the other providers.
+cleanup_seconds=240
 source "$repo_root/tests/provider/common.sh"
 
-# Remove only this run's resources and report failure when cleanup is incomplete.
-cleanup() {
-	local result=$? node probe_budget
-	trap - EXIT INT TERM
-	phase_deadline=$((SECONDS + 240))
-	stop_registry_forward
-	if [[ $cluster_started == true ]]; then
-		if [[ $result != 0 ]]; then
-			# Keep diagnostic collection bounded and leave the original failure intact.
-			timeout --signal=TERM --kill-after=1s 15s bash \
-				"$repo_root/tests/provider/percona-diagnostics.sh" "$KUBECONFIG" || true
-			# Setup can fail before the product namespace or CRDs exist. Include
-			# network-plugin readiness so a cluster timeout has a concrete cause.
-			kubectl --request-timeout=10s -n kube-system get pods -o wide || true
-			kubectl --request-timeout=10s -n kube-system get events --sort-by=.metadata.creationTimestamp || true
-			kubectl --request-timeout=10s -n kube-system logs -l k8s-app=cilium --all-containers=true --tail=100 || true
-			kubectl --request-timeout=10s -n products get pods,pvc -o wide || true
-			kubectl --request-timeout=10s -n products get perconaservermongodbs -o wide || true
-			kubectl --request-timeout=10s -n products get dataproducts -o wide || true
-			kubectl --request-timeout=10s -n products get dataproduct document-product -o json |
-				jq '{generation:.metadata.generation,conditions:.status.conditions}' || true
-			[[ ! -f "$test_dir/forward.log" ]] || cat "$test_dir/forward.log" >&2
-			kubectl --request-timeout=10s -n products get events --sort-by=.metadata.creationTimestamp || true
-			# Do not dump Secrets, database records or system-user logs.
-			# A start that fails before the database logs anything leaves empty logs.
-			# Start it once more in a label-free copy to name the failing entrypoint line,
-			# using only the reserve left after the 155s cluster deletion and node removal.
-			probe_budget=$((phase_deadline - SECONDS - 160))
-			((probe_budget <= 75)) || probe_budget=75
-			if ((probe_budget >= 20)); then
-				PERCONA_PROBE_ATTEMPTS=$(((probe_budget - 15) / 3)) timeout --signal=TERM --kill-after=2s \
-					"$((probe_budget - 2))s" bash "$repo_root/tests/provider/percona-entry-probe.sh" "$KUBECONFIG" || true
-			else
-				echo '{"probe":"entrypoint","outcome":"SkippedForCleanupReserve"}'
-			fi
-		fi
-		timeout --signal=TERM --kill-after=5s 150s ksail cluster delete --name "$cluster_name" --provider Docker \
-			--kubeconfig "$KUBECONFIG" --config "$cluster_config" --force --delete-storage || result=1
-		for node in $(docker ps --all --filter "label=io.x-k8s.kind.cluster=$cluster_name" --format '{{.Names}}'); do
-			bounded docker rm --force "$node" >/dev/null || result=1
-		done
-		[[ -z $(docker ps --all --filter "label=io.x-k8s.kind.cluster=$cluster_name" --format '{{.Names}}') ]] || result=1
-	fi
-	rm -rf "$test_dir"
-	printf 'Percona acceptance finished in %ss (exit %s)\n' "$((SECONDS - started_at))" "$result"
-	exit "$result"
+# provider_diagnostics keeps startup evidence bounded and leaves the original failure intact.
+provider_diagnostics() {
+	timeout --signal=TERM --kill-after=1s 15s bash \
+		"$repo_root/tests/provider/percona-diagnostics.sh" "$KUBECONFIG"
 }
-trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
 
-# Render and apply one controller artifact, then verify its current registry listener.
-install_controller() {
-	if [[ ${controller_installed:-false} == true ]]; then
-		capture_controller_logs
+# provider_startup_probe spends only spare cleanup time on a database that failed before logging.
+provider_startup_probe() {
+	local probe_budget
+	kubectl --request-timeout=10s -n products get dataproduct document-product -o json |
+		jq '{generation:.metadata.generation,conditions:.status.conditions}' || true
+	[[ ! -f "$test_dir/forward.log" ]] || cat "$test_dir/forward.log" >&2
+	# A start that fails before the database logs anything leaves empty logs.
+	# Start it once more in a label-free copy to name the failing entrypoint line,
+	# using only the reserve left after the 155s cluster deletion and node removal.
+	probe_budget=$((phase_deadline - SECONDS - 160))
+	((probe_budget <= 75)) || probe_budget=75
+	if ((probe_budget >= 20)); then
+		PERCONA_PROBE_ATTEMPTS=$(((probe_budget - 15) / 3)) timeout --signal=TERM --kill-after=2s \
+			"$((probe_budget - 2))s" bash "$repo_root/tests/provider/percona-entry-probe.sh" "$KUBECONFIG" || true
+	else
+		echo '{"probe":"entrypoint","outcome":"SkippedForCleanupReserve"}'
 	fi
-	bounded helm template dpc "$repo_root/charts/data-product-controller" --include-crds --namespace products \
-		--set "image.repository=$1" --set "image.tag=$2" --set "image.digest=$3" --set image.pullPolicy=Never \
-		--set demoProduct.enabled=false --set provisionedSources.enabled=true --set engineProviders.enabled=true |
-		"$repo_root/tests/provider/observe-often.sh" |
-		bounded kubectl --request-timeout=0 -n products apply -f - >/dev/null
-	bounded kubectl --request-timeout=0 -n products rollout status deployment/dpc --timeout="$(remaining)s"
-	controller_installed=true
-	forward_registry
 }
 # Require actual operator-reported readiness for the one-member replica set.
 database_ready() {
 	kube get perconaservermongodb documents -o json | jq -e '
     .spec.pause == false and .status.state == "ready" and .status.size == 1 and .status.ready == 1' >/dev/null
-}
-# Join current product conditions with the same readiness in the served registry.
-product_ready() {
-	local status=$1 reason=${2:-}
-	kube get dataproduct document-product -o json >"$test_dir/product.json" || return 1
-	cat "$test_dir/product.json" >>"$test_dir/products-seen.jsonl"
-	jq -e --arg status "$status" --arg reason "$reason" '
-    . as $p | [.status.conditions[]? | select(.type == "Ready" or .type == "SourceReady") |
-    select(.status == $status and .observedGeneration == $p.metadata.generation)] | length == 2' "$test_dir/product.json" >/dev/null || return 1
-	if [[ -n $reason ]]; then
-		jq -e --arg reason "$reason" \
-			'any(.status.conditions[]?; .type == "SourceReady" and .reason == $reason)' "$test_dir/product.json" >/dev/null || return 1
-	fi
-	# Registry readback uses a runner port-forward; it never receives database credentials.
-	kill -0 "$registry_forward_pid" 2>/dev/null || return 1
-	curl --fail --silent --show-error --max-time 5 "http://127.0.0.1:$registry_port/api/v1/products" >"$test_dir/registry.json" || return 1
-	cat "$test_dir/registry.json" >>"$test_dir/registry-seen.jsonl"
-	jq -e --argjson ready "$(if [[ $status == True ]]; then echo true; else echo false; fi)" \
-		'.products | length == 1 and .[0].id == "urn:example:documents" and .[0].ready == $ready' "$test_dir/registry.json" >/dev/null
 }
 # Bind the independent credential publication to the observed source identity.
 bind_publication() {
@@ -132,24 +69,6 @@ retained_identities() {
       {kind, name:.metadata.name, uid:.metadata.uid, deleting:.metadata.deletionTimestamp}] |
       if length >= 3 and all(.[]; .uid != null and .deleting == null) then sort_by(.kind,.name) else error("retention incomplete") end'
 }
-# Prove a disabled observer adds no reads after enabled observation has been recorded.
-disabled_without_reads() {
-	local reason=$1 before after
-	product_ready False "$reason" || return 1
-	before=$(audit_reads) || return 1
-	((before > 0)) || {
-		echo 'audit policy has not observed the enabled controller; zero-read evidence is incomplete' >&2
-		return 1
-	}
-	bounded sleep 35
-	after=$(audit_reads) || return 1
-	[[ $before == "$after" ]] || {
-		echo 'disabled provider still reads external source or Secret' >&2
-		return 1
-	}
-	echo 'PASS: disabled gate has zero source or Secret reads across a polling interval'
-}
-
 start_cluster dpc-percona
 
 # Integrity-checked packages install their real CRDs; no fabricated status is written.
@@ -294,17 +213,11 @@ phase 'disabled gates and independent retention' 240
 for gate in PROVISIONED_SOURCES_ENABLED ENGINE_PROVIDERS_ENABLED; do
 	reason=SourceFeatureDisabled
 	[[ $gate != ENGINE_PROVIDERS_ENABLED ]] || reason=EngineProviderFeatureDisabled
-	capture_controller_logs
-	kube set env deployment/dpc "$gate=false" >/dev/null
-	bounded kubectl --request-timeout=0 -n products rollout status deployment/dpc --timeout="$(remaining)s"
-	forward_registry
+	set_controller_gate "$gate" false
 	wait_for 'disabled gate appears in current conditions and registry' product_ready False "$reason"
 	disabled_without_reads "$reason"
 	query
-	capture_controller_logs
-	kube set env deployment/dpc "$gate=true" >/dev/null
-	bounded kubectl --request-timeout=0 -n products rollout status deployment/dpc --timeout="$(remaining)s"
-	forward_registry
+	set_controller_gate "$gate" true
 	wait_for 'restored gate republishes the current source' product_ready True SourceReady
 done
 before_delete=$(retained_identities)

@@ -18,7 +18,7 @@ source "$repo_root/tests/provider/runtime.sh"
 cleanup() {
 	local result=$? node
 	trap - EXIT INT TERM
-	phase_deadline=$((SECONDS + 180))
+	phase_deadline=$((SECONDS + ${cleanup_seconds:-180}))
 	stop_registry_forward
 	[[ ${#image_builds[@]} == 0 ]] || kill "${image_builds[@]}" 2>/dev/null || true
 	if [[ $cluster_started == true ]]; then
@@ -26,6 +26,8 @@ cleanup() {
 			if declare -F provider_diagnostics >/dev/null; then
 				provider_diagnostics || true
 			fi
+			# Setup can fail before the product namespace or CRDs exist. Include
+			# network-plugin readiness so a cluster timeout has a concrete cause.
 			kubectl --request-timeout=10s -n kube-system get pods -o wide || true
 			kubectl --request-timeout=10s -n kube-system get events --sort-by=.metadata.creationTimestamp || true
 			kubectl --request-timeout=10s -n kube-system logs -l k8s-app=cilium --all-containers=true --tail=100 || true
@@ -34,6 +36,9 @@ cleanup() {
 			kubectl --request-timeout=10s -n products get dataproducts -o wide || true
 			kubectl --request-timeout=10s -n products get events --sort-by=.metadata.creationTimestamp || true
 			# Do not dump Secrets, database records or system-user logs.
+			if declare -F provider_startup_probe >/dev/null; then
+				provider_startup_probe || true
+			fi
 		fi
 		timeout --signal=TERM --kill-after=5s 150s ksail cluster delete --name "$cluster_name" --provider Docker \
 			--kubeconfig "$KUBECONFIG" --config "$cluster_config" --force --delete-storage || result=1
@@ -79,7 +84,7 @@ product_ready() {
 	fi
 	# Registry readback uses a runner port-forward; it never receives database credentials.
 	kill -0 "$registry_forward_pid" 2>/dev/null || return 1
-	curl --fail --silent --max-time 5 "http://127.0.0.1:$registry_port/api/v1/products" >"$test_dir/registry.json" || return 1
+	curl --fail --silent --show-error --max-time 5 "http://127.0.0.1:$registry_port/api/v1/products" >"$test_dir/registry.json" || return 1
 	cat "$test_dir/registry.json" >>"$test_dir/registry-seen.jsonl"
 	jq -e --argjson ready "$(if [[ $status == True ]]; then echo true; else echo false; fi)" \
 		--arg id "$product_id" '.products | length == 1 and .[0].id == $id and .[0].ready == $ready' "$test_dir/registry.json" >/dev/null
@@ -90,7 +95,10 @@ disabled_without_reads() {
 	local reason=$1 before after
 	product_ready False "$reason" || return 1
 	before=$(audit_reads) || return 1
-	((before > 0)) || return 1
+	((before > 0)) || {
+		echo 'audit policy has not observed the enabled controller; zero-read evidence is incomplete' >&2
+		return 1
+	}
 	bounded sleep 35
 	after=$(audit_reads) || return 1
 	[[ $before == "$after" ]] || {

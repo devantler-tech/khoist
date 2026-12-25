@@ -39,6 +39,11 @@ func (c *dependencyBoundaryClient) Get(
 	return c.Client.Get(ctx, key, object, opts...)
 }
 
+// dependOn declares the referenced output as the consumer's only input.
+func dependOn(consumer *data.DataProduct, producer data.ProductReference) {
+	consumer.Spec.Inputs = []data.InputPort{{Name: "source", ProductRef: producer}}
+}
+
 func dependencyFixtureStore(t *testing.T, objects ...client.Object) client.Client {
 	t.Helper()
 	return fake.NewClientBuilder().WithScheme(testScheme(t)).
@@ -79,16 +84,11 @@ func TestDependencyNamespaceBoundaryWithoutComposition(t *testing.T) {
 				func(t *testing.T) {
 					t.Parallel()
 					consumer := testProduct("consumer")
-					consumer.Spec.Inputs = []data.InputPort{
-						{
-							Name: "source",
-							ProductRef: data.ProductReference{
-								Name:      "producer",
-								Namespace: "other-products",
-								Output:    "query",
-							},
-						},
-					}
+					dependOn(consumer, data.ProductReference{
+						Name:      "producer",
+						Namespace: "other-products",
+						Output:    "query",
+					})
 					producer := testProduct("producer")
 					producer.Namespace = "other-products"
 					markCompositionProducerReady(producer)
@@ -125,16 +125,11 @@ func TestDependencyNamespaceBoundaryWithoutComposition(t *testing.T) {
 		t.Run(gate+"/same-namespace", func(t *testing.T) {
 			t.Parallel()
 			consumer, producer := testProduct("consumer"), testProduct("producer")
-			consumer.Spec.Inputs = []data.InputPort{
-				{
-					Name: "source",
-					ProductRef: data.ProductReference{
-						Name:      producer.Name,
-						Namespace: consumer.Namespace,
-						Output:    "query",
-					},
-				},
-			}
+			dependOn(consumer, data.ProductReference{
+				Name:      producer.Name,
+				Namespace: consumer.Namespace,
+				Output:    "query",
+			})
 			markCompositionProducerReady(producer)
 			store := dependencyFixtureStore(t, consumer, producer)
 			reconciler := dependencyBoundaryReconciler(store, gate)
@@ -150,9 +145,7 @@ func TestDependencyNamespaceBoundaryWithoutComposition(t *testing.T) {
 func TestOrdinaryDependencyDeletionWithdrawsReadiness(t *testing.T) {
 	t.Parallel()
 	consumer, producer := testProduct("consumer"), testProduct("producer")
-	consumer.Spec.Inputs = []data.InputPort{
-		{Name: "source", ProductRef: data.ProductReference{Name: producer.Name, Output: "query"}},
-	}
+	dependOn(consumer, data.ProductReference{Name: producer.Name, Output: "query"})
 	markCompositionProducerReady(producer)
 	deletion := metav1.Unix(1791145449, 0)
 	producer.DeletionTimestamp = &deletion
@@ -195,12 +188,7 @@ func TestPlainDependencyReadErrorsPersistRevocation(t *testing.T) {
 				func(t *testing.T) {
 					t.Parallel()
 					consumer, producer := testProduct("consumer"), testProduct("producer")
-					consumer.Spec.Inputs = []data.InputPort{
-						{
-							Name:       "source",
-							ProductRef: data.ProductReference{Name: producer.Name, Output: "query"},
-						},
-					}
+					dependOn(consumer, data.ProductReference{Name: producer.Name, Output: "query"})
 					markCompositionProducerReady(consumer)
 					if priorComposition {
 						consumer.Status.Conditions = append(
@@ -292,9 +280,7 @@ func TestCanonicalProductNamesResolveAsOrdinaryDependencies(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			consumer, producer := testProduct("consumer"), testProduct(name)
-			consumer.Spec.Inputs = []data.InputPort{
-				{Name: "source", ProductRef: data.ProductReference{Name: name, Output: "query"}},
-			}
+			dependOn(consumer, data.ProductReference{Name: name, Output: "query"})
 			markCompositionProducerReady(producer)
 			store := dependencyFixtureStore(t, consumer, producer)
 			reconciler := &DataProductReconciler{Client: store, Scheme: store.Scheme()}

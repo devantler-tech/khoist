@@ -10,6 +10,37 @@ import (
 	"time"
 )
 
+// boundedBash prepares one script that cannot outlive two seconds; its context reports a timeout.
+func boundedBash(
+	t *testing.T,
+	script string,
+	arguments ...string,
+) (context.Context, *exec.Cmd) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	t.Cleanup(cancel)
+	return ctx, exec.CommandContext(ctx, "bash", append([]string{"-c", script}, arguments...)...)
+}
+
+// budgetCommand prepares commands that run after sourcing the shared deadline helpers.
+func budgetCommand(
+	t *testing.T,
+	directory, commands string,
+) (context.Context, *exec.Cmd) {
+	t.Helper()
+	helper, err := filepath.Abs("../budget.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return boundedBash(
+		t,
+		`set -euo pipefail; work_deadline=$((SECONDS+60)); test_dir=$1; started_at=$SECONDS; source "$2"; `+commands,
+		"budget-test",
+		directory,
+		helper,
+	)
+}
+
 // TestAuditReadRejectsExpiredPhase prevents observation from consuming the cleanup reserve.
 func TestAuditReadRejectsExpiredPhase(t *testing.T) {
 	for _, scriptPath := range []string{"../runtime.sh"} {
@@ -33,25 +64,15 @@ func testAuditReadRejectsExpiredPhase(t *testing.T, scriptPath string) {
 	if !found {
 		t.Fatal("audit reader function is incomplete")
 	}
-	helper, err := filepath.Abs("../budget.sh")
-	if err != nil {
-		t.Fatal(err)
-	}
 	dir := t.TempDir()
 	stub := "#!/usr/bin/env bash\nprintf '%s\\n' audit-docker-called >&2\nprintf '%s\\n' '{\"stage\":\"ResponseComplete\",\"verb\":\"get\"}'\n"
 	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(stub), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	command := exec.CommandContext(
-		ctx,
-		"bash",
-		"-c",
-		`set -euo pipefail; work_deadline=60; test_dir=$1; started_at=$SECONDS; source "$2"; control_node=owned-node; audit_reads() {`+"\n"+body+"\n"+`}; phase_deadline=0; audit_reads`,
-		"audit-budget-test",
+	ctx, command := budgetCommand(
+		t,
 		dir,
-		helper,
+		`work_deadline=60; control_node=owned-node; audit_reads() {`+"\n"+body+"\n"+`}; phase_deadline=0; audit_reads`,
 	)
 	command.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	output, err := command.CombinedOutput()
@@ -62,10 +83,6 @@ func testAuditReadRejectsExpiredPhase(t *testing.T, scriptPath string) {
 
 // TestProviderPhaseBudget checks deadline clamping and rejects incomplete observations.
 func TestProviderPhaseBudget(t *testing.T) {
-	helper, err := filepath.Abs("../budget.sh")
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, tt := range []struct {
 		name, commands string
 		wantSuccess    bool
@@ -79,17 +96,7 @@ func TestProviderPhaseBudget(t *testing.T) {
 		{"partial failed observation", `phase_deadline=0; plausible() { echo '{"ready":true}'; return 7; }; wait_for acceptance plausible`, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			defer cancel()
-			command := exec.CommandContext(
-				ctx,
-				"bash",
-				"-c",
-				`set -euo pipefail; work_deadline=$((SECONDS+60)); test_dir=$1; started_at=$SECONDS; source "$2"; `+tt.commands,
-				"budget-test",
-				t.TempDir(),
-				helper,
-			)
+			ctx, command := budgetCommand(t, t.TempDir(), tt.commands)
 			output, err := command.CombinedOutput()
 			if ctx.Err() != nil {
 				t.Fatal("budget helper did not terminate")
@@ -106,20 +113,10 @@ func TestProviderPhaseBudget(t *testing.T) {
 
 // TestProviderBudgetRejectsShellFunctions prevents assertions from bypassing process deadlines.
 func TestProviderBudgetRejectsShellFunctions(t *testing.T) {
-	helper, err := filepath.Abs("../budget.sh")
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	command := exec.CommandContext(
-		ctx,
-		"bash",
-		"-c",
-		`set -euo pipefail; work_deadline=$((SECONDS+60)); test_dir=$1; started_at=$SECONDS; source "$2"; phase acceptance 30; kube() { echo must-not-run; }; bounded kube exec writer`,
-		"budget-test",
+	ctx, command := budgetCommand(
+		t,
 		t.TempDir(),
-		helper,
+		`phase acceptance 30; kube() { echo must-not-run; }; bounded kube exec writer`,
 	)
 	output, err := command.CombinedOutput()
 	if ctx.Err() != nil || err == nil ||

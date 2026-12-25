@@ -9,15 +9,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	datav1 "github.com/devantler-tech/khoist/api/v1alpha1"
+	"github.com/devantler-tech/khoist/internal/publicurl"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -28,10 +27,6 @@ const (
 	maxOutputs        = 1024
 	maxMetadata       = 1 << 20
 	maxResponse       = 2 << 20
-)
-
-var urnPattern = regexp.MustCompile(
-	`^urn:[A-Za-z0-9][A-Za-z0-9-]{0,30}[A-Za-z0-9]:[A-Za-z0-9:._-]+$`,
 )
 
 // Options binds the deployment's stable catalog identity and default-off release gate.
@@ -391,19 +386,13 @@ func validIRI(value string) bool {
 		return false
 	}
 	if parsed.Scheme == "urn" {
-		return urnPattern.MatchString(value)
+		return publicurl.ValidURN(value)
 	}
 	if strings.ContainsAny(parsed.RawPath+parsed.RawQuery+parsed.RawFragment, "[]") {
 		return false
 	}
-	if strings.HasSuffix(parsed.Host, ":") {
+	if !publicurl.ValidPort(parsed) {
 		return false
-	}
-	if port := parsed.Port(); port != "" {
-		number, err := strconv.Atoi(port)
-		if err != nil || number < 1 || number > 65535 {
-			return false
-		}
 	}
 	return parsed.Scheme == "https" && parsed.Hostname() != "" && parsed.Opaque == ""
 }

@@ -6,10 +6,8 @@ import (
 	"time"
 
 	data "github.com/devantler-tech/khoist/api/v1alpha1"
-	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -70,10 +68,7 @@ func TestProviderCompletionHonorsContext(t *testing.T) {
 						return nil
 					},
 				}
-				version := schema.GroupVersion{Group: "database.example.org", Version: "v1alpha1"}
-				mapper := meta.NewDefaultRESTMapper([]schema.GroupVersion{version})
-				mapper.Add(version.WithKind("Database"), meta.RESTScopeNamespace)
-				registry := Registry{Reader: reader, LegacyReader: reader, Mapper: mapper}
+				registry := Registry{Reader: reader, LegacyReader: reader, Mapper: databaseMapper()}
 				got := registry.Observe(ctx, "products", source)
 				want := "SourceUnavailable"
 				if boundary == "healthy" {
@@ -140,15 +135,6 @@ func completionFixture(
 				},
 			},
 		}
-		source := data.ProvisionedSource{
-			Adapter: "crossplane/v1",
-			ResourceRef: data.ProvisionedResourceReference{
-				APIVersion: "database.example.org/v1alpha1",
-				Kind:       "Database",
-				Name:       "warehouse",
-			},
-			ConnectionSecretRef: data.ConnectionSecretReference{Name: s.Name},
-		}
-		return c, s, source
+		return c, s, databaseSource()
 	}
 }

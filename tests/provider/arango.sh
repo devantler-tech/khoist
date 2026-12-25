@@ -2,12 +2,7 @@
 set -euo pipefail
 
 repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
-for command in ksail docker kubectl helm jq yq openssl timeout curl cosign; do
-	command -v "$command" >/dev/null || {
-		echo "missing prerequisite: $command" >&2
-		exit 1
-	}
-done
+source "$repo_root/tests/provider/prerequisites.sh"
 [[ $(uname -m) == x86_64 ]] || {
 	echo 'ArangoDB acceptance requires an amd64 runner' >&2
 	exit 1
@@ -346,17 +341,11 @@ phase 'disabled gates and independent data retention' 240
 for gate in PROVISIONED_SOURCES_ENABLED ENGINE_PROVIDERS_ENABLED; do
 	reason=SourceFeatureDisabled
 	[[ $gate != ENGINE_PROVIDERS_ENABLED ]] || reason=EngineProviderFeatureDisabled
-	capture_controller_logs
-	kube set env deployment/dpc "$gate=false" >/dev/null
-	bounded kubectl --request-timeout=0 -n products rollout status deployment/dpc --timeout="$(remaining)s"
-	forward_registry
+	set_controller_gate "$gate" false
 	wait_for 'disabled gate withdraws registry readiness' product_ready False "$reason"
 	disabled_without_reads "$reason"
 	query
-	capture_controller_logs
-	kube set env deployment/dpc "$gate=true" >/dev/null
-	bounded kubectl --request-timeout=0 -n products rollout status deployment/dpc --timeout="$(remaining)s"
-	forward_registry
+	set_controller_gate "$gate" true
 	wait_for 'restored gate republishes the real source' product_ready True SourceReady
 done
 before_delete=$(retained_identities)

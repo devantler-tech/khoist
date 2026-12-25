@@ -21,12 +21,7 @@ import (
 func TestTraceSnapshotIntegrity(t *testing.T) {
 	override := &atomic.Value{}
 	server, _, _, _ := lineageFixture(t, override)
-	page := contractBrowser(
-		t,
-	).MustPage().
-		MustNavigate(server.URL + "?product=products%2Froot").
-		MustWaitLoad()
-	page.MustElement("#trace-inputs").MustWaitVisible()
+	page := openRootProduct(t, server.URL)
 	for _, test := range []struct {
 		name, mutation string
 		valid          bool

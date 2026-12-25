@@ -158,16 +158,27 @@ type readinessDescriptor struct {
 	Message string `json:"message"`
 }
 
-// listProducts publishes a complete bounded inventory or rejects an incomplete read.
-func (s *server) listProducts(writer http.ResponseWriter, request *http.Request) {
-	ctx, cancel := context.WithTimeout(request.Context(), 5*time.Second)
+// readProducts lists products within five seconds and discards a page that arrives after the deadline.
+func (s *server) readProducts(
+	ctx context.Context,
+	options ...client.ListOption,
+) (*datav1alpha1.DataProductList, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	products := &datav1alpha1.DataProductList{}
-	if err := s.reader.List(ctx, products, client.Limit(100)); err != nil {
-		http.Error(writer, "Unable to read data products.", http.StatusInternalServerError)
-		return
+	if err := s.reader.List(ctx, products, options...); err != nil {
+		return nil, err
 	}
-	if ctx.Err() != nil {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return products, nil
+}
+
+// listProducts publishes a complete bounded inventory or rejects an incomplete read.
+func (s *server) listProducts(writer http.ResponseWriter, request *http.Request) {
+	products, err := s.readProducts(request.Context(), client.Limit(100))
+	if err != nil {
 		http.Error(writer, "Unable to read data products.", http.StatusInternalServerError)
 		return
 	}
