@@ -5,7 +5,6 @@ import (
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
 	provisionerv1 "github.com/devantler-tech/khoist/internal/provisioner/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -81,24 +80,14 @@ func (p *PerconaMongoDB) Observe(
 			"Bind a dedicated password Secret to exactly one custom application user with only read roles on application databases.",
 		)
 	}
-	secret := &metav1.PartialObjectMetadata{}
-	secret.SetGroupVersionKind(schema.GroupVersionKind{Version: "v1", Kind: "Secret"})
-	if err := p.Reader.Get(
+	secret, failure := readPublicationMetadata(
 		ctx,
+		p.Reader,
 		client.ObjectKey{Namespace: namespace, Name: source.ConnectionSecretRef.Name},
-		secret,
-	); err != nil {
-		return readFailure(
-			err,
-			"ConnectionNotPublished",
-			"Publish the referenced application password Secret with an owner reference to the current source.",
-		)
-	}
-	if secret.GetDeletionTimestamp() != nil {
-		return unavailable(
-			"ConnectionNotPublished",
-			"The connection Secret is being deleted; wait for its publisher.",
-		)
+		"Publish the referenced application password Secret with an owner reference to the current source.",
+	)
+	if secret == nil {
+		return failure
 	}
 	for _, owner := range secret.GetOwnerReferences() {
 		if owner.APIVersion == "psmdb.percona.com/v1" && owner.Kind == "PerconaServerMongoDB" &&

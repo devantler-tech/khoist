@@ -389,11 +389,7 @@ func assertDiscoveryExportImports(t *testing.T, description string) {
 			URL: "https://example.test/data", ContractURL: "https://example.test/openapi.json",
 		}
 	}
-	scheme := runtime.NewScheme()
-	if err := datav1alpha1.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(product).Build()
+	reader := registryReader(t, product)
 	server := httptest.NewTLSServer(registry.NewHandlerWithOptions(reader, registry.HandlerOptions{
 		DiscoveryEnabled: func(context.Context) bool { return true },
 	}))

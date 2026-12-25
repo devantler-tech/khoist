@@ -5,25 +5,13 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"log/slog"
-	"os"
-	"os/signal"
-	"syscall"
 
 	"github.com/devantler-tech/khoist/internal/composedproduct"
 	"github.com/devantler-tech/khoist/internal/httpserver"
 )
 
 // main reports only configuration and listener failures; producer failures stay inside the handler.
-func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := run(ctx, os.Args[1:])
-	stop()
-	if err != nil {
-		slog.Error("run composed product", "error", err)
-		os.Exit(1)
-	}
-}
+func main() { httpserver.RunCommand("composed product", run) }
 
 // run serves the composition until interrupted.
 func run(ctx context.Context, arguments []string) error {

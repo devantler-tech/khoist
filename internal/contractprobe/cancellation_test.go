@@ -43,12 +43,7 @@ func (b *cancellingBody) Close() error {
 func TestCallerCancellationKeepsCompletedObservation(t *testing.T) {
 	for _, boundary := range []string{"before", "transport-error", "headers", "read-error", "read-success", "close"} {
 		t.Run(boundary, func(t *testing.T) {
-			upstream := httptest.NewTLSServer(
-				http.HandlerFunc(
-					func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "contract") },
-				),
-			)
-			defer upstream.Close()
+			upstream := contractServer(t)
 			service := trustedService(t, upstream)
 			if got := request(t, service, "GET", "/readyz"); got.Code != 200 {
 				t.Fatal(got.Body)

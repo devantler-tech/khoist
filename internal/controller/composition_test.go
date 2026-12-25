@@ -164,9 +164,7 @@ func TestCompositionDiamondReadsEachProducerOnce(t *testing.T) {
 // TestCompositionRequeuesTransitiveConsumers catches stranded ancestors after cycle or contract repair.
 func TestCompositionRequeuesTransitiveConsumers(t *testing.T) {
 	t.Parallel()
-	a, b, c := testProduct("a"), testProduct("b"), testProduct("c")
-	composeInput(t, a, b.Name, "v1.0.0")
-	composeInput(t, b, c.Name, "v1.0.0")
+	a, b, c := compositionChain(t)
 	r := compositionReconciler(t, a, b, c)
 	requests := r.requestsForDependency(t.Context(), c)
 	if len(requests) != 2 || requests[0].Name != "a" || requests[1].Name != "b" {
@@ -366,9 +364,7 @@ func TestCompositionRejectsCycles(t *testing.T) {
 			map[bool]string{false: "unready", true: "previously ready"}[ready],
 			func(t *testing.T) {
 				t.Parallel()
-				a, b, c := testProduct("a"), testProduct("b"), testProduct("c")
-				composeInput(t, a, b.Name, "v1.0.0")
-				composeInput(t, b, c.Name, "v1.0.0")
+				a, b, c := compositionChain(t)
 				composeInput(t, c, a.Name, "v1.0.0")
 				if ready {
 					for _, p := range []*datav1alpha1.DataProduct{a, b, c} {
@@ -457,6 +453,17 @@ func markCompositionProducerReady(product *datav1alpha1.DataProduct) {
 		Type: datav1alpha1.ConditionReady, Status: metav1.ConditionTrue,
 		ObservedGeneration: product.Generation, Reason: "DependenciesReady",
 	}}
+}
+
+// compositionChain links three products so that a consumes b and b consumes c.
+func compositionChain(
+	t *testing.T,
+) (*datav1alpha1.DataProduct, *datav1alpha1.DataProduct, *datav1alpha1.DataProduct) {
+	t.Helper()
+	a, b, c := testProduct("a"), testProduct("b"), testProduct("c")
+	composeInput(t, a, b.Name, "v1.0.0")
+	composeInput(t, b, c.Name, "v1.0.0")
+	return a, b, c
 }
 
 func readyCompositionPair(t *testing.T) (*datav1alpha1.DataProduct, *datav1alpha1.DataProduct) {

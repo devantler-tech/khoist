@@ -7,6 +7,28 @@ import (
 	"testing"
 )
 
+// producerReference names the output that every composed descriptor consumes.
+func producerReference() map[string]any {
+	return map[string]any{"name": "producer", "output": "observations"}
+}
+
+// composedDescriptor declares one upstream input and its observed lineage.
+func composedDescriptor(host, publisher string, ready bool, reason string) map[string]any {
+	descriptor := offlineDescriptor(host, publisher)
+	descriptor["inputs"] = []any{
+		map[string]any{"name": "upstream", "productRef": producerReference()},
+	}
+	descriptor["lineage"] = []any{
+		map[string]any{
+			"name":       "upstream",
+			"productRef": producerReference(),
+			"ready":      ready,
+			"reason":     reason,
+		},
+	}
+	return descriptor
+}
+
 // TestDescriptorUniqueNamedCollections covers host import before a published surface can be selected.
 func TestDescriptorUniqueNamedCollections(t *testing.T) {
 	page, host, publisher, calls := metadataInspectionFixture(t)
@@ -15,19 +37,7 @@ func TestDescriptorUniqueNamedCollections(t *testing.T) {
 			t.Run(
 				collection+map[bool]string{false: "/distinct", true: "/duplicate"}[duplicate],
 				func(t *testing.T) {
-					descriptor := offlineDescriptor(host, publisher)
-					ref := map[string]any{"name": "producer", "output": "observations"}
-					descriptor["inputs"] = []any{
-						map[string]any{"name": "upstream", "productRef": ref},
-					}
-					descriptor["lineage"] = []any{
-						map[string]any{
-							"name":       "upstream",
-							"productRef": ref,
-							"ready":      true,
-							"reason":     "InputReady",
-						},
-					}
+					descriptor := composedDescriptor(host, publisher, true, "InputReady")
 					entries := fixtureValue[[]any](t, descriptor[collection])
 					second := map[string]any{}
 					for key, value := range fixtureValue[map[string]any](t, entries[0]) {
@@ -38,7 +48,10 @@ func TestDescriptorUniqueNamedCollections(t *testing.T) {
 						if collection == "lineage" {
 							descriptor["inputs"] = append(
 								fixtureValue[[]any](t, descriptor["inputs"]),
-								map[string]any{"name": "alternative", "productRef": ref},
+								map[string]any{
+									"name":       "alternative",
+									"productRef": producerReference(),
+								},
 							)
 						}
 					}
@@ -138,17 +151,7 @@ func TestDescriptorLineageReadinessAdmission(t *testing.T) {
 		t.Run(
 			tc.reason+"/"+map[bool]string{true: "ready", false: "unready"}[tc.ready],
 			func(t *testing.T) {
-				descriptor := offlineDescriptor(host, publisher)
-				ref := map[string]any{"name": "producer", "output": "observations"}
-				descriptor["inputs"] = []any{map[string]any{"name": "upstream", "productRef": ref}}
-				descriptor["lineage"] = []any{
-					map[string]any{
-						"name":       "upstream",
-						"productRef": ref,
-						"ready":      tc.ready,
-						"reason":     tc.reason,
-					},
-				}
+				descriptor := composedDescriptor(host, publisher, tc.ready, tc.reason)
 				before := calls.Load()
 				accepted := inspectDescriptor(t, page, descriptorJSON(t, descriptor))
 				if accepted != tc.valid {

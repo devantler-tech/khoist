@@ -24,14 +24,7 @@ func TestReleaseGate(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		t.Run(fmt.Sprint(enabled), func(t *testing.T) {
 			t.Parallel()
-			var calls atomic.Int32
-			source := httptest.NewTLSServer(
-				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					calls.Add(1)
-					writeTestJSON(w, `{"items":[{"id":1}]}`)
-				}),
-			)
-			defer source.Close()
+			source, calls := countingSource(t, `{"items":[{"id":1}]}`)
 			flags, err := featureflag.NewClient(
 				t.Name(),
 				featureflag.NewProvider(map[string]bool{"http-source": enabled}),
@@ -414,6 +407,29 @@ func jsonTestSource(t *testing.T, body string) *httptest.Server {
 	}))
 	t.Cleanup(source.Close)
 	return source
+}
+
+// countingSource also counts the requests that reach the source.
+func countingSource(t *testing.T, body string) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	calls := &atomic.Int32{}
+	source := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		writeTestJSON(w, body)
+	}))
+	t.Cleanup(source.Close)
+	return source, calls
+}
+
+// startQuery sends one query and closes the returned channel when the connector has answered.
+func startQuery(ctx context.Context, service *Service) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		service.PublicHandler().
+			ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/data", nil))
+		close(done)
+	}()
+	return done
 }
 
 func writeTestJSON(w http.ResponseWriter, body string) {

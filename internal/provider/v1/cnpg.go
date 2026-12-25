@@ -27,12 +27,7 @@ func (c *CloudNativePG) Observe(
 	source datav1alpha1.ProvisionedSource,
 ) provisionerv1.Observation {
 	ref := source.ResourceRef
-	if namespace == "" || ref.Name == "" ||
-		ref.APIVersion != "postgresql.cnpg.io/v1" ||
-		ref.Kind != "Cluster" ||
-		source.Adapter != "cnpg/v1" ||
-		source.Engine == nil ||
-		source.Engine.APIVersion != "engine-provider/v1" ||
+	if !selectsCNPGCluster(namespace, source, "cnpg/v1") ||
 		source.Engine.Type != "sql" ||
 		source.Engine.Provider != "native" ||
 		source.ConnectionSecretRef.Name != ref.Name+"-app" {
@@ -71,7 +66,7 @@ func (c *CloudNativePG) Observe(
 			"The Cluster must report Ready=True, all requested instances ready and a settled primary; inspect its status.",
 		)
 	}
-	secret, failure := readCNPGAppSecretMetadata(
+	secret, failure := readPublicationMetadata(
 		ctx,
 		c.Reader,
 		client.ObjectKey{Namespace: namespace, Name: source.ConnectionSecretRef.Name},
@@ -98,6 +93,21 @@ func (c *CloudNativePG) Observe(
 		"ConnectionOwnerMismatch",
 		"The application Secret must belong to the current Cluster; wait for its publisher to reconcile.",
 	)
+}
+
+// selectsCNPGCluster reports whether a named Cluster is selected through the given engine-provider/v1 adapter.
+func selectsCNPGCluster(
+	namespace string,
+	source datav1alpha1.ProvisionedSource,
+	adapter string,
+) bool {
+	ref := source.ResourceRef
+	return namespace != "" && ref.Name != "" &&
+		ref.APIVersion == "postgresql.cnpg.io/v1" &&
+		ref.Kind == "Cluster" &&
+		source.Adapter == adapter &&
+		source.Engine != nil &&
+		source.Engine.APIVersion == "engine-provider/v1"
 }
 
 // readCNPGCluster returns a live Cluster or the observation that prevents further reads.
@@ -132,8 +142,8 @@ func readCNPGCluster(
 	return cluster, provisionerv1.Observation{}
 }
 
-// readCNPGAppSecretMetadata uses the uncached reader to request only publication metadata.
-func readCNPGAppSecretMetadata(
+// readPublicationMetadata uses the uncached reader to request only publication metadata.
+func readPublicationMetadata(
 	ctx context.Context,
 	reader client.Reader,
 	key client.ObjectKey,

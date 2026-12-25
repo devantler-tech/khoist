@@ -158,6 +158,34 @@ func historicalPublisherReport(
 	return report
 }
 
+// descriptorNamed returns the previewed descriptor of one product, or nil when the report has none.
+func descriptorNamed(
+	t *testing.T,
+	report preflight.BundleReport,
+	name string,
+) map[string]any {
+	t.Helper()
+	var found map[string]any
+	for _, descriptor := range report.Descriptors {
+		var candidate map[string]any
+		if err := json.Unmarshal(descriptor, &candidate); err != nil {
+			t.Fatal(err)
+		}
+		if candidate["name"] == name {
+			found = candidate
+		}
+	}
+	return found
+}
+
+// finishPendingRead delivers a held file read late and lets the page react to it.
+func finishPendingRead(page *rod.Page, report []byte) {
+	page.MustEval(
+		`async wire=>{finishRead(new TextEncoder().encode(wire).buffer);await new Promise(resolve=>setTimeout(resolve,30));}`,
+		string(report),
+	)
+}
+
 // publisherHost serves the enabled publisher-only handler over fixture TLS and registers server cleanup.
 func publisherHost(t *testing.T) *httptest.Server {
 	t.Helper()
@@ -224,16 +252,7 @@ func TestPublisherInspectionWithoutPresentationRuntime(t *testing.T) {
 			pastePublisherReport(page, encoded)
 			page.MustElement("#product-list button[data-key='products/a-consumer']").MustClick()
 			page.MustElement("#export-preview").MustClick()
-			var expected any
-			for _, descriptor := range report.Descriptors {
-				var candidate map[string]any
-				if err := json.Unmarshal(descriptor, &candidate); err != nil {
-					t.Fatal(err)
-				}
-				if candidate["name"] == "a-consumer" {
-					expected = candidate
-				}
-			}
+			expected := descriptorNamed(t, report, "a-consumer")
 			// Compare JSON values through the same decoder rather than browser number wrappers.
 			actualJSON := page.MustEval(`async()=>await window.downloaded.text()`).Str()
 			var actual any
@@ -396,16 +415,7 @@ func TestPublisherReviewWorkflow(t *testing.T) {
 	if err := json.Unmarshal([]byte(download), &got); err != nil {
 		t.Fatal(err)
 	}
-	var expected map[string]any
-	for _, descriptor := range report.Descriptors {
-		var candidate map[string]any
-		if err := json.Unmarshal(descriptor, &candidate); err != nil {
-			t.Fatal(err)
-		}
-		if candidate["name"] == "z-producer" {
-			expected = candidate
-		}
-	}
+	expected := descriptorNamed(t, report, "z-producer")
 	if !reflect.DeepEqual(got, expected) {
 		t.Fatal("download changed publication preview")
 	}
@@ -607,10 +617,7 @@ func TestPublisherReportAdmissionAndReadRace(t *testing.T) {
 		`()=>{const file=new File(['{}'],'slow.json');file.arrayBuffer=()=>new Promise(resolve=>window.finishRead=resolve);const transfer=new DataTransfer();transfer.items.add(file);document.querySelector('#report-file').files=transfer.files;document.querySelector('#report-text').value='';document.querySelector('#report-form').requestSubmit();}`,
 	)
 	page.MustElement("#clear-report").MustClick()
-	page.MustEval(
-		`async wire=>{finishRead(new TextEncoder().encode(wire).buffer);await new Promise(resolve=>setTimeout(resolve,30));}`,
-		string(encoded),
-	)
+	finishPendingRead(page, encoded)
 	if page.MustEval(`()=>!document.querySelector('#review').hidden`).Bool() {
 		t.Fatal("late file read restored a cleared report")
 	}
@@ -620,10 +627,7 @@ func TestPublisherReportAdmissionAndReadRace(t *testing.T) {
 	page.MustEval(
 		`()=>{const transfer=new DataTransfer();transfer.items.add(new File(['{}'],'replacement.json'));const input=document.querySelector('#report-file');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));}`,
 	)
-	page.MustEval(
-		`async wire=>{finishRead(new TextEncoder().encode(wire).buffer);await new Promise(resolve=>setTimeout(resolve,30));}`,
-		string(encoded),
-	)
+	finishPendingRead(page, encoded)
 	if page.MustEval(`()=>!document.querySelector('#review').hidden || !document.querySelector('#export-preview').disabled`).
 		Bool() {
 		t.Fatal("late file read restored a replaced selection")

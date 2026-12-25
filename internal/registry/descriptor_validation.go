@@ -5,13 +5,13 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf16"
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
 	"github.com/devantler-tech/khoist/internal/config"
+	"github.com/devantler-tech/khoist/internal/publicurl"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
 
@@ -177,16 +177,7 @@ func validPublicHTTPS(value string) bool {
 			return false
 		}
 	}
-	if strings.HasSuffix(parsed.Host, ":") {
-		return false
-	}
-	if port := parsed.Port(); port != "" {
-		number, err := strconv.Atoi(port)
-		if err != nil || number < 1 || number > 65535 {
-			return false
-		}
-	}
-	return true
+	return publicurl.ValidPort(parsed)
 }
 
 // validPublicUI retains publisher origin and protocol limits without granting host capabilities.

@@ -10,7 +10,6 @@ import (
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
 	connectorv1 "github.com/devantler-tech/khoist/internal/connector/v1"
-	"github.com/devantler-tech/khoist/pkg/featureflag"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -124,19 +123,12 @@ func TestContractChecksRemainIndependentAndDetach(t *testing.T) {
 // TestContractObservationScopeAndReleaseFlag requires exact-name, bounded reads only when OpenFeature permits them.
 func TestContractObservationScopeAndReleaseFlag(t *testing.T) {
 	t.Parallel()
-	for _, enabled := range []bool{false, true} {
-		t.Run(map[bool]string{false: "off", true: "on"}[enabled], func(t *testing.T) {
+	for name, enabled := range flagStates {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			product, deployment := contractFixture(t)
 			reconciler, store := connectorReconciler(t, product, deployment)
-			flags, err := featureflag.NewClient(
-				t.Name(),
-				featureflag.NewProvider(map[string]bool{"contract-readiness": enabled}),
-			)
-			if err != nil {
-				t.Fatal(err)
-			}
-			reconciler.ContractsEnabled = func(ctx context.Context) bool { return featureflag.Enabled(ctx, flags, "contract-readiness") }
+			reconciler.ContractsEnabled = releaseFlag(t, "contract-readiness", enabled)
 			reads := 0
 			reconciler.ConnectorReader = interceptor.NewClient(
 				store,
@@ -249,17 +241,7 @@ func TestContractStatusSurvivesDependencyReadFailure(t *testing.T) {
 	reconcileProductAndReadStatus(t, reconciler, store, product)
 	deployment.Status.ReadyReplicas = 0
 	writeDeploymentStatus(t, store, deployment)
-	reconciler.Client = interceptor.NewClient(
-		store,
-		interceptor.Funcs{
-			Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-				if key.Name == "producer" {
-					return errors.New("API unavailable")
-				}
-				return c.Get(ctx, key, obj, opts...)
-			},
-		},
-	)
+	reconciler.Client = failProducerReads(store, errors.New("API unavailable"))
 	for _, remove := range []bool{false, true} {
 		if remove {
 			product.Spec.ContractChecks = nil
