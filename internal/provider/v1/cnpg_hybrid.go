@@ -28,11 +28,7 @@ func (c *CloudNativePGHybrid) Observe(
 	source datav1alpha1.ProvisionedSource,
 ) provisionerv1.Observation {
 	ref := source.ResourceRef
-	if namespace == "" || ref.Name == "" || ref.APIVersion != "postgresql.cnpg.io/v1" ||
-		ref.Kind != "Cluster" ||
-		source.Adapter != "cnpg-hybrid/v1" ||
-		source.Engine == nil ||
-		source.Engine.APIVersion != "engine-provider/v1" ||
+	if !selectsCNPGCluster(namespace, source, "cnpg-hybrid/v1") ||
 		source.Engine.Provider != "cnpg-hybrid" ||
 		(source.Engine.Type != "document" && source.Engine.Type != "graph") ||
 		!hybridReaderSecret(ref.Name, source.ConnectionSecretRef.Name) {
@@ -67,7 +63,7 @@ func (c *CloudNativePGHybrid) Observe(
 			"The Cluster must report Ready=True, all requested instances ready and a settled primary; inspect its status.",
 		)
 	}
-	secret, failure := readCNPGAppSecretMetadata(
+	secret, failure := readPublicationMetadata(
 		ctx,
 		c.Reader,
 		client.ObjectKey{Namespace: namespace, Name: source.ConnectionSecretRef.Name},

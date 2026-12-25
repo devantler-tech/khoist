@@ -1,6 +1,7 @@
 package v1
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -8,10 +9,14 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
 	provisionerv1 "github.com/devantler-tech/khoist/internal/provisioner/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/rest"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 type observationResponse struct {
@@ -95,6 +100,32 @@ func requireObservation(
 	}
 }
 
+// requireFreshObservations observes twice, requires the same safe result each time and returns the API requests.
+// A ready result must read the source and its publication again on every observation.
+func requireFreshObservations(
+	t *testing.T,
+	selection datav1alpha1.ProvisionedSource,
+	source, publication observationResponse,
+	reason, failureMessage string,
+) []string {
+	t.Helper()
+	host, recordedRequests := startObservationServer(t, source, publication, failureMessage)
+	registry := &Registry{Reader: engineReader(t, host)}
+	for range 2 {
+		requireObservation(
+			t,
+			registry.Observe(t.Context(), "products", selection),
+			reason,
+			failureMessage,
+		)
+	}
+	requests := recordedRequests()
+	if reason == "SourceReady" && len(requests) != 4 {
+		t.Fatalf("reads are not fresh: %v", requests)
+	}
+	return requests
+}
+
 func observationFixture(
 	t *testing.T,
 	sourceJSON, publication string,
@@ -118,4 +149,93 @@ func observationFixture(
 		},
 	}
 	return resource, secret
+}
+
+// deleteSource marks the operator resource as being deleted.
+func deleteSource(source *unstructured.Unstructured, _ *metav1.PartialObjectMetadata) {
+	now := metav1.Now()
+	source.SetDeletionTimestamp(&now)
+}
+
+// deletePublication marks the application Secret as being deleted.
+func deletePublication(_ *unstructured.Unstructured, secret *metav1.PartialObjectMetadata) {
+	now := metav1.Now()
+	secret.SetDeletionTimestamp(&now)
+}
+
+// engineReader exercises real HTTP encoding and metadata negotiation with fixed fixture API mappings.
+func engineReader(t *testing.T, host string) client.Reader {
+	t.Helper()
+	reader, err := NewEngineReader(&rest.Config{Host: host})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return reader
+}
+
+// sourceField changes one field of the operator resource while preserving the rest of the valid fixture.
+func sourceField(
+	value any,
+	fields ...string,
+) func(*unstructured.Unstructured, *metav1.PartialObjectMetadata) {
+	return func(source *unstructured.Unstructured, _ *metav1.PartialObjectMetadata) {
+		_ = unstructured.SetNestedField(source.Object, value, fields...)
+	}
+}
+
+// observeProduct performs one observation through the production registry and reader.
+func observeProduct(
+	t *testing.T,
+	host string,
+	source datav1alpha1.ProvisionedSource,
+) provisionerv1.Observation {
+	t.Helper()
+	return (&Registry{Reader: engineReader(t, host)}).Observe(t.Context(), "products", source)
+}
+
+// requireObservationDeadline observes an API that never answers and requires the caller's deadline to end it.
+func requireObservationDeadline(
+	t *testing.T,
+	host string,
+	source datav1alpha1.ProvisionedSource,
+) {
+	t.Helper()
+	registry := &Registry{Reader: engineReader(t, host)}
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	got := registry.Observe(ctx, "products", source)
+	if got.Ready || got.Reason != "SourceUnavailable" || time.Since(started) > time.Second {
+		t.Fatalf("deadline=%+v elapsed=%s", got, time.Since(started))
+	}
+}
+
+// requireSharedReadDeadline blocks the source read, then only the publication read, under one deadline.
+func requireSharedReadDeadline(
+	t *testing.T,
+	sourcePath string,
+	resource *unstructured.Unstructured,
+	source datav1alpha1.ProvisionedSource,
+) {
+	t.Helper()
+	for _, blockSecret := range []bool{false, true} {
+		t.Run(
+			map[bool]string{false: "source", true: "publication"}[blockSecret],
+			func(t *testing.T) {
+				t.Parallel()
+				server := httptest.NewServer(
+					http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						if blockSecret && r.URL.Path == sourcePath {
+							w.Header().Set("Content-Type", "application/json")
+							_ = json.NewEncoder(w).Encode(resource)
+							return
+						}
+						<-r.Context().Done()
+					}),
+				)
+				t.Cleanup(server.Close)
+				requireObservationDeadline(t, server.URL, source)
+			},
+		)
+	}
 }

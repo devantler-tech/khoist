@@ -253,19 +253,12 @@ func TestConnectorObservationContinuesDuringOtherFailures(t *testing.T) {
 // TestConnectorOpenFeatureStates requires disabled flags to prevent all workload reads.
 func TestConnectorOpenFeatureStates(t *testing.T) {
 	t.Parallel()
-	for _, enabled := range []bool{false, true} {
-		t.Run(map[bool]string{false: "off", true: "on"}[enabled], func(t *testing.T) {
+	for name, enabled := range flagStates {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			product, deployment := connectorFixture(t)
 			reconciler, store := connectorReconciler(t, product, deployment)
-			flags, err := featureflag.NewClient(
-				t.Name(),
-				featureflag.NewProvider(map[string]bool{"connector-readiness": enabled}),
-			)
-			if err != nil {
-				t.Fatal(err)
-			}
-			reconciler.ConnectorsEnabled = func(ctx context.Context) bool { return featureflag.Enabled(ctx, flags, "connector-readiness") }
+			reconciler.ConnectorsEnabled = releaseFlag(t, "connector-readiness", enabled)
 			if !enabled {
 				reconciler.ConnectorReader = interceptor.NewClient(
 					store,
@@ -306,22 +299,7 @@ func TestConnectorStatusSurvivesDependencyReadErrors(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			reconciler.Client = interceptor.NewClient(
-				store,
-				interceptor.Funcs{
-					Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-						if key.Name == "producer" {
-							return apierrors.NewForbidden(
-								datav1alpha1.GroupVersion.WithResource("dataproducts").
-									GroupResource(),
-								key.Name,
-								errors.New("sensitive sentinel"),
-							)
-						}
-						return c.Get(ctx, key, obj, opts...)
-					},
-				},
-			)
+			reconciler.Client = failProducerReads(store, producerForbidden())
 			key := client.ObjectKeyFromObject(product)
 			if _, err := reconciler.Reconcile(
 				t.Context(),
@@ -397,13 +375,12 @@ func connectorReconciler(
 	}, store
 }
 
-func requireDeploymentAfterProductDeletion(
+// deleteProductAndReconcile removes the product and lets the controller observe its absence.
+func deleteProductAndReconcile(
 	t *testing.T,
 	reconciler *DataProductReconciler,
 	store client.Client,
 	product *datav1alpha1.DataProduct,
-	deployment *appsv1.Deployment,
-	message string,
 ) {
 	t.Helper()
 	if err := store.Delete(t.Context(), product); err != nil {
@@ -415,6 +392,55 @@ func requireDeploymentAfterProductDeletion(
 	); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// flagStates names the subtests that cover a release flag switched off and on.
+var flagStates = map[string]bool{"off": false, "on": true}
+
+// releaseFlag evaluates one release flag through the production OpenFeature client.
+func releaseFlag(t *testing.T, flag string, enabled bool) func(context.Context) bool {
+	t.Helper()
+	flags, err := featureflag.NewClient(
+		t.Name(),
+		featureflag.NewProvider(map[string]bool{flag: enabled}),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(ctx context.Context) bool { return featureflag.Enabled(ctx, flags, flag) }
+}
+
+// failProducerReads fails every read of the "producer" product and passes other reads to the store.
+func failProducerReads(store client.WithWatch, readErr error) client.WithWatch {
+	return interceptor.NewClient(store, interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if key.Name == "producer" {
+				return readErr
+			}
+			return c.Get(ctx, key, obj, opts...)
+		},
+	})
+}
+
+// producerForbidden is an API denial whose private detail must never reach product status.
+func producerForbidden() error {
+	return apierrors.NewForbidden(
+		datav1alpha1.GroupVersion.WithResource("dataproducts").GroupResource(),
+		"producer",
+		errors.New("sensitive sentinel"),
+	)
+}
+
+func requireDeploymentAfterProductDeletion(
+	t *testing.T,
+	reconciler *DataProductReconciler,
+	store client.Client,
+	product *datav1alpha1.DataProduct,
+	deployment *appsv1.Deployment,
+	message string,
+) {
+	t.Helper()
+	deleteProductAndReconcile(t, reconciler, store, product)
 	if err := store.Get(
 		t.Context(),
 		client.ObjectKeyFromObject(deployment),

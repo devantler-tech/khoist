@@ -10,8 +10,6 @@ import (
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/client-go/rest"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 // TestCNPGObservation uses a real Kubernetes HTTP client to enforce fresh exact-name GETs and Secret metadata negotiation.
@@ -33,14 +31,8 @@ func TestCNPGObservation(t *testing.T) {
 			s.OwnerReferences[0].APIVersion = "other.example.org/v1"
 		}},
 		{name: "missing owner", reason: "ConnectionOwnerMismatch", mutate: func(_ *unstructured.Unstructured, s *metav1.PartialObjectMetadata) { s.OwnerReferences = nil }},
-		{name: "deleting publication", reason: "ConnectionNotPublished", mutate: func(_ *unstructured.Unstructured, s *metav1.PartialObjectMetadata) {
-			now := metav1.Now()
-			s.DeletionTimestamp = &now
-		}},
-		{name: "deleting source", reason: "SourceDeleting", mutate: func(c *unstructured.Unstructured, _ *metav1.PartialObjectMetadata) {
-			now := metav1.Now()
-			c.SetDeletionTimestamp(&now)
-		}},
+		{name: "deleting publication", reason: "ConnectionNotPublished", mutate: deletePublication},
+		{name: "deleting source", reason: "SourceDeleting", mutate: deleteSource},
 		{name: "custom bootstrap secret", reason: "ConnectionPublicationUnsupported", mutate: func(c *unstructured.Unstructured, _ *metav1.PartialObjectMetadata) {
 			c.Object["spec"] = map[string]any{"instances": int64(1), "bootstrap": map[string]any{"initdb": map[string]any{"secret": map[string]any{"name": "custom"}}}}
 		}},
@@ -73,8 +65,9 @@ func TestCNPGObservation(t *testing.T) {
 				tc.mutate(cluster, secret)
 			}
 			const failureMessage = "credential-sentinel"
-			host, recordedRequests := startObservationServer(
+			requireFreshObservations(
 				t,
+				cnpgSource(),
 				observationResponse{
 					path: "/apis/postgresql.cnpg.io/v1/namespaces/products/clusters/warehouse",
 					body: cluster,
@@ -85,21 +78,9 @@ func TestCNPGObservation(t *testing.T) {
 					body: secret,
 					code: tc.secretCode,
 				},
+				tc.reason,
 				failureMessage,
 			)
-			provider := &Registry{Reader: cnpgReader(t, host)}
-			for range 2 {
-				requireObservation(
-					t,
-					provider.Observe(t.Context(), "products", cnpgSource()),
-					tc.reason,
-					failureMessage,
-				)
-			}
-			paths := recordedRequests()
-			if tc.reason == "SourceReady" && len(paths) != 4 {
-				t.Fatalf("reads are not fresh: %v", paths)
-			}
 		})
 	}
 }
@@ -141,7 +122,7 @@ func TestProviderHonorsCancellation(t *testing.T) {
 	)
 	t.Cleanup(server.Close)
 	started := time.Now()
-	got := (&Registry{Reader: cnpgReader(t, server.URL)}).Observe(ctx, "products", cnpgSource())
+	got := (&Registry{Reader: engineReader(t, server.URL)}).Observe(ctx, "products", cnpgSource())
 	if got.Ready || got.Reason != "SourceUnavailable" || time.Since(started) > time.Second {
 		t.Fatalf("cancellation=%+v elapsed=%s", got, time.Since(started))
 	}
@@ -161,17 +142,7 @@ func TestColdProviderReaderCancellation(t *testing.T) {
 		<-r.Context().Done()
 	}))
 	t.Cleanup(server.Close)
-	reader, err := NewEngineReader(&rest.Config{Host: server.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Millisecond)
-	defer cancel()
-	started := time.Now()
-	got := (&Registry{Reader: reader}).Observe(ctx, "products", cnpgSource())
-	if got.Ready || got.Reason != "SourceUnavailable" || time.Since(started) > time.Second {
-		t.Fatalf("cold API observation=%+v elapsed=%s", got, time.Since(started))
-	}
+	requireObservationDeadline(t, server.URL, cnpgSource())
 }
 
 // cnpgSource selects the supported native SQL adapter and its generated application publication.
@@ -200,14 +171,4 @@ func cnpgFixture(t *testing.T) (*unstructured.Unstructured, *metav1.PartialObjec
 		`{"apiVersion":"postgresql.cnpg.io/v1","kind":"Cluster","metadata":{"name":"warehouse","namespace":"products","uid":"cluster-uid","generation":3},"spec":{"instances":1},"status":{"instances":1,"readyInstances":1,"currentPrimary":"warehouse-1","targetPrimary":"warehouse-1","conditions":[{"type":"Ready","status":"True"}]}}`,
 		"warehouse-app",
 	)
-}
-
-// cnpgReader exercises real HTTP encoding and metadata negotiation with fixed fixture API mappings.
-func cnpgReader(t *testing.T, host string) client.Reader {
-	t.Helper()
-	reader, err := NewEngineReader(&rest.Config{Host: host})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return reader
 }

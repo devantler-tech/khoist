@@ -1,18 +1,16 @@
 package v1
 
 import (
-	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/client-go/rest"
 )
+
+const perconaSourcePath = "/apis/psmdb.percona.com/v1/namespaces/products/perconaservermongodbs/documents"
 
 // TestPerconaObservation exercises the production HTTP reader, dispatch and publication boundary.
 func TestPerconaObservation(t *testing.T) {
@@ -31,12 +29,12 @@ func TestPerconaObservation(t *testing.T) {
 		{name: "publication denied", secretCode: 403, reason: "SourceAccessDenied"},
 		{name: "publication failed", secretCode: 500, reason: "SourceUnavailable"},
 		{name: "missing status", reason: "SourceNotReady", mutate: func(c *unstructured.Unstructured, _ *metav1.PartialObjectMetadata) { delete(c.Object, "status") }},
-		{name: "initializing", reason: "SourceNotReady", mutate: perconaField("initializing", "status", "state")},
-		{name: "operator error", reason: "SourceFailed", mutate: perconaField("error", "status", "state")},
-		{name: "paused spec", reason: "SourcePaused", mutate: perconaField(true, "spec", "pause")},
-		{name: "paused status", reason: "SourceNotReady", mutate: perconaField("paused", "status", "state")},
-		{name: "unmanaged", reason: "SourceInvalid", mutate: perconaField(true, "spec", "unmanaged")},
-		{name: "sharded", reason: "SourceInvalid", mutate: perconaField(true, "spec", "sharding", "enabled")},
+		{name: "initializing", reason: "SourceNotReady", mutate: sourceField("initializing", "status", "state")},
+		{name: "operator error", reason: "SourceFailed", mutate: sourceField("error", "status", "state")},
+		{name: "paused spec", reason: "SourcePaused", mutate: sourceField(true, "spec", "pause")},
+		{name: "paused status", reason: "SourceNotReady", mutate: sourceField("paused", "status", "state")},
+		{name: "unmanaged", reason: "SourceInvalid", mutate: sourceField(true, "spec", "unmanaged")},
+		{name: "sharded", reason: "SourceInvalid", mutate: sourceField(true, "spec", "sharding", "enabled")},
 		{name: "arbiter", reason: "SourceInvalid", mutate: perconaReplicaField(true, "arbiter", "enabled")},
 		{name: "non-voting member", reason: "SourceInvalid", mutate: perconaReplicaField(true, "nonvoting", "enabled")},
 		{name: "malformed non-voting member", reason: "SourceInvalid", mutate: perconaReplicaField("sensitive-sentinel", "nonvoting", "enabled")},
@@ -50,17 +48,17 @@ func TestPerconaObservation(t *testing.T) {
 		{name: "multiple replica sets", reason: "SourceInvalid", mutate: func(c *unstructured.Unstructured, _ *metav1.PartialObjectMetadata) {
 			_ = unstructured.SetNestedSlice(c.Object, []any{map[string]any{"name": "rs0", "size": int64(3)}, map[string]any{"name": "rs1", "size": int64(3)}}, "spec", "replsets")
 		}},
-		{name: "unsupported operator profile", reason: "SourceVersionUnsupported", mutate: perconaField("1.22.0", "spec", "crVersion")},
+		{name: "unsupported operator profile", reason: "SourceVersionUnsupported", mutate: sourceField("1.22.0", "spec", "crVersion")},
 		{name: "missing profile", reason: "SourceVersionUnsupported", mutate: func(c *unstructured.Unstructured, _ *metav1.PartialObjectMetadata) {
 			unstructured.RemoveNestedField(c.Object, "spec", "crVersion")
 		}},
-		{name: "missing ready replica", reason: "SourceNotReady", mutate: perconaField(int64(2), "status", "ready")},
-		{name: "stale replica size", reason: "SourceNotReady", mutate: perconaField(int64(2), "status", "size")},
-		{name: "wrong state case", reason: "SourceNotReady", mutate: perconaField("Ready", "status", "state")},
-		{name: "malformed counts", reason: "SourceNotReady", mutate: perconaField("3", "status", "ready")},
-		{name: "stale generation", reason: "SourceNotReady", mutate: perconaField(int64(2), "status", "observedGeneration")},
-		{name: "current explicit generation", reason: "SourceReady", mutate: perconaField(int64(3), "status", "observedGeneration")},
-		{name: "malformed generation", reason: "SourceNotReady", mutate: perconaField("3", "status", "observedGeneration")},
+		{name: "missing ready replica", reason: "SourceNotReady", mutate: sourceField(int64(2), "status", "ready")},
+		{name: "stale replica size", reason: "SourceNotReady", mutate: sourceField(int64(2), "status", "size")},
+		{name: "wrong state case", reason: "SourceNotReady", mutate: sourceField("Ready", "status", "state")},
+		{name: "malformed counts", reason: "SourceNotReady", mutate: sourceField("3", "status", "ready")},
+		{name: "stale generation", reason: "SourceNotReady", mutate: sourceField(int64(2), "status", "observedGeneration")},
+		{name: "current explicit generation", reason: "SourceReady", mutate: sourceField(int64(3), "status", "observedGeneration")},
+		{name: "malformed generation", reason: "SourceNotReady", mutate: sourceField("3", "status", "observedGeneration")},
 		{name: "missing app users", reason: "ConnectionPublicationUnsupported", mutate: func(c *unstructured.Unstructured, _ *metav1.PartialObjectMetadata) {
 			unstructured.RemoveNestedField(c.Object, "spec", "users")
 		}},
@@ -71,17 +69,17 @@ func TestPerconaObservation(t *testing.T) {
 		{name: "missing roles", reason: "ConnectionPublicationUnsupported", mutate: perconaUserField([]any{}, "roles")},
 		{name: "external authentication", reason: "ConnectionPublicationUnsupported", mutate: perconaUserField("$external", "db")},
 		{name: "system account", reason: "ConnectionPublicationUnsupported", mutate: perconaUserField("databaseAdmin", "name")},
-		{name: "configured system password", reason: "ConnectionPublicationUnsupported", mutate: perconaField("documents-reader", "spec", "secrets", "users")},
-		{name: "configured TLS publication", reason: "ConnectionPublicationUnsupported", mutate: perconaField("documents-reader", "spec", "secrets", "ssl")},
-		{name: "configured internal TLS publication", reason: "ConnectionPublicationUnsupported", mutate: perconaField("documents-reader", "spec", "secrets", "sslInternal")},
-		{name: "configured internal key publication", reason: "ConnectionPublicationUnsupported", mutate: perconaField("documents-reader", "spec", "secrets", "keyFile")},
-		{name: "configured storage encryption publication", reason: "ConnectionPublicationUnsupported", mutate: perconaField("documents-reader", "spec", "secrets", "sse")},
-		{name: "configured database encryption publication", reason: "ConnectionPublicationUnsupported", mutate: perconaField("documents-reader", "spec", "secrets", "encryptionKey")},
-		{name: "configured encryption Vault publication", reason: "ConnectionPublicationUnsupported", mutate: perconaField("documents-reader", "spec", "secrets", "vault")},
-		{name: "configured LDAP publication", reason: "ConnectionPublicationUnsupported", mutate: perconaField("documents-reader", "spec", "secrets", "ldapSecret")},
-		{name: "configured user-sync Vault TLS publication", reason: "ConnectionPublicationUnsupported", mutate: perconaField("documents-reader", "spec", "vault", "tlsSecret")},
-		{name: "configured user-sync Vault token publication", reason: "ConnectionPublicationUnsupported", mutate: perconaField("documents-reader", "spec", "vault", "syncUsers", "tokenSecret")},
-		{name: "unrelated TLS publications", reason: "SourceReady", mutate: perconaField("separate-tls", "spec", "secrets", "ssl")},
+		{name: "configured system password", reason: "ConnectionPublicationUnsupported", mutate: sourceField("documents-reader", "spec", "secrets", "users")},
+		{name: "configured TLS publication", reason: "ConnectionPublicationUnsupported", mutate: sourceField("documents-reader", "spec", "secrets", "ssl")},
+		{name: "configured internal TLS publication", reason: "ConnectionPublicationUnsupported", mutate: sourceField("documents-reader", "spec", "secrets", "sslInternal")},
+		{name: "configured internal key publication", reason: "ConnectionPublicationUnsupported", mutate: sourceField("documents-reader", "spec", "secrets", "keyFile")},
+		{name: "configured storage encryption publication", reason: "ConnectionPublicationUnsupported", mutate: sourceField("documents-reader", "spec", "secrets", "sse")},
+		{name: "configured database encryption publication", reason: "ConnectionPublicationUnsupported", mutate: sourceField("documents-reader", "spec", "secrets", "encryptionKey")},
+		{name: "configured encryption Vault publication", reason: "ConnectionPublicationUnsupported", mutate: sourceField("documents-reader", "spec", "secrets", "vault")},
+		{name: "configured LDAP publication", reason: "ConnectionPublicationUnsupported", mutate: sourceField("documents-reader", "spec", "secrets", "ldapSecret")},
+		{name: "configured user-sync Vault TLS publication", reason: "ConnectionPublicationUnsupported", mutate: sourceField("documents-reader", "spec", "vault", "tlsSecret")},
+		{name: "configured user-sync Vault token publication", reason: "ConnectionPublicationUnsupported", mutate: sourceField("documents-reader", "spec", "vault", "syncUsers", "tokenSecret")},
+		{name: "unrelated TLS publications", reason: "SourceReady", mutate: sourceField("separate-tls", "spec", "secrets", "ssl")},
 		{name: "internal system password", reason: "ConnectionPublicationUnsupported", publication: "internal-documents-users"},
 		{name: "default internal key publication", reason: "ConnectionPublicationUnsupported", publication: "documents-mongodb-keyfile"},
 		{name: "default encryption key publication", reason: "ConnectionPublicationUnsupported", publication: "documents-mongodb-encryption-key"},
@@ -107,11 +105,8 @@ func TestPerconaObservation(t *testing.T) {
 			other := map[string]any{"name": "catalog-reader", "db": "admin", "passwordSecretRef": map[string]any{"name": "other-password"}, "roles": []any{map[string]any{"name": "root", "db": "admin"}}}
 			_ = unstructured.SetNestedSlice(c.Object, append(users, other), "spec", "users")
 		}},
-		{name: "malformed user binding", reason: "ConnectionPublicationUnsupported", mutate: perconaField("sensitive-sentinel", "spec", "users")},
-		{name: "deleted source", reason: "SourceDeleting", mutate: func(c *unstructured.Unstructured, _ *metav1.PartialObjectMetadata) {
-			now := metav1.Now()
-			c.SetDeletionTimestamp(&now)
-		}},
+		{name: "malformed user binding", reason: "ConnectionPublicationUnsupported", mutate: sourceField("sensitive-sentinel", "spec", "users")},
+		{name: "deleted source", reason: "SourceDeleting", mutate: deleteSource},
 		{name: "recreated source", reason: "ConnectionOwnerMismatch", mutate: func(c *unstructured.Unstructured, _ *metav1.PartialObjectMetadata) { c.SetUID("new-source-uid") }},
 		{name: "empty source identity", reason: "SourceInvalid", mutate: func(c *unstructured.Unstructured, _ *metav1.PartialObjectMetadata) { c.SetUID("") }},
 		{name: "wrong owner group", reason: "ConnectionOwnerMismatch", mutate: func(_ *unstructured.Unstructured, s *metav1.PartialObjectMetadata) {
@@ -127,10 +122,7 @@ func TestPerconaObservation(t *testing.T) {
 			s.OwnerReferences[0].Name = "other"
 		}},
 		{name: "missing publication owner", reason: "ConnectionOwnerMismatch", mutate: func(_ *unstructured.Unstructured, s *metav1.PartialObjectMetadata) { s.OwnerReferences = nil }},
-		{name: "deleting publication", reason: "ConnectionNotPublished", mutate: func(_ *unstructured.Unstructured, s *metav1.PartialObjectMetadata) {
-			now := metav1.Now()
-			s.DeletionTimestamp = &now
-		}},
+		{name: "deleting publication", reason: "ConnectionNotPublished", mutate: deletePublication},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -145,10 +137,11 @@ func TestPerconaObservation(t *testing.T) {
 				perconaUserField(tc.publication, "passwordSecretRef", "name")(cluster, secret)
 			}
 			const failureMessage = "sensitive-sentinel"
-			host, recordedRequests := startObservationServer(
+			paths := requireFreshObservations(
 				t,
+				source,
 				observationResponse{
-					path: "/apis/psmdb.percona.com/v1/namespaces/products/perconaservermongodbs/documents",
+					path: perconaSourcePath,
 					body: cluster,
 					code: tc.sourceCode,
 				},
@@ -157,24 +150,9 @@ func TestPerconaObservation(t *testing.T) {
 					body: secret,
 					code: tc.secretCode,
 				},
+				tc.reason,
 				failureMessage,
 			)
-			reader, err := NewEngineReader(&rest.Config{Host: host})
-			if err != nil {
-				t.Fatal(err)
-			}
-			for range 2 {
-				requireObservation(
-					t,
-					(&Registry{Reader: reader}).Observe(t.Context(), "products", source),
-					tc.reason,
-					failureMessage,
-				)
-			}
-			paths := recordedRequests()
-			if tc.reason == "SourceReady" && len(paths) != 4 {
-				t.Fatalf("fresh source/publication reads=%v", paths)
-			}
 			if tc.reason == "SourceNotReady" || tc.reason == "SourceFailed" ||
 				tc.reason == "SourceInvalid" ||
 				tc.reason == "SourcePaused" ||
@@ -216,11 +194,7 @@ func TestPerconaRejectsSelectionBeforeReads(t *testing.T) {
 				}),
 			)
 			t.Cleanup(server.Close)
-			reader, err := NewEngineReader(&rest.Config{Host: server.URL})
-			if err != nil {
-				t.Fatal(err)
-			}
-			got := (&Registry{Reader: reader}).Observe(t.Context(), "products", source)
+			got := observeProduct(t, server.URL, source)
 			if got.Ready ||
 				(got.Reason != "EngineProviderUnsupported" && got.Reason != "SourceInvalid") {
 				t.Fatalf("unsupported selection=%+v", got)
@@ -232,39 +206,8 @@ func TestPerconaRejectsSelectionBeforeReads(t *testing.T) {
 // TestPerconaDeadlineSharesBothReads protects the whole observation, including a blocked Secret request.
 func TestPerconaDeadlineSharesBothReads(t *testing.T) {
 	t.Parallel()
-	for _, blockSecret := range []bool{false, true} {
-		t.Run(
-			map[bool]string{false: "source", true: "publication"}[blockSecret],
-			func(t *testing.T) {
-				t.Parallel()
-				cluster, _ := perconaFixture(t)
-				server := httptest.NewServer(
-					http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-						if blockSecret &&
-							r.URL.Path == "/apis/psmdb.percona.com/v1/namespaces/products/perconaservermongodbs/documents" {
-							w.Header().Set("Content-Type", "application/json")
-							_ = json.NewEncoder(w).Encode(cluster)
-							return
-						}
-						<-r.Context().Done()
-					}),
-				)
-				t.Cleanup(server.Close)
-				reader, err := NewEngineReader(&rest.Config{Host: server.URL})
-				if err != nil {
-					t.Fatal(err)
-				}
-				ctx, cancel := context.WithTimeout(t.Context(), 25*time.Millisecond)
-				defer cancel()
-				started := time.Now()
-				got := (&Registry{Reader: reader}).Observe(ctx, "products", perconaSource())
-				if got.Ready || got.Reason != "SourceUnavailable" ||
-					time.Since(started) > time.Second {
-					t.Fatalf("deadline=%+v elapsed=%s", got, time.Since(started))
-				}
-			},
-		)
-	}
+	cluster, _ := perconaFixture(t)
+	requireSharedReadDeadline(t, perconaSourcePath, cluster, perconaSource())
 }
 
 // perconaSource supplies the valid selection that individual regressions mutate.
@@ -293,16 +236,6 @@ func perconaFixture(t *testing.T) (*unstructured.Unstructured, *metav1.PartialOb
 		`{"apiVersion":"psmdb.percona.com/v1","kind":"PerconaServerMongoDB","metadata":{"name":"documents","namespace":"products","uid":"document-uid","generation":3},"spec":{"crVersion":"1.23.0","pause":false,"unmanaged":false,"sharding":{"enabled":false},"replsets":[{"name":"rs0","size":3}],"users":[{"name":"catalog-reader","db":"admin","passwordSecretRef":{"name":"documents-reader","key":"password"},"roles":[{"name":"read","db":"catalog"}]}]},"status":{"state":"ready","size":3,"ready":3}}`,
 		"documents-reader",
 	)
-}
-
-// perconaField changes one source field while preserving the rest of the valid profile.
-func perconaField(
-	value any,
-	fields ...string,
-) func(*unstructured.Unstructured, *metav1.PartialObjectMetadata) {
-	return func(c *unstructured.Unstructured, _ *metav1.PartialObjectMetadata) {
-		_ = unstructured.SetNestedField(c.Object, value, fields...)
-	}
 }
 
 // perconaReplicaField isolates malformed or unsupported replica-set declarations.
