@@ -133,18 +133,14 @@ The custom resource is control-plane metadata. Product data and credentials do n
 This part changes a Kubernetes cluster, so use one you are allowed to change. You need Helm,
 `kubectl` access and Kubernetes **1.35 or newer**.
 
-Replace `<version>` with a version from the [releases](https://github.com/devantler-tech/khoist/releases),
-and `<verified-image-digest>` with the image digest you
-[checked for that release](docs/release-acceptance.md#check-one-signature-by-hand).
-Releases up to v6.0.1 use an older name: replace `charts/khoist` with `charts/data-product-controller`.
+This installs the newest release, with the exact controller image that was published with it:
 
 ```bash
 helm upgrade --install data-product-controller \
   oci://ghcr.io/devantler-tech/charts/khoist \
-  --version '<version>' \
   --namespace data-product-system \
   --create-namespace \
-  --set-string image.digest='sha256:<verified-image-digest>'
+  --wait
 ```
 
 Then open the registry on your own machine at `http://127.0.0.1:8081`:
@@ -167,6 +163,10 @@ and do not open. Remove the example with
 
 - **Public address:** optional, through a Gateway API listener that you already run. Set
   `route.enabled=true` and `route.host`; your platform owns sign-in and access rules.
+- **A fixed release:** add `--version` with the release number without its `v`, for example `--version 11.5.0`.
+  Releases up to v6.0.1 use an older name: replace `charts/khoist` with `charts/data-product-controller`.
+- **Before production:** [check the signatures](docs/release-acceptance.md#check-one-signature-by-hand)
+  of the release you chose.
 - **Image version:** without `image.digest` or `image.tag`, a published chart from v11.0.1 uses the
   image digest of its own release; older charts use their version tag. `image.digest` wins over
   `image.tag`. The optional HTTP source always needs `image.digest`.
