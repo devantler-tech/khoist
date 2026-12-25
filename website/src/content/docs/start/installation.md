@@ -20,6 +20,13 @@ helm install data-product-controller \
   --wait --timeout 5m
 ```
 
+If this first install fails, for example because an image downloads slowly, remove the failed attempt and
+run the command again. Never do this if KHoist already worked here, because it removes KHoist:
+
+```bash
+helm uninstall data-product-controller --namespace data-product-system
+```
+
 The chart installs the exact controller image that was published with it, so you do not need to look
 up an image digest. The registry has no public address until you add one.
 
