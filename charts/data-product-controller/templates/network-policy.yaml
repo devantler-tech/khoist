@@ -8,9 +8,7 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: data-product-controller
-      app.kubernetes.io/instance: {{ .Release.Name }}
-      app.kubernetes.io/component: controller
+      {{- include "data-product-controller.selectorLabels" (dict "root" . "component" "controller") | nindent 6 }}
   policyTypes: [Ingress]
   ingress:
     - ports:
@@ -29,9 +27,7 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: data-product-controller
-      app.kubernetes.io/instance: {{ .Release.Name }}
-      app.kubernetes.io/component: harbour-product
+      {{- include "data-product-controller.selectorLabels" (dict "root" . "component" "harbour-product") | nindent 6 }}
   policyTypes: [Ingress]
   ingress:
     - ports:
