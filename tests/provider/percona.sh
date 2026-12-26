@@ -73,7 +73,7 @@ start_cluster dpc-percona
 
 # Integrity-checked packages install their real CRDs; no fabricated status is written.
 for chart in psmdb-operator psmdb-operator-crds; do
-	bounded curl --fail --location --retry 3 --max-time 120 --output "$test_dir/$chart.tgz" \
+	bounded curl --fail --location --retry 5 --retry-all-errors --max-time 120 --output "$test_dir/$chart.tgz" \
 		"https://github.com/percona/percona-helm-charts/releases/download/$chart-1.23.0/$chart-1.23.0.tgz"
 done
 printf '%s  %s\n' \

@@ -195,7 +195,7 @@ apply_workloads() {
 }
 
 start_cluster
-bounded curl --fail --location --retry 3 --max-time 120 --output "$test_dir/arango.tgz" \
+bounded curl --fail --location --retry 5 --retry-all-errors --max-time 120 --output "$test_dir/arango.tgz" \
 	https://github.com/arangodb/kube-arangodb/releases/download/1.4.5/kube-arangodb-1.4.5.tgz
 printf '%s  %s\n' db2d3a42e4f5970fecf9d8e0500a8ac3eb8369f0cab63617c1310f5892d70a85 "$test_dir/arango.tgz" | sha256sum --check -
 bounded helm upgrade --install arango "$test_dir/arango.tgz" --namespace products \

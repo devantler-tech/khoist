@@ -7,7 +7,7 @@ runs:
     - name: Install verified KSail
       shell: bash
       run: |
-        curl --fail --location --retry 3 --max-time 180 \
+        curl --fail --location --retry 5 --retry-all-errors --max-time 180 \
           --output "$RUNNER_TEMP/ksail.tar.gz" \
           https://github.com/devantler-tech/ksail/releases/download/v7.182.6/ksail_7.182.6_linux_amd64.tar.gz
         printf '%s  %s\n' \

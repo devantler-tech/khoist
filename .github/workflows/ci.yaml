@@ -125,7 +125,8 @@ jobs:
                 archive_url=https://github.com/kubernetes-sigs/controller-tools/releases/download/envtest-v1.37.0/envtest-v1.37.0-linux-amd64.tar.gz
                 ;;
             esac
-            curl --fail --location --proto '=https' --proto-redir '=https' --max-time 120 \
+            curl --fail --location --proto '=https' --proto-redir '=https' \
+              --retry 5 --retry-all-errors --max-time 120 \
               --output "$assets/server.tar.gz" \
               "$archive_url"
             printf '%s  %s\n' "$checksum" "$assets/server.tar.gz" | sha256sum --check -
@@ -152,7 +153,7 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --location --proto '=https' --proto-redir '=https' \
-            --retry 3 --max-time 180 --output "$RUNNER_TEMP/helm-unittest.tgz" \
+            --retry 5 --retry-all-errors --max-time 180 --output "$RUNNER_TEMP/helm-unittest.tgz" \
             https://github.com/helm-unittest/helm-unittest/releases/download/v1.1.1/helm-unittest-linux-amd64-1.1.1.tgz
           printf '%s  %s\n' "$HELM_UNITTEST_SHA256" "$RUNNER_TEMP/helm-unittest.tgz" | sha256sum --check -
           # The release archive carries the binary and plugin.yaml but not the
@@ -270,7 +271,7 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --location --proto '=https' --proto-redir '=https' \
-            --retry 3 --max-time 180 --output "$RUNNER_TEMP/helm.tar.gz" \
+            --retry 5 --retry-all-errors --max-time 180 --output "$RUNNER_TEMP/helm.tar.gz" \
             https://get.helm.sh/helm-v3.22.1-linux-amd64.tar.gz
           printf '%s  %s\n' "$HELM_SHA256" "$RUNNER_TEMP/helm.tar.gz" | sha256sum --check -
           mkdir "$RUNNER_TEMP/helm-bin"
