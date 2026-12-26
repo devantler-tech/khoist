@@ -145,7 +145,7 @@ retained_identities() {
 
 start_cluster
 phase 'pinned operator and PostgreSQL startup' 600
-bounded curl --fail --location --silent --show-error --max-time 90 \
+bounded curl --fail --location --silent --show-error --retry 5 --retry-all-errors --max-time 90 \
 	https://github.com/cloudnative-pg/charts/releases/download/cloudnative-pg-v0.29.1/cloudnative-pg-0.29.1.tgz -o "$test_dir/operator.tgz"
 printf '%s  %s\n' b53d3991fe84bcf38767e7702cae78666265427a127a26fff168ab4207d2b1df "$test_dir/operator.tgz" | sha256sum --check --status
 bounded cosign verify \
