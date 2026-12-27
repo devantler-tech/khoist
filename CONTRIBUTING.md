@@ -96,6 +96,7 @@ that a change limited to the reviewed browser test files runs the shorter set de
 - `charts/data-product-controller/` — installable controller, CRD, routing, and demo product.
 - `deploy/` — signed controller manifest artifact published with each release.
 - `examples/api-consumer/` — opt-in, standard-library Harbour API consumer with caller-selected metadata and an independently approved endpoint.
+- `skills/khoist/` — the AI skill for people who use KHoist; `internal/skill/` checks it against the code, the chart and the guides.
 - `docs/adr/` — architectural decisions.
 - `main.go` — controller manager and registry process.
 
