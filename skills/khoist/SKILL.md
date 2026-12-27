@@ -44,7 +44,8 @@ This needs [Go](https://go.dev/dl/), and no cluster or account. A recent Go fetc
    ```
 
    - `spec.id` identifies the product, and nothing has to answer there. Suggest an HTTPS address on a domain the team owns, and let the user confirm it. Keep it, and the name of each output, for as long as others use the product.
-   - `spec.version` starts with a `v`: version 2.1.0 is `v2.1.0`.
+   - `spec.version` is a `v` and three numbers: version 3.4 becomes `v3.4.0`.
+   - Every address starts with `https://`. The check refuses `http://`.
    - `protocol` is the kind of API description that `contractUrl` leads to: `OpenAPI`, `AsyncAPI`, `GraphQL`, `DCAT` or `ArrowFlight`. `mediaType` is the format that the API answers in.
    - `metadata.namespace` is the Kubernetes namespace the product will live in. Products that use each other need the same one.
 3. Check it. The first run builds the command, which takes a few minutes:
@@ -53,9 +54,9 @@ This needs [Go](https://go.dev/dl/), and no cluster or account. A recent Go fetc
    PUBLISHER_PREFLIGHT_ENABLED=true go run github.com/devantler-tech/khoist/cmd/product-check@main --file product.yaml
    ```
 
-`Validated 1 product(s)` means that the description is well formed. It doesn't mean that the API works or can be reached. When the check reports an error, add `--format json --report-version v2` to see the line and the field, correct it, and run the check again.
+`Validated 1 product(s)` means that the description is well formed. It doesn't mean that the API works or can be reached. When the check reports an error, add `--format json --report-version v2` to see the line and the field, correct it, and run the check again. If that names no field, look at the version first: a plain number like `3.4` hides the other mistakes.
 
-When a product uses another one, check both in the same run, with one `--file` for each file. The check then lists `composition` as a required feature. The example under [Combine products](#combine-products) works without it.
+When a product uses another one, check both in the same run, with one `--file` for each file. Alone, it is reported as incomplete. The check also lists `composition` as a required feature. You can ignore that unless an input asks for a certain version of the other product.
 
 More: [check declarations](https://khoist.devantler.tech/guides/check-declarations/).
 
@@ -82,11 +83,11 @@ spec:
         output: observations
 ```
 
-The product is ready only when the products it uses are. An input can also ask for a certain version, and only that needs the controller's `composition` feature. KHoist doesn't move the data between them: the team's own service does that. More: [compose products](https://khoist.devantler.tech/guides/compose-products/).
+The product is ready only when the products it uses are. An input can also ask for a certain version, which needs the controller's `composition` feature. KHoist doesn't move the data between them: the team's own service does that. More: [compose products](https://khoist.devantler.tech/guides/compose-products/).
 
 ## When a product isn't ready
 
-Run `kubectl --namespace products describe dataproduct harbour-observations`, and read the reason of each condition that isn't `True`:
+Run `kubectl --namespace products describe dataproduct harbour-observations`, and read the reason of each condition that isn't `True`. `Ready` sums up the others:
 
 | Reason                           | What to do                                                                       |
 |----------------------------------|----------------------------------------------------------------------------------|
