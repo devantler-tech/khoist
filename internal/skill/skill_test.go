@@ -11,23 +11,26 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/devantler-tech/khoist/config/crd"
+	"github.com/devantler-tech/khoist/internal/preflight"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/yaml"
-
-	"github.com/devantler-tech/khoist/config/crd"
-	"github.com/devantler-tech/khoist/internal/preflight"
 )
 
 const root = "../.."
 
 var (
 	yamlBlock = regexp.MustCompile("(?s)```yaml\n(.*?)```")
-	command   = regexp.MustCompile(`([A-Z_]+)=true go run github\.com/devantler-tech/khoist/cmd/([a-z-]+)@main([^\n]*)`)
-	option    = regexp.MustCompile(`--([a-z-]+)`)
-	shown     = regexp.MustCompile("`(--[a-z][^`]*)`")
-	reason    = regexp.MustCompile("(?m)^\\| `([A-Za-z]+)`")
-	resource  = regexp.MustCompile("kubectl --namespace products (?:get|describe) ([a-z]+) |`([a-z]+\\.[a-z.]+\\.tech)`")
+	command   = regexp.MustCompile(
+		`([A-Z_]+)=true go run github\.com/devantler-tech/khoist/cmd/([a-z-]+)@main([^\n]*)`,
+	)
+	option   = regexp.MustCompile(`--([a-z-]+)`)
+	shown    = regexp.MustCompile("`(--[a-z][^`]*)`")
+	reason   = regexp.MustCompile("(?m)^\\| `([A-Za-z]+)`")
+	resource = regexp.MustCompile(
+		"kubectl --namespace products (?:get|describe) ([a-z]+) |`([a-z]+\\.[a-z.]+\\.tech)`",
+	)
 	field     = regexp.MustCompile("`(spec(?:\\.[A-Za-z]+)+)`")
 	helmValue = regexp.MustCompile("`([A-Za-z]+)\\.enabled`")
 	guide     = regexp.MustCompile(`https://khoist\.devantler\.tech(/[a-z/-]*)(?:#([a-z-]+))?`)
@@ -177,7 +180,10 @@ func TestReasonsAndHelmValuesExist(t *testing.T) {
 		}
 	}
 	var values map[string]any
-	if err := yaml.Unmarshal([]byte(read(t, "charts/data-product-controller/values.yaml")), &values); err != nil {
+	if err := yaml.Unmarshal(
+		[]byte(read(t, "charts/data-product-controller/values.yaml")),
+		&values,
+	); err != nil {
 		t.Fatal(err)
 	}
 	for _, match := range found(t, helmValue) {
