@@ -44,14 +44,14 @@ chmod +x "$test_dir/bin/curl"
 
 # check <expected exit> <expected text> <expected calls> <outcome> <failures> <address ending>
 check() {
-  local status=0 output
-  : >"$test_dir/calls"
-  output=$(PATH="$test_dir/bin:$PATH" CALLS="$test_dir/calls" OUTCOME=$4 FAILURES=$5 ONLY=$6 \
-    DOCS_ATTEMPTS=3 DOCS_DELAY=0 bash "$here/verify-documentation.sh" 2>&1) || status=$?
-  if [[ $status != "$1" || $output != *"$2"* || $(wc -l <"$test_dir/calls") -ne $3 ]]; then
-    printf 'case %s: exit %s, %s calls\n%s\n' "$4" "$status" "$(wc -l <"$test_dir/calls")" "$output" >&2
-    exit 1
-  fi
+	local status=0 output
+	: >"$test_dir/calls"
+	output=$(PATH="$test_dir/bin:$PATH" CALLS="$test_dir/calls" OUTCOME=$4 FAILURES=$5 ONLY=$6 \
+		DOCS_ATTEMPTS=3 DOCS_DELAY=0 bash "$here/verify-documentation.sh" 2>&1) || status=$?
+	if [[ $status != "$1" || $output != *"$2"* || $(wc -l <"$test_dir/calls") -ne $3 ]]; then
+		printf 'case %s: exit %s, %s calls\n%s\n' "$4" "$status" "$(wc -l <"$test_dir/calls")" "$output" >&2
+		exit 1
+	fi
 }
 
 home=https://khoist.devantler.tech/
