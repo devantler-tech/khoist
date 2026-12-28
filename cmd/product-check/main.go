@@ -83,7 +83,8 @@ func run(ctx context.Context, args []string, setting string, out io.Writer) (int
 	if *profile == "api-only" {
 		checkFiles, checkBundle = preflight.CheckAPIOnlyFiles, preflight.CheckAPIOnlyBundle
 	}
-	if *version == "v2" {
+	switch {
+	case *version == "v2":
 		bundle := checkBundle(ctx, inputs, *namespace)
 		diagnostics, omitted = bundle.Diagnostics, bundle.DiagnosticCounts.Omitted
 		encodedReport = bundle
@@ -91,10 +92,10 @@ func run(ctx context.Context, args []string, setting string, out io.Writer) (int
 		report.Complete = bundle.Complete
 		report.Products = bundle.Products
 		report.RequiredFeatures = bundle.RequiredFeatures
-	} else if *format == "text" {
+	case *format == "text":
 		report = preflight.CheckTextFiles(ctx, inputs, *namespace, *profile == "api-only")
 		diagnostics, omitted = report.LocatedDiagnostics()
-	} else {
+	default:
 		report = checkFiles(ctx, inputs, *namespace)
 		encodedReport = report
 	}
@@ -165,11 +166,12 @@ func textDiagnosticMessage(finding preflight.BundleDiagnostic) string {
 	case "/spec/owner/url", "/spec/documentationUrl":
 		return "Use an HTTPS URL."
 	}
-	if strings.HasPrefix(finding.Path, "/spec/outputs/") {
-		switch {
-		case strings.HasSuffix(finding.Path, "/protocol"):
+	if output, ok := strings.CutPrefix(finding.Path, "/spec/outputs/"); ok {
+		_, field, _ := strings.Cut(output, "/")
+		switch field {
+		case "protocol":
 			return "Choose OpenAPI, AsyncAPI, GraphQL, DCAT or ArrowFlight."
-		case strings.HasSuffix(finding.Path, "/url"), strings.HasSuffix(finding.Path, "/contractUrl"):
+		case "url", "contractUrl":
 			return "Use an HTTPS URL."
 		}
 	}

@@ -614,7 +614,9 @@ func TestCompleteReportBudget(t *testing.T) {
 func TestYAMLScalarPublication(t *testing.T) {
 	t.Parallel()
 	input := scalarFixture(t)
-	documents, _, code, _, _ := readSelected(t.Context(), []io.Reader{strings.NewReader(input)}, inputObservers{})
+	documents, _, code, _, _ := readSelected(
+		t.Context(), []io.Reader{strings.NewReader(input)}, inputObservers{},
+	)
 	if code != "" || len(documents) != 1 {
 		t.Fatalf("scalar declarations rejected: %s", code)
 	}

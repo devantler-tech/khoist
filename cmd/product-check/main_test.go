@@ -215,7 +215,8 @@ func TestWrongTypeKeepsExistingJSONReports(t *testing.T) {
 			if err := json.Unmarshal(out.Bytes(), &report); err != nil {
 				t.Fatal(err)
 			}
-			if report.APIVersion != "data-product-preflight/"+version || len(report.Diagnostics) != 1 {
+			if report.APIVersion != "data-product-preflight/"+version ||
+				len(report.Diagnostics) != 1 {
 				t.Fatalf("unexpected report: %s", out.String())
 			}
 			got := report.Diagnostics[0]

@@ -163,7 +163,12 @@ func bundleReport(r Report) BundleReport {
 
 // CheckTextFiles validates the selected readers with extra schema findings for
 // a declaration that cannot be decoded into a typed product.
-func CheckTextFiles(ctx context.Context, sources []io.Reader, namespace string, apiOnly bool) Report {
+func CheckTextFiles(
+	ctx context.Context,
+	sources []io.Reader,
+	namespace string,
+	apiOnly bool,
+) Report {
 	r := checkSelected(ctx, sources, namespace, apiOnly, true)
 	r.documents = nil
 	return r
@@ -171,7 +176,7 @@ func CheckTextFiles(ctx context.Context, sources []io.Reader, namespace string, 
 
 // LocatedDiagnostics returns fixed, bounded findings with their input coordinates.
 // It does not change the legacy JSON projection.
-func (r Report) LocatedDiagnostics() ([]BundleDiagnostic, int) {
+func (r *Report) LocatedDiagnostics() ([]BundleDiagnostic, int) {
 	return r.details, r.counts.Omitted
 }
 
