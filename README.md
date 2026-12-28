@@ -24,6 +24,8 @@ KHoist handles descriptions only. Your data and credentials stay with the team t
 - **Use it:** [install the controller on a cluster](#install-on-a-cluster).
 - **Learn it:** the [user guides](https://khoist.devantler.tech/) cover publishing, consuming,
   installing and troubleshooting.
+- **Ask about it:** teach [your AI assistant](https://khoist.devantler.tech/guides/use-your-ai-assistant/)
+  to describe, check and publish products with you.
 - **Change it:** read the [contribution guide](CONTRIBUTING.md).
 
 KHoist is evolving. Its Kubernetes API is `v1alpha1` and can still change.

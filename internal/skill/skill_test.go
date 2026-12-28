@@ -29,7 +29,7 @@ var (
 	shown    = regexp.MustCompile("`(--[a-z][^`]*)`")
 	reason   = regexp.MustCompile("(?m)^\\| `([A-Za-z]+)`")
 	resource = regexp.MustCompile(
-		"kubectl --namespace products (?:get|describe) ([a-z]+) |`([a-z]+\\.[a-z.]+\\.tech)`",
+		"kubectl --namespace products (?:get|describe|delete) ([a-z]+) |`([a-z]+\\.[a-z.]+\\.tech)`",
 	)
 	field     = regexp.MustCompile("`(spec(?:\\.[A-Za-z]+)+)`")
 	helmValue = regexp.MustCompile("`([A-Za-z]+)\\.enabled`")

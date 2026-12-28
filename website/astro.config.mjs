@@ -70,6 +70,10 @@ export default defineConfig({
             },
             { label: "Consume a product", link: "/guides/consume-a-product/" },
             { label: "Compose products", link: "/guides/compose-products/" },
+            {
+              label: "Use your AI assistant",
+              link: "/guides/use-your-ai-assistant/",
+            },
             { label: "Upgrade an installation", link: "/guides/upgrade/" },
           ],
         },

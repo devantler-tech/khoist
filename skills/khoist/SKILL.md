@@ -54,6 +54,8 @@ This needs [Go](https://go.dev/dl/), and no cluster or account. A recent Go fetc
     PUBLISHER_PREFLIGHT_ENABLED=true go run github.com/devantler-tech/khoist/cmd/product-check@main --file product.yaml
     ```
 
+`PUBLISHER_PREFLIGHT_ENABLED=true` switches the command on for this one run. It is off otherwise, and the setting changes nothing else.
+
 `Validated 1 product(s)` means that the description is well formed. It doesn't mean that the API works or can be reached. When the check reports an error, add `--format json --report-version v2` to see the line and the field, correct it, and run the check again. If that names no field, look at the version first: a plain number like `3.4` hides the other mistakes.
 
 When a product uses another one, check both in the same run, with one `--file` for each file. Alone, it is reported as incomplete. The check also lists `composition` as a required feature. You can ignore that unless an input asks for a certain version of the other product.
@@ -67,6 +69,10 @@ To see a product's API first, [try the example](https://khoist.devantler.tech/st
 1. **Install the controller**, once per cluster: [installation](https://khoist.devantler.tech/start/installation/). If KHoist is already there, [upgrade it](https://khoist.devantler.tech/guides/upgrade/) instead.
 2. **Publish the description:** `kubectl apply -f product.yaml`, or commit it when the cluster is managed with GitOps. The namespace has to exist.
 3. **Find it:** `kubectl --namespace products get dataproduct harbour-observations`, or [open the registry](https://khoist.devantler.tech/start/installation/#open-the-registry-locally).
+
+The check runs on the user's machine and doesn't stop anybody from publishing. Kubernetes itself refuses a description with a missing or malformed field. The registry lists every other product, also one that isn't ready, and shows that it isn't.
+
+**To take a product back**, run `kubectl --namespace products delete dataproduct harbour-observations`, or remove its file when the cluster is managed with GitOps. The team's API and its data stay as they are. Products that use it stay in the registry, but stop being ready with the reason `DependencyNotFound`. Look for them first, tell the user which they are, and ask before you delete.
 
 More: [publish an API](https://khoist.devantler.tech/guides/publish-an-api/) and [use a product in an application](https://khoist.devantler.tech/guides/consume-a-product/).
 
