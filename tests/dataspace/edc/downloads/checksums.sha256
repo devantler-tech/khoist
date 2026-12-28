@@ -286,9 +286,11 @@ eecbe619215adec63d2f90f2d753aeb82d8bc738ce5344af9c06050b38b42d25  org/eclipse/ed
 c29dacf541f5e61a45de32f4c20cd8ceecec7d29cc5c7aad5de51ffc6faa4d09  org/eclipse/edc/validator-spi/0.18.1/validator-spi-0.18.1.pom
 0d0c7b6e54a35eaf6c246e107eb1a8c7ac8ff0a0b84c489b07a357713adf674b  org/eclipse/ee4j/project/1.0.8/project-1.0.8.pom
 825379934a1cf29249f349f2d18adaf79a7b2cb2dbe231518974e1ee70941c17  org/eclipse/ee4j/project/1.0.9/project-1.0.9.pom
-c21db018f8ac6cf79893f1af77f1cd337937bd12ae6fa3d4b10f5a00819ee56c  org/eclipse/parsson/parsson/1.1.7/parsson-1.1.7.jar
 aeb404e7f0c14a76ecc8ba6e21ecd92f80f7c10402a446ff5d9c31d50f08e2d3  org/eclipse/parsson/parsson/1.1.7/parsson-1.1.7.pom
+d2c068da3507d8613457ab7d60ad9416809beafcd559f3041b5f5bd4c4bfde09  org/eclipse/parsson/parsson/1.1.8/parsson-1.1.8.jar
+cb923d3d5028d0770858d6dc9be920899375278dee4952a9972fc34b36b5e8e0  org/eclipse/parsson/parsson/1.1.8/parsson-1.1.8.pom
 af5ef5a13ddd78dc0ba11521dc83a12a4572b513c82f101bb310f1186c5c714d  org/eclipse/parsson/project/1.1.7/project-1.1.7.pom
+c42a827ec9f967a9215ca8309116c9c2c3223fa639a8c8708a5551b21e1c6e84  org/eclipse/parsson/project/1.1.8/project-1.1.8.pom
 1cbd7a965a5e2a9ea823bab311962a4e5aa5c240705bdbad5a52b40ffdfa1004  org/eclipse/sisu/org.eclipse.sisu.inject/0.9.0.M4/org.eclipse.sisu.inject-0.9.0.M4.jar
 33966b3abd12908001b707688dfb7c09908b1e86556dc3fac1e85122a686f059  org/eclipse/sisu/org.eclipse.sisu.inject/0.9.0.M4/org.eclipse.sisu.inject-0.9.0.M4.pom
 b90579bc652eac7331436e0a25533fce14130b9c6e015f2dd3a3d4bb07e942b7  org/eclipse/sisu/org.eclipse.sisu.plexus/0.9.0.M4/org.eclipse.sisu.plexus-0.9.0.M4.jar

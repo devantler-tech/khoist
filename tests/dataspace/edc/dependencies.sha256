@@ -34,7 +34,7 @@ c9964f394c4cd32b79bf338afbfa2f2297221eee08311787061cea55f87dd60e  okio-3.16.4.ja
 538d1dff2f9a37aecbc0ef98fd17273a3affb058e734e6763a3a07a38a5fdc59  opentelemetry-api-1.67.0.jar
 da97bdb395418e16ecdcbe7ad3497f45b9e767ceda4ae7e86133e7a757ac377f  opentelemetry-common-1.67.0.jar
 40fb813fb5e27ec2691daa29c81b572b5b1541ef9b41e62490c3ee3e6407c55e  opentelemetry-context-1.67.0.jar
-c21db018f8ac6cf79893f1af77f1cd337937bd12ae6fa3d4b10f5a00819ee56c  parsson-1.1.7.jar
+d2c068da3507d8613457ab7d60ad9416809beafcd559f3041b5f5bd4c4bfde09  parsson-1.1.8.jar
 81d3fb4eaf87beaf80b31bec44322a7e064d9c28d94e47b0b675c7dabaf6f014  participant-context-config-spi-0.18.1.jar
 11c7b1befbc65225607cd3cd9aefc7fe391717553b357e72f7e78c7adfd1113c  participant-spi-0.18.1.jar
 1ded4d115744a46755068a54df008c312864784ac5572d19e8b9c59612367ae5  policy-engine-spi-0.18.1.jar
