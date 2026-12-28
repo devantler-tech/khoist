@@ -89,14 +89,14 @@ The product is ready only when the products it uses are. An input can also ask f
 
 Run `kubectl --namespace products describe dataproduct harbour-observations`, and read the reason of each condition that isn't `True`. `Ready` sums up the others:
 
-| Reason                           | What to do                                                                       |
-|----------------------------------|----------------------------------------------------------------------------------|
-| `DependencyNotFound`             | Publish the product it uses, or correct its name                                 |
-| `OutputNotFound`                 | Use the name of an output that the other product has                             |
-| `DependencyNotReady`             | Look at the other product first                                                  |
-| `CrossNamespaceDependencyDenied` | Put both products in the same namespace                                          |
-| `ContractIncompatible`           | Compare the version and protocol it asks for with what the other product offers  |
-| `CompositionFeatureDisabled`     | Ask whoever runs the controller to switch on `composition.enabled`               |
+| Reason                           | What to do                                                                      |
+|----------------------------------|---------------------------------------------------------------------------------|
+| `DependencyNotFound`             | Publish the product it uses, or correct its name                                |
+| `OutputNotFound`                 | Use the name of an output that the other product has                            |
+| `DependencyNotReady`             | Look at the other product first                                                 |
+| `CrossNamespaceDependencyDenied` | Put both products in the same namespace                                         |
+| `ContractIncompatible`           | Compare the version and protocol it asks for with what the other product offers |
+| `CompositionFeatureDisabled`     | Ask whoever runs the controller to switch on `composition.enabled`              |
 
 Several checks are off until whoever runs the controller switches them on, and a product that asks for one stays not ready until then. More: [troubleshooting](https://khoist.devantler.tech/troubleshooting/) and [configuration](https://khoist.devantler.tech/reference/configuration/).
 
