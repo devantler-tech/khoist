@@ -29,7 +29,7 @@ problem() {
   esac
   if [[ $code != 200 ]]; then
     echo "response: HTTP status $code"
-  elif ! tr '\n' ' ' <"$body" | grep -Eo '<h1[^>]*>[^<]*</h1>' | sed 's/<[^>]*>//g; s/^ *//; s/ *$//' | grep -Fxq -- "$heading"; then
+  elif ! tr '\n' ' ' <"$body" | grep -Eo '<h1[^>]*>[^<]*</h1>' | sed 's/<[^>]*>//g; s/^ *//; s/ *$//' | grep -Fx -- "$heading" >/dev/null; then
     echo "content: the page has no heading \"$heading\""
   fi
 }
