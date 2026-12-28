@@ -91,6 +91,13 @@ jobs:
           npm ci
           npm run build
 
+      # The publication check reads the same pages on the public site after a deployment.
+      - name: Read the built pages as the publication check does
+        run: |
+          (cd website && exec npx astro preview --port 4321) &
+          trap 'kill %1' EXIT
+          DOCS_DELAY=2 bash scripts/verify-documentation.sh http://localhost:4321
+
       - name: Validate the downloadable product declaration
         env:
           PUBLISHER_PREFLIGHT_ENABLED: "true"
@@ -227,6 +234,7 @@ jobs:
           sh scripts/age-release.test.sh
           bash scripts/verify-release-artifacts.test.sh
           bash scripts/observe-rollout.test.sh
+          bash scripts/verify-documentation.test.sh
           bash tests/source/helm-lifecycle.test.sh
           bash tests/source/edc-release.test.sh
           bash tests/source/suite.test.sh
