@@ -2,7 +2,7 @@
 
 `tests/provider/postgres.sh` exercises native SQL, hybrid JSONB and hybrid AGE in a disposable
 KSail Kubernetes 1.35.8 cluster with enforced Cilium NetworkPolicy. The job installs the pinned
-CloudNativePG 1.30.1 operator from a checksum-verified Helm package. PostgreSQL uses the owned
+CloudNativePG 1.31.0 operator from a checksum-verified Helm package. PostgreSQL uses the owned
 signed AGE 1.7 image; acceptance verifies its digest, source revision, release tag and immutable
 signing workflow, then checks the operator and database images actually running in the cluster.
 The AGE pin is the anonymously verified v1.16.0 publication from source

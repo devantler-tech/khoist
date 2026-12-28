@@ -28,7 +28,10 @@ age_image=ghcr.io/devantler-tech/data-product-controller-postgresql-age:17.11-ag
 age_source=04d6ec7b517b59e6d2cffcab484f8a42a711c1ce
 age_release=v1.16.0
 age_publisher=86f0f95e5ac93ec914f5717f561af878b7d09bf1
-operator_image=ghcr.io/cloudnative-pg/cloudnative-pg:1.30.1@sha256:923c267ec29636db3bee20f993d0ec4973fa22998e1adad37da79e4d32b5bc07
+operator_version=1.31.0
+operator_image="ghcr.io/cloudnative-pg/cloudnative-pg:${operator_version}@sha256:6ed63fb1eabc68487e1abdc5ca70973ccb8caced885f887a8953f0260ca9293e"
+operator_chart_version=0.30.0
+operator_chart_sha256=993da831f6ef8dd38b8d22da88a4c21fc4d5a520c02a1ceee4cde4f593e77c3c
 
 # query_model runs the independent consumer assertion for one published data model.
 query_model() {
@@ -146,10 +149,10 @@ retained_identities() {
 start_cluster
 phase 'pinned operator and PostgreSQL startup' 600
 bounded curl --fail --location --silent --show-error --retry 5 --retry-all-errors --max-time 90 \
-	https://github.com/cloudnative-pg/charts/releases/download/cloudnative-pg-v0.29.1/cloudnative-pg-0.29.1.tgz -o "$test_dir/operator.tgz"
-printf '%s  %s\n' b53d3991fe84bcf38767e7702cae78666265427a127a26fff168ab4207d2b1df "$test_dir/operator.tgz" | sha256sum --check --status
+	"https://github.com/cloudnative-pg/charts/releases/download/cloudnative-pg-v${operator_chart_version}/cloudnative-pg-${operator_chart_version}.tgz" -o "$test_dir/operator.tgz"
+printf '%s  %s\n' "$operator_chart_sha256" "$test_dir/operator.tgz" | sha256sum --check --status
 bounded cosign verify \
-	--certificate-identity https://github.com/cloudnative-pg/cloudnative-pg/.github/workflows/release-publish.yml@refs/tags/v1.30.1 \
+	--certificate-identity "https://github.com/cloudnative-pg/cloudnative-pg/.github/workflows/release-publish.yml@refs/tags/v${operator_version}" \
 	--certificate-oidc-issuer https://token.actions.githubusercontent.com "$operator_image" >"$test_dir/operator-signature.json"
 bounded cosign verify \
 	--certificate-identity "https://github.com/devantler-tech/data-product-controller/.github/workflows/publish-age.yaml@$age_publisher" \
@@ -161,7 +164,7 @@ operator_platform=$(platform_digest "$operator_image" "$test_dir/operator-index.
 age_platform=$(platform_digest "$age_image" "$test_dir/age-index.json")
 bounded helm template cnpg "$test_dir/operator.tgz" --include-crds --namespace products \
 	--set config.clusterWide=false --set config.data.WATCH_NAMESPACE=products \
-	--set "image.tag=1.30.1@${operator_image##*@}" \
+	--set "image.tag=${operator_version}@${operator_image##*@}" \
 	--set resources.requests.cpu=100m --set resources.requests.memory=128Mi \
 	--set resources.limits.cpu=1 --set resources.limits.memory=512Mi >"$test_dir/operator.yaml"
 bounded kubectl --request-timeout=0 -n products apply --server-side -f "$test_dir/operator.yaml" >/dev/null

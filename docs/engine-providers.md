@@ -93,7 +93,7 @@ The supported immutable profiles are:
 Both the version tag and digest are required: CloudNativePG uses the tag to detect upgrades,
 while the digest fixes the image bytes. Digest-only references, other tags, digests and repositories
 are unsupported, including newer owned images until their profile is validated.
-Real PostgreSQL acceptance uses CloudNativePG 1.30.1; source observation does not verify the
+Real PostgreSQL acceptance uses CloudNativePG 1.31.0; source observation does not verify the
 installed operator binary. The owned image's v1.16.0 source is
 `04d6ec7b517b59e6d2cffcab484f8a42a711c1ce`, signed by the immutable publisher
 `86f0f95e5ac93ec914f5717f561af878b7d09bf1` under the verification procedure in the image guide.
