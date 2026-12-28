@@ -308,6 +308,8 @@ func TestCancellationAndTLSFailure(t *testing.T) {
 						cancel()
 					}
 					<-r.Context().Done()
+					// Returning would send a 200, which the client can still read while it closes.
+					panic(http.ErrAbortHandler)
 				}),
 			)
 			defer server.Close()
