@@ -145,3 +145,44 @@ func TestIncompleteReportWriteFails(t *testing.T) {
 		t.Fatalf("partial report was treated as success: %d %v", code, err)
 	}
 }
+
+func TestDefaultTextExplainsAdmissionFindings(t *testing.T) {
+	path := writeManifest(t, `apiVersion: data.devantler.tech/v1alpha1
+kind: DataProduct
+metadata:
+  name: harbour
+  namespace: products
+spec:
+  id: urn:example:harbour
+  name: Harbour
+  version: 2.1.0
+  owner:
+    name: Example team
+  outputs:
+    - name: observations
+      protocol: rejected-protocol
+      url: http://private.example.test/observations
+`)
+	var out bytes.Buffer
+	code, err := run(context.Background(), []string{"--file", path}, "true", &out)
+	if code != 1 || err != nil {
+		t.Fatalf("invalid declaration exit: %d %v", code, err)
+	}
+
+	result := out.String()
+	for _, want := range []string{
+		"line 9 /spec/version InvalidField: Use a version such as v1.2.3.",
+		"line 14 /spec/outputs/0/protocol InvalidField: Choose OpenAPI, AsyncAPI, GraphQL, DCAT or ArrowFlight.",
+		"line 15 /spec/outputs/0/url InvalidField: Use an HTTPS URL.",
+		"/spec/outputs/0/contractUrl RequiredField: Provide this required field.",
+	} {
+		if !strings.Contains(result, want) {
+			t.Errorf("missing %q in %s", want, result)
+		}
+	}
+	for _, rejected := range []string{"2.1.0", "rejected-protocol", "private.example.test", path} {
+		if strings.Contains(result, rejected) {
+			t.Errorf("the text report exposed a rejected value or local path")
+		}
+	}
+}
