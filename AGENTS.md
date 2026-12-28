@@ -110,8 +110,9 @@ Do not copy instructions into them; `scripts/validate-agent-shims.test.sh` enfor
   Imported status never establishes readiness. Missing local producers remain unresolved;
   invalid or incomplete bundles publish no descriptor previews. See `docs/publisher-preflight.md`.
   Repeatable `--file` shares one byte/product/document/graph/CEL/context budget across selections.
-  Preserve default v1 output; explicit `--report-version v2` adds numeric provenance, safe known
-  paths, bounded witnesses/counts and a static plan only for complete valid bundles. Raw declarations
+  Preserve default v1 JSON output. Text uses bounded source coordinates, API paths and fixed
+  guidance from the same validation pass. Explicit `--report-version v2` adds numeric provenance, safe
+  known paths, bounded witnesses/counts and a static plan only for complete valid bundles. Raw declarations
   never remain in public reports. Keep the report schema offline and the example reader independent.
   Both profiles reject new UI through the delivered create schema; explicit `--profile api-only`
   adds its earlier `InvalidUI` diagnostic. Preserve the default compatibility option and both

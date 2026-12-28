@@ -146,8 +146,7 @@ func TestIncompleteReportWriteFails(t *testing.T) {
 	}
 }
 
-func TestDefaultTextExplainsAdmissionFindings(t *testing.T) {
-	path := writeManifest(t, `apiVersion: data.devantler.tech/v1alpha1
+const invalidAdmissionManifest = `apiVersion: data.devantler.tech/v1alpha1
 kind: DataProduct
 metadata:
   name: harbour
@@ -162,27 +161,67 @@ spec:
     - name: observations
       protocol: rejected-protocol
       url: http://private.example.test/observations
-`)
-	var out bytes.Buffer
-	code, err := run(context.Background(), []string{"--file", path}, "true", &out)
-	if code != 1 || err != nil {
-		t.Fatalf("invalid declaration exit: %d %v", code, err)
-	}
+`
 
-	result := out.String()
-	for _, want := range []string{
-		"line 9 /spec/version InvalidField: Use a version such as v1.2.3.",
-		"line 14 /spec/outputs/0/protocol InvalidField: Choose OpenAPI, AsyncAPI, GraphQL, DCAT or ArrowFlight.",
-		"line 15 /spec/outputs/0/url InvalidField: Use an HTTPS URL.",
-		"/spec/outputs/0/contractUrl RequiredField: Provide this required field.",
-	} {
-		if !strings.Contains(result, want) {
-			t.Errorf("missing %q in %s", want, result)
-		}
+func TestDefaultTextExplainsAdmissionFindings(t *testing.T) {
+	for _, version := range []string{"2.1.0", "3.4"} {
+		t.Run(version, func(t *testing.T) {
+			manifest := strings.Replace(invalidAdmissionManifest, "2.1.0", version, 1)
+			path := writeManifest(t, manifest)
+			var out bytes.Buffer
+			code, err := run(context.Background(), []string{"--file", path}, "true", &out)
+			if code != 1 || err != nil {
+				t.Fatalf("invalid declaration exit: %d %v", code, err)
+			}
+			result := out.String()
+			for _, want := range []string{
+				"line 9 column 3 InvalidField /spec/version: Use a version such as v1.2.3.",
+				"line 14 column 7 InvalidField /spec/outputs/0/protocol: Choose OpenAPI, AsyncAPI, GraphQL, DCAT or ArrowFlight.",
+				"line 15 column 7 InvalidField /spec/outputs/0/url: Use an HTTPS URL.",
+				"line 13 column 7 RequiredField /spec/outputs/0/contractUrl: Provide this required field.",
+			} {
+				if !strings.Contains(result, want) {
+					t.Errorf("missing %q in %s", want, result)
+				}
+			}
+			for _, rejected := range []string{version, "rejected-protocol", "private.example.test", path} {
+				if strings.Contains(result, rejected) {
+					t.Errorf("the text report exposed a rejected value or local path")
+				}
+			}
+		})
 	}
-	for _, rejected := range []string{"2.1.0", "rejected-protocol", "private.example.test", path} {
-		if strings.Contains(result, rejected) {
-			t.Errorf("the text report exposed a rejected value or local path")
-		}
+}
+
+func TestWrongTypeKeepsExistingJSONReports(t *testing.T) {
+	manifest := strings.Replace(invalidAdmissionManifest, "2.1.0", "3.4", 1)
+	path := writeManifest(t, manifest)
+	for _, version := range []string{"v1", "v2"} {
+		t.Run(version, func(t *testing.T) {
+			var out bytes.Buffer
+			args := []string{"--file", path, "--format", "json", "--report-version", version}
+			code, err := run(context.Background(), args, "true", &out)
+			if code != 1 || err != nil {
+				t.Fatalf("invalid declaration exit: %d %v", code, err)
+			}
+			var report struct {
+				APIVersion  string
+				Diagnostics []struct {
+					Code     string
+					Path     string
+					Document int
+				}
+			}
+			if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+				t.Fatal(err)
+			}
+			if report.APIVersion != "data-product-preflight/"+version || len(report.Diagnostics) != 1 {
+				t.Fatalf("unexpected report: %s", out.String())
+			}
+			got := report.Diagnostics[0]
+			if got.Code != "AdmissionInvalid" || got.Path != "" || got.Document != 1 {
+				t.Fatalf("wrong-type JSON finding changed: %+v", got)
+			}
+		})
 	}
 }
