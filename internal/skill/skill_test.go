@@ -3,6 +3,7 @@ package skill
 
 import (
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/yaml"
 
 	"github.com/devantler-tech/khoist/config/crd"
@@ -29,7 +31,7 @@ var (
 	field     = regexp.MustCompile("`(spec(?:\\.[A-Za-z]+)+)`")
 	helmValue = regexp.MustCompile("`([A-Za-z]+)\\.enabled`")
 	guide     = regexp.MustCompile(`https://khoist\.devantler\.tech(/[a-z/-]*)(?:#([a-z-]+))?`)
-	protocols = regexp.MustCompile("leads to: ([^.]+)\\. ")
+	protocols = regexp.MustCompile(`leads to: ([^.]+)\. `)
 	quoted    = regexp.MustCompile("`([^`]+)`")
 	heading   = regexp.MustCompile(`(?m)^## (.+)$`)
 )
@@ -37,7 +39,7 @@ var (
 // read returns a repository file.
 func read(t *testing.T, path string) string {
 	t.Helper()
-	content, err := os.ReadFile(filepath.Join(root, path))
+	content, err := fs.ReadFile(os.DirFS(root), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,23 +70,29 @@ func definition(t *testing.T) apiextensionsv1.CustomResourceDefinition {
 // The first is a complete product. The others are parts that a second product adds to it.
 func TestDescriptionsAreAccepted(t *testing.T) {
 	blocks := found(t, yamlBlock)
-	first := strings.ReplaceAll("\n"+blocks[0][1], "\n   ", "\n") // it is indented in a list
+	first := strings.ReplaceAll("\n"+blocks[0][1], "\n    ", "\n") // it is indented in a list
 	sources := []io.Reader{strings.NewReader(first)}
 	for _, block := range blocks[1:] {
-		var product, part map[string]any
-		if err := yaml.Unmarshal([]byte(first), &product); err != nil {
+		var product unstructured.Unstructured
+		var part map[string]any
+		if err := yaml.Unmarshal([]byte(first), &product.Object); err != nil {
 			t.Fatal(err)
 		}
 		if err := yaml.UnmarshalStrict([]byte(block[1]), &part); err != nil {
 			t.Fatal(err)
 		}
-		product["metadata"].(map[string]any)["name"] = "second-product"
-		spec := product["spec"].(map[string]any)
-		spec["id"] = "https://products.example.com/second"
-		for key, value := range part["spec"].(map[string]any) {
-			spec[key] = value
+		added, _, err := unstructured.NestedMap(part, "spec")
+		if err != nil {
+			t.Fatal(err)
 		}
-		encoded, err := yaml.Marshal(product)
+		product.SetName("second-product")
+		added["id"] = "https://products.example.com/second"
+		for key, value := range added {
+			if err := unstructured.SetNestedField(product.Object, value, "spec", key); err != nil {
+				t.Fatal(err)
+			}
+		}
+		encoded, err := yaml.Marshal(product.Object)
 		if err != nil {
 			t.Fatal(err)
 		}

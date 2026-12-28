@@ -22,37 +22,37 @@ This needs [Go](https://go.dev/dl/), and no cluster or account. A recent Go fetc
 1. Ask the user for the product's name, owner and version, the HTTPS address of its API, and the HTTPS address of that API's description, for example an OpenAPI document. Never invent the address of an API.
 2. Write `product.yaml`:
 
-   ```yaml
-   apiVersion: data.devantler.tech/v1alpha1
-   kind: DataProduct
-   metadata:
-     name: harbour-observations
-     namespace: products
-   spec:
-     id: https://products.example.com/harbour
-     name: Harbour observations
-     description: Temperature and salinity observations published by the harbour team.
-     version: v1.0.0
-     owner:
-       name: Harbour team
-     outputs:
-       - name: observations
-         protocol: OpenAPI
-         url: https://api.example.com/observations
-         contractUrl: https://api.example.com/openapi.json
-         mediaType: application/json
-   ```
+    ```yaml
+    apiVersion: data.devantler.tech/v1alpha1
+    kind: DataProduct
+    metadata:
+      name: harbour-observations
+      namespace: products
+    spec:
+      id: https://products.example.com/harbour
+      name: Harbour observations
+      description: Temperature and salinity observations published by the harbour team.
+      version: v1.0.0
+      owner:
+        name: Harbour team
+      outputs:
+        - name: observations
+          protocol: OpenAPI
+          url: https://api.example.com/observations
+          contractUrl: https://api.example.com/openapi.json
+          mediaType: application/json
+    ```
 
-   - `spec.id` identifies the product, and nothing has to answer there. Suggest an HTTPS address on a domain the team owns, and let the user confirm it. Keep it, and the name of each output, for as long as others use the product.
-   - `spec.version` is a `v` and three numbers: version 3.4 becomes `v3.4.0`.
-   - Every address starts with `https://`. The check refuses `http://`.
-   - `protocol` is the kind of API description that `contractUrl` leads to: `OpenAPI`, `AsyncAPI`, `GraphQL`, `DCAT` or `ArrowFlight`. `mediaType` is the format that the API answers in.
-   - `metadata.namespace` is the Kubernetes namespace the product will live in. Products that use each other need the same one.
+    - `spec.id` identifies the product, and nothing has to answer there. Suggest an HTTPS address on a domain the team owns, and let the user confirm it. Keep it, and the name of each output, for as long as others use the product.
+    - `spec.version` is a `v` and three numbers: version 3.4 becomes `v3.4.0`.
+    - Every address starts with `https://`. The check refuses `http://`.
+    - `protocol` is the kind of API description that `contractUrl` leads to: `OpenAPI`, `AsyncAPI`, `GraphQL`, `DCAT` or `ArrowFlight`. `mediaType` is the format that the API answers in.
+    - `metadata.namespace` is the Kubernetes namespace the product will live in. Products that use each other need the same one.
 3. Check it. The first run builds the command, which takes a few minutes:
 
-   ```bash
-   PUBLISHER_PREFLIGHT_ENABLED=true go run github.com/devantler-tech/khoist/cmd/product-check@main --file product.yaml
-   ```
+    ```bash
+    PUBLISHER_PREFLIGHT_ENABLED=true go run github.com/devantler-tech/khoist/cmd/product-check@main --file product.yaml
+    ```
 
 `Validated 1 product(s)` means that the description is well formed. It doesn't mean that the API works or can be reached. When the check reports an error, add `--format json --report-version v2` to see the line and the field, correct it, and run the check again. If that names no field, look at the version first: a plain number like `3.4` hides the other mistakes.
 
