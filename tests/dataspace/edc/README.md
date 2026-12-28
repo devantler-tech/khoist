@@ -78,6 +78,11 @@ the supplied fixture's producer/export/import behavior, not a live controller
 or production rollout. Only the hosted cluster phase supplies the live-snapshot
 receipt. Neither path negotiates an offer or accesses data.
 
+For an update of a single library, such as one from Dependabot, start with the
+failed run. It ends with the lines to change in `downloads/checksums.sha256` and
+`dependencies.sha256`. Check that the publisher released that version, and then
+make those changes. The next run compares them with Maven Central's files.
+
 When upgrading EDC, resolve the complete runtime graph with the exact Maven
 dependency-plugin version in the runner, regenerate the checksum lock from
 that graph, regenerate `downloads/checksums.sha256` by adding

@@ -34,6 +34,16 @@ fi
 [[ " $* " == *' -Daether.artifactResolver.postProcessor.trustedChecksums.failIfMissing=true '* ]] || exit 97
 [[ " $* " == *" --cidfile $EDC_TEST_WORK/container-id "* && ! -e $EDC_TEST_WORK/container-id ]] || exit 96
 [[ -z $(ls -A "$EDC_TEST_WORK/libraries") ]] || exit 98
+if [[ " $* " == *' -Daether.artifactResolver.postProcessor.trustedChecksums.record=true '* ]]; then
+	# Recording needs a folder of its own that Maven can write to.
+	[[ " $* " == *" type=bind,src=$EDC_TEST_WORK/recorded,dst=/downloads "* ]] || exit 94
+	echo record >>"$EDC_TEST_WORK/calls"
+	grep -v '/parsson-' "$EDC_TEST_FIXTURE/downloads/checksums.sha256" >"$EDC_TEST_WORK/recorded/checksums.sha256"
+	echo 'new-pom  org/example/new/1/new-1.pom' >>"$EDC_TEST_WORK/recorded/checksums.sha256"
+	echo new >"$EDC_TEST_WORK/libraries/new-1.jar"
+	exit 0
+fi
+[[ " $* " == *" type=bind,src=$EDC_TEST_FIXTURE/downloads,dst=/downloads,readonly "* ]] || exit 93
 echo run >>"$EDC_TEST_WORK/calls"
 if (($(grep -c '^run$' "$EDC_TEST_WORK/calls") <= EDC_TEST_FAILURES)); then
 	touch "$EDC_TEST_WORK/libraries/partial.jar"
@@ -41,6 +51,10 @@ if (($(grep -c '^run$' "$EDC_TEST_WORK/calls") <= EDC_TEST_FAILURES)); then
 	[[ $EDC_TEST_KIND == taken ]] && exit 125
 	echo created-id >"$EDC_TEST_WORK/container-id"
 	[[ $EDC_TEST_KIND == refuse ]] && exit 1
+	if [[ $EDC_TEST_KIND == unlisted ]]; then
+		echo '[ERROR] Missing from summaryFile trusted checksum(s) [SHA-256] for artifact org.example:new:pom:1'
+		exit 1
+	fi
 	exec sleep 30
 fi
 # The second source may take longer than Maven Central's limit.
@@ -49,7 +63,7 @@ touch "$EDC_TEST_WORK/libraries/complete.jar"
 MOCK
 chmod +x "$edc_work/bin/docker"
 PATH="$edc_work/bin:$PATH"
-export EDC_TEST_WORK=$edc_work EDC_TEST_FAILURES EDC_TEST_KIND
+export EDC_TEST_WORK=$edc_work EDC_TEST_FIXTURE=$edc_fixture EDC_TEST_FAILURES EDC_TEST_KIND
 
 # check runs one fetch and compares its result, the Docker calls and the settings that were kept.
 check() {
@@ -71,6 +85,16 @@ for kind in refuse slow; do
 done
 check refuse 2 1 'run removed looked looked run removed looked looked' settings-fallback.xml
 check taken 1 0 'run run' settings-fallback.xml
+# A library without a checksum still fails, and the log says what to change in both lists.
+check unlisted 2 1 'run removed looked looked run removed looked looked record' settings-fallback.xml
+grep -q '^downloads/checksums.sha256 + new-pom  org/example/new/1/new-1.pom$' "$edc_work/log"
+grep -q '^downloads/checksums.sha256 - [0-9a-f]*  org/eclipse/parsson/parsson/.*[.]jar$' "$edc_work/log"
+grep -q '^dependencies.sha256 + [0-9a-f]*  new-1.jar$' "$edc_work/log"
+grep -q '^dependencies.sha256 - [0-9a-f]*  parsson-.*[.]jar$' "$edc_work/log"
+if grep -q '/xz/' "$edc_work/log"; then
+	echo 'an unchanged checksum was listed' >&2
+	exit 1
+fi
 grep -q 'https://repo.maven.apache.org/maven2<' "$edc_fixture/settings.xml"
 grep -q 'https://maven-central.storage-download.googleapis.com/maven2<' "$edc_fixture/settings-fallback.xml"
-echo 'PASS: a refused or stalled Maven Central download starts clean from the second source, and two failures fail'
+echo 'PASS: a refused or stalled Maven Central download starts clean from the second source, two failures fail, and a library without a checksum is listed'
