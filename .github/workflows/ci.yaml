@@ -94,9 +94,11 @@ jobs:
       # The publication check reads the same pages on the public site after a deployment.
       - name: Read the built pages as the publication check does
         run: |
-          (cd website && exec npx astro preview --port 4321) &
+          preview_host=127.0.0.1
+          preview_port=4321
+          (cd website && exec npx astro preview --host "$preview_host" --port "$preview_port") &
           trap 'kill %1' EXIT
-          DOCS_DELAY=2 bash scripts/verify-documentation.sh http://localhost:4321
+          DOCS_DELAY=2 bash scripts/verify-documentation.sh "http://${preview_host}:${preview_port}"
 
       - name: Validate the downloadable product declaration
         env:
