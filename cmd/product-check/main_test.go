@@ -146,22 +146,21 @@ func TestIncompleteReportWriteFails(t *testing.T) {
 	}
 }
 
-const invalidAdmissionManifest = `apiVersion: data.devantler.tech/v1alpha1
-kind: DataProduct
-metadata:
-  name: harbour
-  namespace: products
-spec:
-  id: urn:example:harbour
-  name: Harbour
-  version: 2.1.0
-  owner:
-    name: Example team
-  outputs:
-    - name: observations
-      protocol: rejected-protocol
-      url: http://private.example.test/observations
-`
+const invalidAdmissionManifest = "apiVersion: data.devantler.tech/v1alpha1\n" +
+	"kind: DataProduct\n" +
+	"metadata:\n" +
+	"  name: harbour\n" +
+	"  namespace: products\n" +
+	"spec:\n" +
+	"  id: urn:example:harbour\n" +
+	"  name: Harbour\n" +
+	"  version: 2.1.0\n" +
+	"  owner:\n" +
+	"    name: Example team\n" +
+	"  outputs:\n" +
+	"    - name: observations\n" +
+	"      protocol: rejected-protocol\n" +
+	"      url: http://private.example.test/observations\n"
 
 func TestDefaultTextExplainsAdmissionFindings(t *testing.T) {
 	for _, version := range []string{"2.1.0", "3.4"} {
