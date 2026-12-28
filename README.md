@@ -188,6 +188,10 @@ The [contribution guide](CONTRIBUTING.md) describes a first documentation change
 run without a cluster and how to regenerate the generated files. [AGENTS.md](AGENTS.md) holds the
 detailed architecture boundaries.
 
+KHoist is made by [Devantler Tech](https://devantler.tech/), a small software business in Denmark. We
+also build [web apps](https://devantler.tech/web-apps/) and
+[integrations](https://devantler.tech/integrations/) for others at a fixed price.
+
 ## Design
 
 [ADR 0001](docs/adr/0001-portable-data-product-control-plane.md) records why the Kubernetes resource stays a small control-plane profile and how products remain portable. [ADR 0002](docs/adr/0002-delegated-provisioned-sources.md) defines delegated source ownership and observation.
