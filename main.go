@@ -12,6 +12,7 @@ import (
 	"github.com/devantler-tech/khoist/internal/config"
 	connectorv1 "github.com/devantler-tech/khoist/internal/connector/v1"
 	productcontroller "github.com/devantler-tech/khoist/internal/controller"
+	"github.com/devantler-tech/khoist/internal/httpserver"
 	providerv1 "github.com/devantler-tech/khoist/internal/provider/v1"
 	"github.com/devantler-tech/khoist/internal/registry"
 	"github.com/devantler-tech/khoist/pkg/featureflag"
@@ -131,6 +132,11 @@ func main() {
 		setupLog.Error(err, "invalid registry lineage configuration")
 		os.Exit(1)
 	}
+	observationInterval, err := config.ObservationInterval(os.Getenv("OBSERVATION_INTERVAL"))
+	if err != nil {
+		setupLog.Error(err, "invalid observation interval configuration")
+		os.Exit(1)
+	}
 	flagProvider := featureflag.NewProvider(
 		map[string]bool{
 			provisionedSourcesFlag: sourcesEnabled,
@@ -206,6 +212,7 @@ func main() {
 		SourcesEnabled: func(ctx context.Context) bool {
 			return featureflag.Enabled(ctx, flagClient, provisionedSourcesFlag)
 		},
+		ObservationInterval: observationInterval,
 	}
 	if err := reconciler.SetupWithManager(controllerManager); err != nil {
 		setupLog.Error(err, "register data-product controller")
@@ -243,7 +250,7 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		IdleTimeout:       httpserver.IdleTimeout,
 	}
 	if err := controllerManager.Add(newRegistryServer(registryServer)); err != nil {
 		setupLog.Error(err, "register descriptor registry")

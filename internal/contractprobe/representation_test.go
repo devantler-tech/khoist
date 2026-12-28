@@ -25,9 +25,7 @@ func TestCompleteContentCodingHeaders(t *testing.T) {
 			t.Parallel()
 			upstream := httptest.NewTLSServer(
 				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					for _, value := range tc.values {
-						w.Header().Add("Content-Encoding", value)
-					}
+					w.Header()["Content-Encoding"] = tc.values
 					_, _ = io.WriteString(w, "contract")
 				}),
 			)

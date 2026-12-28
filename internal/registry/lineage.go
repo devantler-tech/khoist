@@ -41,6 +41,9 @@ type lineageNode struct {
 	Health             map[string]healthDimension `json:"health,omitempty"`
 }
 
+// docs/examples/lineage-client repeats these fields because the example must build on its own.
+// jscpd:ignore-start
+
 type lineageEdge struct {
 	From          string                      `json:"from"`
 	To            string                      `json:"to"`
@@ -51,6 +54,8 @@ type lineageEdge struct {
 	Compatibility string                      `json:"compatibility"`
 	Requirement   *datav1alpha1.InputContract `json:"requirement,omitempty"`
 }
+
+// jscpd:ignore-end
 
 type lineageWalk struct {
 	reader            client.Reader

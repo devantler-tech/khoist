@@ -44,9 +44,7 @@ func TestBrowserPlan(t *testing.T) {
 			}
 			switch tc.mode {
 			case "delete":
-				if err := os.Remove(p); err != nil {
-					t.Fatal(err)
-				}
+				removeFile(t, p)
 			case "rename":
 				if err := os.Rename(
 					p,
@@ -55,12 +53,7 @@ func TestBrowserPlan(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "symlink":
-				if err := os.Remove(p); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Symlink("../../go.mod", p); err != nil {
-					t.Fatal(err)
-				}
+				replaceWithSymlink(t, p)
 			case "import":
 				write(
 					t,
@@ -367,6 +360,21 @@ func write(t *testing.T, directory, path, body string) {
 		t.Fatal(err)
 	}
 	if err := root.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func removeFile(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func replaceWithSymlink(t *testing.T, path string) {
+	t.Helper()
+	removeFile(t, path)
+	if err := os.Symlink("../../go.mod", path); err != nil {
 		t.Fatal(err)
 	}
 }

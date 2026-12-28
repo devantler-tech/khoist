@@ -16,6 +16,7 @@ import (
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
 	"github.com/devantler-tech/khoist/internal/controller"
 	"github.com/devantler-tech/khoist/internal/registry"
+	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/input"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -190,15 +191,20 @@ func TestLineageWorkspace(t *testing.T) {
 	}
 }
 
+// openRootProduct selects the root product and waits until its inputs can be traced.
+func openRootProduct(t *testing.T, origin string) *rod.Page {
+	t.Helper()
+	page := contractBrowser(t).MustPage().
+		MustNavigate(origin + "?product=products%2Froot").
+		MustWaitLoad()
+	page.MustElement("#trace-inputs").MustWaitVisible()
+	return page
+}
+
 // TestLineageRecoveryAndRevocation ensures retries work and delayed responses cannot restore a revoked selection.
 func TestLineageRecoveryAndRevocation(t *testing.T) {
 	server, calls, failed, delayed := lineageFixture(t)
-	page := contractBrowser(
-		t,
-	).MustPage().
-		MustNavigate(server.URL + "?product=products%2Froot").
-		MustWaitLoad()
-	page.MustElement("#trace-inputs").MustWaitVisible()
+	page := openRootProduct(t, server.URL)
 	failed.Store(true)
 	page.MustElement("#trace-inputs").MustClick()
 	page.MustElement("#trace-status").MustWait(`()=>this.textContent.includes("Could not trace")`)
@@ -231,12 +237,7 @@ func TestLineageRecoveryAndRevocation(t *testing.T) {
 func TestLineageRejectsFalseCompleteAndPrivateFields(t *testing.T) {
 	override := &atomic.Value{}
 	server, _, _, _ := lineageFixture(t, override)
-	page := contractBrowser(
-		t,
-	).MustPage().
-		MustNavigate(server.URL + "?product=products%2Froot").
-		MustWaitLoad()
-	page.MustElement("#trace-inputs").MustWaitVisible()
+	page := openRootProduct(t, server.URL)
 	for _, body := range []string{
 		`{"apiVersion":"data-product-lineage/v1","root":"products/root","complete":true,"issues":[],"nodes":[{"key":"products/root","state":"ready","generation":2,"observedGeneration":2}],"edges":[{"from":"products/root","to":"products/root","input":"x","output":"query","depth":1,"state":"resolved","compatibility":"compatible"}]}`,
 		`{"apiVersion":"data-product-lineage/v1","root":"products/root","complete":true,"issues":[],"nodes":[{"key":"products/root","state":"ready","generation":2,"observedGeneration":2},{"key":"products/producer","state":"ready","generation":2,"observedGeneration":2}],"edges":[{"from":"products/root","to":"products/producer","input":"x","output":"query","depth":1,"state":"resolved","compatibility":"compatible"},{"from":"products/producer","to":"products/root","input":"x","output":"query","depth":2,"state":"resolved","compatibility":"compatible"}]}`,

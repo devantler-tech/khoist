@@ -11,32 +11,32 @@ import (
 	"testing"
 	"time"
 
-	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
 	"github.com/devantler-tech/khoist/internal/registry"
-	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
+
+// countingPublisher serves a publisher page and counts the requests that reach it.
+func countingPublisher(t *testing.T) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	requests := &atomic.Int32{}
+	publisher := httptest.NewTLSServer(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests.Add(1)
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte("<!doctype html><title>Publisher code</title>"))
+		}),
+	)
+	t.Cleanup(publisher.Close)
+	return publisher, requests
+}
 
 // TestRegistryAPIOnly catches publisher execution while inspecting API descriptors.
 func TestRegistryAPIOnly(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		t.Run(fmt.Sprintf("discovery=%t", enabled), func(t *testing.T) {
-			var requests atomic.Int32
-			publisher := httptest.NewTLSServer(
-				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					requests.Add(1)
-					w.Header().Set("Content-Type", "text/html")
-					_, _ = w.Write([]byte("<!doctype html><title>Publisher code</title>"))
-				}),
-			)
-			t.Cleanup(publisher.Close)
+			publisher, requests := countingPublisher(t)
 			product := workspaceProduct(publisher.URL)
-			scheme := runtime.NewScheme()
-			if err := datav1alpha1.AddToScheme(scheme); err != nil {
-				t.Fatal(err)
-			}
-			reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(product).Build()
+			reader := registryReader(t, product)
 			catalog := httptest.NewTLSServer(
 				registry.NewHandlerWithOptions(reader, registry.HandlerOptions{
 					DiscoveryEnabled: func(context.Context) bool { return enabled },
@@ -96,25 +96,8 @@ func TestRegistryAPIOnly(t *testing.T) {
 
 // TestRegistryDeniesFrames exercises the browser policy against attempted frame injection.
 func TestRegistryDeniesFrames(t *testing.T) {
-	var requests atomic.Int32
-	publisher := httptest.NewTLSServer(
-		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			requests.Add(1)
-			w.Header().Set("Content-Type", "text/html")
-			_, _ = w.Write([]byte("<!doctype html><title>Publisher</title>"))
-		}),
-	)
-	t.Cleanup(publisher.Close)
-	scheme := runtime.NewScheme()
-	if err := datav1alpha1.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	catalog := httptest.NewTLSServer(
-		registry.NewHandlerWithOptions(
-			fake.NewClientBuilder().WithScheme(scheme).Build(),
-			registry.HandlerOptions{},
-		),
-	)
+	publisher, requests := countingPublisher(t)
+	catalog := httptest.NewTLSServer(emptyCatalogAssets(t))
 	t.Cleanup(catalog.Close)
 	page := contractBrowser(t).MustPage().Timeout(15 * time.Second).
 		MustNavigate(catalog.URL).MustWaitLoad()

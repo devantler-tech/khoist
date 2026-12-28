@@ -20,6 +20,7 @@ import (
 	"github.com/devantler-tech/khoist/internal/preflight"
 	"github.com/devantler-tech/khoist/internal/registry"
 	"github.com/devantler-tech/khoist/web"
+	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/input"
 	"github.com/go-rod/rod/lib/proto"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -46,33 +47,8 @@ func publisherContractReport(
 		}
 		return historicalPublisherReport(t, uiURL, contract)
 	}
-	product := func(name string) data.DataProduct {
-		return data.DataProduct{
-			TypeMeta: metav1.TypeMeta{
-				APIVersion: "data.devantler.tech/v1alpha1",
-				Kind:       "DataProduct",
-			},
-			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "products"},
-			Spec: data.DataProductSpec{
-				ID:          "urn:example:" + name,
-				Name:        name,
-				Description: "Public observations",
-				Version:     "v1.0.0",
-				Owner: data.ProductOwner{
-					Name: "Example team",
-				},
-				Outputs: []data.OutputPort{
-					{
-						Name:        "observations",
-						Protocol:    data.ProtocolOpenAPI,
-						URL:         "https://api.example.test/observations",
-						ContractURL: "https://api.example.test/openapi.json",
-					},
-				},
-			},
-		}
-	}
-	consumer, producer := product("a-consumer"), product("z-producer")
+	consumer := publisherFixtureProduct("a-consumer")
+	producer := publisherFixtureProduct("z-producer")
 	consumer.Spec.Inputs = []data.InputPort{
 		{
 			Name:       "upstream",
@@ -100,6 +76,31 @@ func publisherContractReport(
 		t.Fatalf("unexpected evaluator fixture: %+v", result)
 	}
 	return result
+}
+
+func publisherFixtureProduct(name string) data.DataProduct {
+	product := data.DataProduct{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "products"},
+		Spec: data.DataProductSpec{
+			ID:          "urn:example:" + name,
+			Name:        name,
+			Description: "Public observations",
+			Version:     "v1.0.0",
+			Owner: data.ProductOwner{
+				Name: "Example team",
+			},
+			Outputs: []data.OutputPort{
+				{
+					Name:        "observations",
+					Protocol:    data.ProtocolOpenAPI,
+					URL:         "https://api.example.test/observations",
+					ContractURL: "https://api.example.test/openapi.json",
+				},
+			},
+		},
+	}
+	product.SetGroupVersionKind(data.GroupVersion.WithKind("DataProduct"))
+	return product
 }
 
 // historicalPublisherReport mutates only inert presentation metadata in an actual
@@ -157,6 +158,34 @@ func historicalPublisherReport(
 	return report
 }
 
+// descriptorNamed returns the previewed descriptor of one product, or nil when the report has none.
+func descriptorNamed(
+	t *testing.T,
+	report preflight.BundleReport,
+	name string,
+) map[string]any {
+	t.Helper()
+	var found map[string]any
+	for _, descriptor := range report.Descriptors {
+		var candidate map[string]any
+		if err := json.Unmarshal(descriptor, &candidate); err != nil {
+			t.Fatal(err)
+		}
+		if candidate["name"] == name {
+			found = candidate
+		}
+	}
+	return found
+}
+
+// finishPendingRead delivers a held file read late and lets the page react to it.
+func finishPendingRead(page *rod.Page, report []byte) {
+	page.MustEval(
+		`async wire=>{finishRead(new TextEncoder().encode(wire).buffer);await new Promise(resolve=>setTimeout(resolve,30));}`,
+		string(report),
+	)
+}
+
 // publisherHost serves the enabled publisher-only handler over fixture TLS and registers server cleanup.
 func publisherHost(t *testing.T) *httptest.Server {
 	t.Helper()
@@ -165,6 +194,28 @@ func publisherHost(t *testing.T) *httptest.Server {
 	)
 	t.Cleanup(host.Close)
 	return host
+}
+
+func openPublisherPage(t *testing.T, path string) *rod.Page {
+	t.Helper()
+	host := publisherHost(t)
+	return contractBrowser(t).MustPage().Timeout(20 * time.Second).
+		MustNavigate(host.URL + path).MustWaitLoad()
+}
+
+func pastePublisherReport(page *rod.Page, report []byte) {
+	page.MustElement(".import-fields details summary").MustClick()
+	page.MustElement("#report-text").MustInput(string(report))
+	page.MustElement("#read-report").MustClick()
+	page.MustElement("#report-status").MustWait(`()=>this.dataset.state==='accepted'`)
+}
+
+func submitPublisherReport(page *rod.Page, report []byte) {
+	page.MustEval(
+		`wire=>{document.querySelector('#report-text').value=wire;document.querySelector('#report-form').requestSubmit();}`,
+		string(report),
+	)
+	page.MustElement("#report-status").MustWait(`()=>this.dataset.state==='accepted'`)
 }
 
 // TestPublisherInspectionWithoutPresentationRuntime keeps saved-report review independent of frame execution.
@@ -193,33 +244,15 @@ func TestPublisherInspectionWithoutPresentationRuntime(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			host := publisherHost(t)
-			page := contractBrowser(
-				t,
-			).MustPage().
-				Timeout(20 * time.Second).
-				MustNavigate(host.URL + "/publisher-review").
-				MustWaitLoad()
+			page := openPublisherPage(t, "/publisher-review")
 			defer page.MustClose()
 			page.MustEval(
 				`()=>{window.presentationMessages=0;window.addEventListener('message',()=>window.presentationMessages++);URL.createObjectURL=blob=>{window.downloaded=blob;return 'blob:'+location.origin+'/test';};HTMLAnchorElement.prototype.click=function(){};}`,
 			)
-			page.MustElement(".import-fields details summary").MustClick()
-			page.MustElement("#report-text").MustInput(string(encoded))
-			page.MustElement("#read-report").MustClick()
-			page.MustElement("#report-status").MustWait(`()=>this.dataset.state==='accepted'`)
+			pastePublisherReport(page, encoded)
 			page.MustElement("#product-list button[data-key='products/a-consumer']").MustClick()
 			page.MustElement("#export-preview").MustClick()
-			var expected any
-			for _, descriptor := range report.Descriptors {
-				var candidate map[string]any
-				if err := json.Unmarshal(descriptor, &candidate); err != nil {
-					t.Fatal(err)
-				}
-				if candidate["name"] == "a-consumer" {
-					expected = candidate
-				}
-			}
+			expected := descriptorNamed(t, report, "a-consumer")
 			// Compare JSON values through the same decoder rather than browser number wrappers.
 			actualJSON := page.MustEval(`async()=>await window.downloaded.text()`).Str()
 			var actual any
@@ -264,16 +297,11 @@ func TestPublisherDeclaredInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	host := publisherHost(t)
-	page := contractBrowser(t).MustPage().Timeout(20 * time.Second).
-		MustNavigate(host.URL + "/publisher-review").MustWaitLoad()
+	page := openPublisherPage(t, "/publisher-review")
 	page.MustEval(
 		`()=>{window.sourceReads=0;window.fetch=()=>{sourceReads++;throw new Error('Offline review');};}`,
 	)
-	page.MustElement(".import-fields details summary").MustClick()
-	page.MustElement("#report-text").MustInput(string(encoded))
-	page.MustElement("#read-report").MustClick()
-	page.MustElement("#report-status").MustWait(`()=>this.dataset.state==='accepted'`)
+	pastePublisherReport(page, encoded)
 	page.MustElement("#product-list button[data-key='products/coastal-summary']").MustClick()
 	inputs := page.MustElements(".product-inputs > li")
 	if len(inputs) != 2 {
@@ -361,17 +389,8 @@ func TestPublisherReviewWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	host := publisherHost(t)
-	page := contractBrowser(
-		t,
-	).MustPage().
-		Timeout(20 * time.Second).
-		MustNavigate(host.URL + "/").
-		MustWaitLoad()
-	page.MustElement(".import-fields details summary").MustClick()
-	page.MustElement("#report-text").MustInput(string(encoded))
-	page.MustElement("#read-report").MustClick()
-	page.MustElement("#report-status").MustWait(`()=>this.dataset.state==='accepted'`)
+	page := openPublisherPage(t, "/")
+	pastePublisherReport(page, encoded)
 	if !strings.Contains(page.MustElement("#report-summary").MustText(), "Complete") {
 		t.Fatal("complete outcome missing")
 	}
@@ -396,16 +415,7 @@ func TestPublisherReviewWorkflow(t *testing.T) {
 	if err := json.Unmarshal([]byte(download), &got); err != nil {
 		t.Fatal(err)
 	}
-	var expected map[string]any
-	for _, descriptor := range report.Descriptors {
-		var candidate map[string]any
-		if err := json.Unmarshal(descriptor, &candidate); err != nil {
-			t.Fatal(err)
-		}
-		if candidate["name"] == "z-producer" {
-			expected = candidate
-		}
-	}
+	expected := descriptorNamed(t, report, "z-producer")
 	if !reflect.DeepEqual(got, expected) {
 		t.Fatal("download changed publication preview")
 	}
@@ -518,17 +528,8 @@ func TestPublisherSystemThemeWithDeniedStorage(t *testing.T) {
 func TestPublisherFindingsPreserveOutcome(t *testing.T) {
 	report := publisherReport(t, true, "")
 	encoded, _ := json.Marshal(report)
-	host := publisherHost(t)
-	page := contractBrowser(
-		t,
-	).MustPage().
-		Timeout(20 * time.Second).
-		MustNavigate(host.URL + "/publisher-review").
-		MustWaitLoad()
-	page.MustElement(".import-fields details summary").MustClick()
-	page.MustElement("#report-text").MustInput(string(encoded))
-	page.MustElement("#read-report").MustClick()
-	page.MustElement("#report-status").MustWait(`()=>this.dataset.state==='accepted'`)
+	page := openPublisherPage(t, "/publisher-review")
+	pastePublisherReport(page, encoded)
 	if !strings.Contains(page.MustElement("#report-summary").MustText(), "Incomplete") ||
 		!strings.Contains(page.MustElement("#findings").MustText(), "Source 1") ||
 		!strings.Contains(page.MustElement("#findings").MustText(), "/spec/inputs/0/productRef") {
@@ -551,30 +552,9 @@ func TestPublisherFindingsPreserveOutcome(t *testing.T) {
 
 // TestPublisherOmittedFindingsKeepsGlobalTotals uses the evaluator's actual retention limit.
 func TestPublisherOmittedFindingsKeepsGlobalTotals(t *testing.T) {
-	consumer := data.DataProduct{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: "data.devantler.tech/v1alpha1",
-			Kind:       "DataProduct",
-		},
-		ObjectMeta: metav1.ObjectMeta{Name: "unresolved", Namespace: "products"},
-		Spec: data.DataProductSpec{
-			ID:          "urn:example:unresolved",
-			Name:        "Unresolved",
-			Description: "Public metadata",
-			Version:     "v1.0.0",
-			Owner: data.ProductOwner{
-				Name: "Example team",
-			},
-			Outputs: []data.OutputPort{
-				{
-					Name:        "observations",
-					Protocol:    data.ProtocolOpenAPI,
-					URL:         "https://api.example.test/observations",
-					ContractURL: "https://api.example.test/openapi.json",
-				},
-			},
-		},
-	}
+	consumer := publisherFixtureProduct("unresolved")
+	consumer.Spec.Name = "Unresolved"
+	consumer.Spec.Description = "Public metadata"
 	for i := 0; i < 140; i++ {
 		consumer.Spec.Inputs = append(
 			consumer.Spec.Inputs,
@@ -593,18 +573,8 @@ func TestPublisherOmittedFindingsKeepsGlobalTotals(t *testing.T) {
 		t.Fatalf("fixture lost retention limit: %+v", report.DiagnosticCounts)
 	}
 	encoded, _ := json.Marshal(report)
-	host := publisherHost(t)
-	page := contractBrowser(
-		t,
-	).MustPage().
-		Timeout(20 * time.Second).
-		MustNavigate(host.URL + "/publisher-review").
-		MustWaitLoad()
-	page.MustEval(
-		`wire=>{document.querySelector('#report-text').value=wire;document.querySelector('#report-form').requestSubmit();}`,
-		string(encoded),
-	)
-	page.MustElement("#report-status").MustWait(`()=>this.dataset.state==='accepted'`)
+	page := openPublisherPage(t, "/publisher-review")
+	submitPublisherReport(page, encoded)
 	page.MustElement("#severity-filter").MustSelect("Errors")
 	if !strings.Contains(page.MustElement("#finding-count").MustText(), "0 of 128") ||
 		!strings.Contains(page.MustElement("#finding-count").MustText(), "12 omitted") ||
@@ -618,13 +588,7 @@ func TestPublisherOmittedFindingsKeepsGlobalTotals(t *testing.T) {
 func TestPublisherReportAdmissionAndReadRace(t *testing.T) {
 	report := publisherReport(t, false, "")
 	encoded, _ := json.Marshal(report)
-	host := publisherHost(t)
-	page := contractBrowser(
-		t,
-	).MustPage().
-		Timeout(20 * time.Second).
-		MustNavigate(host.URL + "/publisher-review").
-		MustWaitLoad()
+	page := openPublisherPage(t, "/publisher-review")
 	page.MustWait(`()=>typeof DataProductPreflightReport==='object'`)
 	for _, mutation := range []string{
 		"r.extra='private'", "r.products=3", "r.valid=false", "r.complete=false",
@@ -648,19 +612,12 @@ func TestPublisherReportAdmissionAndReadRace(t *testing.T) {
 			t.Fatal("ambiguous JSON report accepted")
 		}
 	}
-	page.MustEval(
-		`wire=>{document.querySelector('#report-text').value=wire;document.querySelector('#report-form').requestSubmit();}`,
-		string(encoded),
-	)
-	page.MustElement("#report-status").MustWait(`()=>this.dataset.state==='accepted'`)
+	submitPublisherReport(page, encoded)
 	page.MustEval(
 		`()=>{const file=new File(['{}'],'slow.json');file.arrayBuffer=()=>new Promise(resolve=>window.finishRead=resolve);const transfer=new DataTransfer();transfer.items.add(file);document.querySelector('#report-file').files=transfer.files;document.querySelector('#report-text').value='';document.querySelector('#report-form').requestSubmit();}`,
 	)
 	page.MustElement("#clear-report").MustClick()
-	page.MustEval(
-		`async wire=>{finishRead(new TextEncoder().encode(wire).buffer);await new Promise(resolve=>setTimeout(resolve,30));}`,
-		string(encoded),
-	)
+	finishPendingRead(page, encoded)
 	if page.MustEval(`()=>!document.querySelector('#review').hidden`).Bool() {
 		t.Fatal("late file read restored a cleared report")
 	}
@@ -670,10 +627,7 @@ func TestPublisherReportAdmissionAndReadRace(t *testing.T) {
 	page.MustEval(
 		`()=>{const transfer=new DataTransfer();transfer.items.add(new File(['{}'],'replacement.json'));const input=document.querySelector('#report-file');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));}`,
 	)
-	page.MustEval(
-		`async wire=>{finishRead(new TextEncoder().encode(wire).buffer);await new Promise(resolve=>setTimeout(resolve,30));}`,
-		string(encoded),
-	)
+	finishPendingRead(page, encoded)
 	if page.MustEval(`()=>!document.querySelector('#review').hidden || !document.querySelector('#export-preview').disabled`).
 		Bool() {
 		t.Fatal("late file read restored a replaced selection")
@@ -766,10 +720,7 @@ func TestPublisherInputSwitching(t *testing.T) {
 	).MustPage().
 		MustNavigate(host.URL + "/publisher-review").
 		MustWaitLoad()
-	page.MustElement(".import-fields details summary").MustClick()
-	page.MustElement("#report-text").MustInput(string(complete))
-	page.MustElement("#read-report").MustClick()
-	page.MustElement("#report-status").MustWait(`()=>this.dataset.state==='accepted'`)
+	pastePublisherReport(page, complete)
 	file := filepath.Join(t.TempDir(), "incomplete.json")
 	if err := os.WriteFile(file, incomplete, 0o600); err != nil {
 		t.Fatal(err)
@@ -822,15 +773,9 @@ func TestPublisherPendingReadCannotCrossPageExit(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			host := publisherHost(t)
-			page := contractBrowser(t).MustPage().Timeout(20 * time.Second).
-				MustNavigate(host.URL + "/publisher-review").MustWaitLoad()
+			page := openPublisherPage(t, "/publisher-review")
 			page.MustWait(`()=>typeof DataProductPreflightReport==='object'`)
-			page.MustEval(
-				`wire=>{document.querySelector('#report-text').value=wire;document.querySelector('#report-form').requestSubmit()}`,
-				string(encoded),
-			)
-			page.MustElement("#report-status").MustWait(`()=>this.dataset.state==='accepted'`)
+			submitPublisherReport(page, encoded)
 			page.MustElement("#product-list button").MustClick()
 			page.MustElement("#export-preview").MustWait(`()=>!this.disabled`)
 			page.MustEval(`()=>{

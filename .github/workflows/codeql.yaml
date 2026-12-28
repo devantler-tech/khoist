@@ -37,14 +37,9 @@ jobs:
       config: ${{ steps.detect.outputs.config }}
       go-mod: ${{ steps.detect.outputs.go-mod }}
     steps:
-      - name: 🔒 Harden runner
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-      - name: 📥 Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - &prepare-workspace
+        name: 📥 Prepare read-only workspace
+        uses: devantler-tech/.github/actions/prepare-read-only-workspace@b1c31d7376e27f318e04a125fa798f828efac9d4 # v28.5.4
       # Each language CodeQL can analyse is included when a tracked file of its kind
       # exists; GitHub Actions workflows are always analysed.
       - name: 🧭 Detect
@@ -92,14 +87,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.languages.outputs.matrix) }}
     steps:
-      - name: 🔒 Harden runner
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-      - name: 📥 Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *prepare-workspace
       # Autobuild compiles each Go module it finds, with the toolchain go.mod asks for.
       - name: ⚙️ Set up Go
         if: matrix.language == 'go'
@@ -108,16 +96,19 @@ jobs:
           go-version-file: ${{ needs.languages.outputs.go-mod }}
           cache: false
       - name: 🔍 Initialize CodeQL
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           config-file: ${{ needs.languages.outputs.config }}
-          queries: ${{ needs.languages.outputs.config == '' && 'security-extended' || '' }}
+          # code-quality holds the rules of GitHub's managed Code Quality check. GitHub never starts
+          # that check for a pull request from a fork, but this scan runs there too. With a `+`, the
+          # rules are added to those of the configuration file.
+          queries: ${{ needs.languages.outputs.config == '' && 'security-extended,code-quality' || '+code-quality' }}
       - name: 🏗️ Autobuild
         if: matrix.build-mode == 'autobuild'
-        uses: github/codeql-action/autobuild@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/autobuild@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
       - name: 🔬 Analyze
-        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: /language:${{ matrix.language }}

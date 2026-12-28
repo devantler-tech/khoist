@@ -1,0 +1,61 @@
+{{- /* A release upgraded with --reuse-values has no publisherReview map. */}}
+{{- if and .Values.publisherReview .Values.publisherReview.enabled }}
+{{- if eq .Release.Namespace "default" }}
+{{- fail "publisherReview requires an explicit non-default product namespace" }}
+{{- end }}
+{{- if not (regexMatch "^sha256:[a-f0-9]{64}$" (include "data-product-controller.imageDigest" .)) }}
+{{- fail "publisherReview requires a released image pinned by sha256 digest" }}
+{{- end }}
+{{- $fullname := include "data-product-controller.fullname" . }}
+{{- if gt (len $fullname) 46 }}
+{{- $fullname = printf "%s-%s" ($fullname | trunc 37 | trimSuffix "-") (sha256sum $fullname | trunc 8) }}
+{{- end }}
+{{- $name := printf "%s-publisher-review" $fullname }}
+{{- $workload := dict "root" . "component" "publisher-review" "name" $name "replicas" .Values.publisherReview.replicas "readsSecrets" false "portName" "http" "port" 80 }}
+{{ include "data-product-controller.isolatedServiceAccount" $workload }}
+---
+{{ include "data-product-controller.workloadUpToContainers" $workload }}
+      containers:
+        - name: publisher-review
+          image: {{ include "data-product-controller.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [/publisher-review]
+          # Internal HTTP only; the deployment's Gateway terminates HTTPS.
+          args:
+            - --http-behind-gateway
+            - --listen-address
+            - 0.0.0.0:8080
+          env:
+            - name: PUBLISHER_PREFLIGHT_ENABLED
+              value: "true"
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            timeoutSeconds: 2
+          securityContext:
+            {{- include "data-product-controller.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.publisherReview.resources | nindent 12 }}
+---
+{{ include "data-product-controller.workloadService" $workload }}
+---
+# The host is offline: it answers requests and never opens a connection.
+{{ include "data-product-controller.networkPolicyUpToRules" $workload }}
+  ingress:
+    - ports:
+        - port: http
+          protocol: TCP
+      {{- with .Values.publisherReview.ingressFrom }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

@@ -3,7 +3,6 @@ package controller
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -19,13 +18,11 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
-	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
-// TestEngineProviderDefaultsOff proves the independent engine release gate blocks observation.
-func TestEngineProviderDefaultsOff(t *testing.T) {
-	t.Parallel()
-	product := testProduct("sql-product")
+// declareSQLSource selects the native SQL provider through the public JSON contract.
+func declareSQLSource(t *testing.T, product *datav1alpha1.DataProduct) {
+	t.Helper()
 	if err := json.Unmarshal(
 		[]byte(
 			`{"source":{"adapter":"cnpg/v1","engine":{"apiVersion":"engine-provider/v1","type":"sql","provider":"native"},"resourceRef":{"apiVersion":"postgresql.cnpg.io/v1","kind":"Cluster","name":"warehouse"},"connectionSecretRef":{"name":"warehouse-app"}}}`,
@@ -34,24 +31,16 @@ func TestEngineProviderDefaultsOff(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	scheme := testScheme(t)
-	store := fake.NewClientBuilder().
-		WithScheme(scheme).
-		WithStatusSubresource(&datav1alpha1.DataProduct{}).
-		WithObjects(product).
-		Build()
-	r := &DataProductReconciler{
-		Client:         store,
-		Scheme:         scheme,
-		SourcesEnabled: func(context.Context) bool { return true },
-	}
-	key := client.ObjectKeyFromObject(product)
-	if _, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: key}); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Get(t.Context(), key, product); err != nil {
-		t.Fatal(err)
-	}
+}
+
+// TestEngineProviderDefaultsOff proves the independent engine release gate blocks observation.
+func TestEngineProviderDefaultsOff(t *testing.T) {
+	t.Parallel()
+	product := testProduct("sql-product")
+	declareSQLSource(t, product)
+	r, store := testProductReconciler(t, product)
+	r.SourcesEnabled = func(context.Context) bool { return true }
+	reconcileProductAndReadStatus(t, r, store, product)
 	got := readyCondition(t, product)
 	if got.Status != metav1.ConditionFalse || got.Reason != "EngineProviderFeatureDisabled" {
 		t.Fatalf(
@@ -66,20 +55,7 @@ func TestEngineProviderDefaultsOff(t *testing.T) {
 func TestProviderReconciliation(t *testing.T) {
 	t.Parallel()
 	product := testProduct("sql-product")
-	product.Spec.Source = &datav1alpha1.ProvisionedSource{
-		Adapter: "cnpg/v1",
-		Engine: &datav1alpha1.EngineSelection{
-			APIVersion: "engine-provider/v1",
-			Type:       "sql",
-			Provider:   "native",
-		},
-		ResourceRef: datav1alpha1.ProvisionedResourceReference{
-			APIVersion: "postgresql.cnpg.io/v1",
-			Kind:       "Cluster",
-			Name:       "warehouse",
-		},
-		ConnectionSecretRef: datav1alpha1.ConnectionSecretReference{Name: "warehouse-app"},
-	}
+	declareSQLSource(t, product)
 	cluster := &unstructured.Unstructured{}
 	if err := cluster.UnmarshalJSON(
 		[]byte(
@@ -175,12 +151,7 @@ func TestProviderReconciliation(t *testing.T) {
 	if err := store.Update(t.Context(), product); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: key}); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Get(t.Context(), key, product); err != nil {
-		t.Fatal(err)
-	}
+	reconcileProductAndReadStatus(t, r, store, product)
 	if meta.FindStatusCondition(
 		product.Status.Conditions,
 		datav1alpha1.ConditionSourceReady,
@@ -192,6 +163,72 @@ func TestProviderReconciliation(t *testing.T) {
 type providerCountingReader struct {
 	client.Reader
 	calls atomic.Int64
+}
+
+func checkProviderReleaseGates(
+	t *testing.T,
+	r *DataProductReconciler,
+	store client.Client,
+	product *datav1alpha1.DataProduct,
+) {
+	t.Helper()
+	reader := &providerCountingReader{Reader: store}
+	r.SourceReader = reader
+	checkProviderSourceReason(t, r, store, product, "EngineProviderFeatureDisabled")
+	r.EngineProvidersEnabled = func(context.Context) bool { return true }
+	r.SourcesEnabled = func(context.Context) bool { return false }
+	checkProviderSourceReason(t, r, store, product, "SourceFeatureDisabled")
+	if reader.calls.Load() != 0 {
+		t.Fatal("disabled provider performed external reads")
+	}
+	r.SourcesEnabled = func(context.Context) bool { return true }
+	checkProviderSourceReason(t, r, store, product, "SourceReady")
+	version := product.ResourceVersion
+	checkProviderSourceReason(t, r, store, product, "SourceReady")
+	if product.ResourceVersion != version {
+		t.Fatal("unchanged provider observation rewrote status")
+	}
+}
+
+func checkProviderSourceReason(
+	t *testing.T,
+	r *DataProductReconciler,
+	store client.Client,
+	product *datav1alpha1.DataProduct,
+	reason string,
+) {
+	t.Helper()
+	result := reconcileProductAndReadStatus(t, r, store, product)
+	if result.RequeueAfter != 30*time.Second {
+		t.Fatalf("reconcile=%+v, want 30s requeue", result)
+	}
+	source := meta.FindStatusCondition(product.Status.Conditions, datav1alpha1.ConditionSourceReady)
+	if source == nil || source.Reason != reason || source.ObservedGeneration != product.Generation {
+		t.Fatalf("source=%+v, want %s for generation %d", source, reason, product.Generation)
+	}
+	wantReady := reason
+	if reason == "SourceReady" {
+		wantReady = "DependencyNotFound"
+	}
+	if got := readyCondition(t, product); got.Reason != wantReady {
+		t.Fatalf("aggregate readiness=%+v, want %s", got, wantReady)
+	}
+}
+
+func updateProviderStatusField(
+	t *testing.T,
+	store client.Client,
+	resource *unstructured.Unstructured,
+	field string,
+	value any,
+) {
+	t.Helper()
+	if err := unstructured.SetNestedField(resource.Object, value, "status", field); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Update(t.Context(), resource); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // TestProviderStatusSurvivesDependencyReadErrors preserves independent source health and removal during API failure.
@@ -236,19 +273,7 @@ func TestProviderStatusSurvivesDependencyReadErrors(t *testing.T) {
 			store := fake.NewClientBuilder().WithScheme(scheme).
 				WithStatusSubresource(&datav1alpha1.DataProduct{}).WithObjects(product).Build()
 			r := &DataProductReconciler{
-				Client: interceptor.NewClient(store, interceptor.Funcs{
-					Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-						if key.Name == "producer" {
-							return apierrors.NewForbidden(
-								datav1alpha1.GroupVersion.WithResource("dataproducts").
-									GroupResource(),
-								key.Name,
-								errors.New("sensitive sentinel"),
-							)
-						}
-						return c.Get(ctx, key, obj, opts...)
-					},
-				}),
+				Client: failProducerReads(store, producerForbidden()),
 				Scheme: scheme, SourceProvider: readySourceProvider{},
 				SourcesEnabled:         func(context.Context) bool { return true },
 				EngineProvidersEnabled: func(context.Context) bool { return true },

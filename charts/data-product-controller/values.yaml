@@ -60,6 +60,61 @@ httpSource:
       cpu: 100m
       memory: 64Mi
 
+# Offline report review over internal HTTP; put your own HTTPS Gateway in front.
+publisherReview:
+  enabled: false
+  replicas: 1
+  # NetworkPolicy peers that may call the page; empty lets any peer call it.
+  ingressFrom: []
+  resources:
+    requests:
+      cpu: 5m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
+
+sqlProduct:
+  enabled: false
+  replicas: 1
+  # Full DNS name of the PostgreSQL server, in this release's namespace.
+  databaseHost: ""
+  databaseName: app
+  # Labels of the database Pods; the only egress besides DNS.
+  databasePodLabels: {}
+  # Existing Secrets: username and password; ca.crt; tls.crt and tls.key.
+  credentialsSecretName: ""
+  databaseCASecretName: ""
+  tlsSecretName: ""
+  consumerPodLabels: {}
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
+
+composedProduct:
+  enabled: false
+  replicas: 1
+  # Published HTTPS outputs of the two producers.
+  rowsURL: ""
+  exportURL: ""
+  # NetworkPolicy egress rules that reach the producers; the only egress besides DNS.
+  producerEgress: []
+  # Existing Secrets: ca.crt, only for producers with a private CA; tls.crt and tls.key.
+  producerCASecretName: ""
+  tlsSecretName: ""
+  consumerPodLabels: {}
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 128Mi
+
 route:
   enabled: false
   host: data-products.local

@@ -101,13 +101,13 @@ type BundleReport struct {
 
 // CheckBundle checks only caller-supplied readers under one shared validation budget.
 func CheckBundle(ctx context.Context, sources []io.Reader, namespace string) BundleReport {
-	r := checkSelected(ctx, sources, namespace, false)
+	r := checkSelected(ctx, sources, namespace, false, false)
 	return bundleReport(r)
 }
 
 // CheckAPIOnlyBundle additionally rejects legacy UI declarations without changing the v2 report contract.
 func CheckAPIOnlyBundle(ctx context.Context, sources []io.Reader, namespace string) BundleReport {
-	return bundleReport(checkSelected(ctx, sources, namespace, true))
+	return bundleReport(checkSelected(ctx, sources, namespace, true, false))
 }
 
 // bundleReport adapts evaluation state into bounded public v2 data and drops incomplete previews.
@@ -161,9 +161,28 @@ func bundleReport(r Report) BundleReport {
 	return result
 }
 
+// CheckTextFiles validates the selected readers with extra schema findings for
+// a declaration that cannot be decoded into a typed product.
+func CheckTextFiles(
+	ctx context.Context,
+	sources []io.Reader,
+	namespace string,
+	apiOnly bool,
+) Report {
+	r := checkSelected(ctx, sources, namespace, apiOnly, true)
+	r.documents = nil
+	return r
+}
+
+// LocatedDiagnostics returns fixed, bounded findings with their input coordinates.
+// It does not change the legacy JSON projection.
+func (r *Report) LocatedDiagnostics() ([]BundleDiagnostic, int) {
+	return r.details, r.counts.Omitted
+}
+
 // CheckFiles preserves the v1 report while checking all explicitly selected readers.
 func CheckFiles(ctx context.Context, sources []io.Reader, namespace string) Report {
-	r := checkSelected(ctx, sources, namespace, false)
+	r := checkSelected(ctx, sources, namespace, false, false)
 	// Raw declarations are evaluation state, never a public report or loggable result.
 	r.documents = nil
 	return r
@@ -171,7 +190,7 @@ func CheckFiles(ctx context.Context, sources []io.Reader, namespace string) Repo
 
 // CheckAPIOnlyFiles additionally rejects legacy UI declarations and preserves the bounded v1 report.
 func CheckAPIOnlyFiles(ctx context.Context, sources []io.Reader, namespace string) Report {
-	r := checkSelected(ctx, sources, namespace, true)
+	r := checkSelected(ctx, sources, namespace, true, false)
 	r.documents = nil
 	return r
 }
@@ -197,19 +216,7 @@ func (r *Report) addDetail(
 	}
 	position := r.failure
 	if document > 0 && document <= len(r.documents) {
-		doc := r.documents[document-1]
-		position = doc.origin
-		for candidate := path; candidate != ""; {
-			if at, ok := doc.fields[candidate]; ok {
-				position = at
-				break
-			}
-			cut := strings.LastIndex(candidate, "/")
-			if cut < 0 {
-				break
-			}
-			candidate = candidate[:cut]
-		}
+		position = r.documents[document-1].location(path)
 	}
 	if witness == nil {
 		witness = []WitnessStep{}
@@ -226,6 +233,21 @@ func (r *Report) addDetail(
 			WitnessTruncated: truncated,
 		},
 	)
+}
+
+// location falls back to the enclosing object for a missing field.
+func (d document) location(path string) Position {
+	for path != "" {
+		if at, ok := d.fields[path]; ok {
+			return at
+		}
+		cut := strings.LastIndex(path, "/")
+		if cut < 0 {
+			break
+		}
+		path = path[:cut]
+	}
+	return d.origin
 }
 
 // addAt records one finding in both report versions without exposing v2 paths through legacy output.

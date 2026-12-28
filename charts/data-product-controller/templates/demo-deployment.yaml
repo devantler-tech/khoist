@@ -22,23 +22,15 @@ spec:
   replicas: {{ .Values.demoProduct.replicas }}
   selector:
     matchLabels:
-      app.kubernetes.io/name: data-product-controller
-      app.kubernetes.io/instance: {{ .Release.Name }}
-      app.kubernetes.io/component: harbour-product
+      {{- include "data-product-controller.selectorLabels" (dict "root" . "component" "harbour-product") | nindent 6 }}
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: data-product-controller
-        app.kubernetes.io/instance: {{ .Release.Name }}
-        app.kubernetes.io/component: harbour-product
+        {{- include "data-product-controller.selectorLabels" (dict "root" . "component" "harbour-product") | nindent 8 }}
     spec:
       automountServiceAccountToken: false
       securityContext:
-        runAsNonRoot: true
-        runAsUser: 65532
-        runAsGroup: 65532
-        seccompProfile:
-          type: RuntimeDefault
+        {{- include "data-product-controller.podSecurityContext" false | nindent 8 }}
       containers:
         - name: product
           image: {{ include "data-product-controller.image" . | quote }}
@@ -61,28 +53,17 @@ spec:
               path: /healthz
               port: http
           securityContext:
-            allowPrivilegeEscalation: false
-            runAsNonRoot: true
-            capabilities:
-              drop: [ALL]
-            readOnlyRootFilesystem: true
+            {{- include "data-product-controller.containerSecurityContext" . | nindent 12 }}
           resources:
             {{- toYaml .Values.demoProduct.resources | nindent 12 }}
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "data-product-controller.fullname" . }}-harbour
-  namespace: {{ .Release.Namespace }}
-  annotations:
-    checkov.io/skip1: CKV_K8S_21=Helm installs this resource into the tested release namespace.
-  labels:
-    {{- include "data-product-controller.labels" . | nindent 4 }}
+  {{- include "data-product-controller.releaseMetadata" (dict "root" . "name" (printf "%s-harbour" (include "data-product-controller.fullname" .))) | nindent 2 }}
 spec:
   selector:
-    app.kubernetes.io/name: data-product-controller
-    app.kubernetes.io/instance: {{ .Release.Name }}
-    app.kubernetes.io/component: harbour-product
+    {{- include "data-product-controller.selectorLabels" (dict "root" . "component" "harbour-product") | nindent 4 }}
   ports:
     - name: http
       port: 80

@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/devantler-tech/khoist/internal/publicurl"
 )
 
 const (
@@ -21,10 +21,6 @@ const (
 	maxBindings      = 1 << 20
 	maxDatasets      = 256
 	maxDistributions = 1024
-)
-
-var urnPattern = regexp.MustCompile(
-	`^urn:[A-Za-z0-9][A-Za-z0-9-]{0,30}[A-Za-z0-9]:[A-Za-z0-9:._-]+$`,
 )
 
 // Export validates both complete inputs before returning an encoded DSP catalog.
@@ -255,7 +251,7 @@ func claim(ids map[string]bool, id string) error {
 
 // validID implements the catalog's restricted HTTPS and URN identity profile.
 func validID(s string) bool {
-	return len(s) <= 2048 && (urnPattern.MatchString(s) || publicURL(s, false))
+	return len(s) <= 2048 && (publicurl.ValidURN(s) || publicURL(s, false))
 }
 
 // publicURL validates public HTTPS IRIs, with stricter rules for connector base addresses.
@@ -275,16 +271,8 @@ func publicURL(s string, base bool) bool {
 	if strings.ContainsAny(u.RawPath+u.RawQuery+u.RawFragment, "[]") {
 		return false
 	}
-	if base {
-		if strings.HasSuffix(u.Host, ":") {
-			return false
-		}
-		if port := u.Port(); port != "" {
-			number, err := strconv.Atoi(port)
-			if err != nil || number < 1 || number > 65535 {
-				return false
-			}
-		}
+	if base && !publicurl.ValidPort(u) {
+		return false
 	}
 	return !base ||
 		(u.RawQuery == "" && !u.ForceQuery && u.Fragment == "" && !strings.Contains(s, "#"))
@@ -293,7 +281,7 @@ func publicURL(s string, base bool) bool {
 // Vocabulary terms can use the HTTP namespaces defined by DCAT and ODRL. They
 // identify concepts only; nothing resolves these IRIs or contacts their hosts.
 func vocabularyIRI(s string) bool {
-	if urnPattern.MatchString(s) {
+	if publicurl.ValidURN(s) {
 		return true
 	}
 	return publicURL(s, false) ||

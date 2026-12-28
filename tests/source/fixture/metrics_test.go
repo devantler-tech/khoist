@@ -29,12 +29,7 @@ func TestMetricsRequiresFreshCompletedObservation(t *testing.T) {
 		{"oversized", strings.Repeat("# comment\n", 32769), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(
-				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					_, _ = io.WriteString(w, tc.body)
-				}),
-			)
-			t.Cleanup(server.Close)
+			server := bodyServer(t, tc.body)
 			err := metrics(
 				t.Context(),
 				[]string{
@@ -66,15 +61,10 @@ func TestMetricsPreservesFractionalPhaseBoundary(t *testing.T) {
 		{"exact fractional boundary", "100.5", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(
-				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					_, _ = io.WriteString(
-						w,
-						"contract_probe_ready 1\ncontract_probe_last_observation_timestamp_seconds "+tc.timestamp+"\n",
-					)
-				}),
+			server := bodyServer(
+				t,
+				"contract_probe_ready 1\ncontract_probe_last_observation_timestamp_seconds "+tc.timestamp+"\n",
 			)
-			t.Cleanup(server.Close)
 			err := metrics(
 				t.Context(),
 				[]string{
@@ -97,13 +87,10 @@ func TestMetricsPreservesFractionalPhaseBoundary(t *testing.T) {
 
 // TestContractMetricsSelectsItsOwnSeries prevents another workload's metrics from proving contract health.
 func TestContractMetricsSelectsItsOwnSeries(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(
-			w,
-			"http_source_ready 1\nhttp_source_last_observation_timestamp_seconds 200\ncontract_probe_ready 0\ncontract_probe_last_observation_timestamp_seconds 101\n",
-		)
-	}))
-	t.Cleanup(server.Close)
+	server := bodyServer(
+		t,
+		"http_source_ready 1\nhttp_source_last_observation_timestamp_seconds 200\ncontract_probe_ready 0\ncontract_probe_last_observation_timestamp_seconds 101\n",
+	)
 	args := []string{
 		"--url",
 		server.URL,

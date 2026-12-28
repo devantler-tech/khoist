@@ -74,10 +74,10 @@ YAML_PRETTIER_FILTER_REGEX_EXCLUDE: (charts/.*/(templates|crds)/.*|config/(crd/b
 ACTION_ZIZMOR_UNSECURED_ENV_VARIABLES:
   - GITHUB_TOKEN
 
-# Keep MegaLinter's curated file scope while allowing the current 4.45 percent of repeated test
-# fixture setup. A repository config makes jscpd expand into generated YAML and counts the three
-# deliberately synchronized CRD copies as 33 percent YAML duplication, so pass only the threshold.
-COPYPASTE_JSCPD_ARGUMENTS: --threshold 5
+# .jscpd.json allows no copied code. It repeats MegaLinter's own exclusions, because a repository
+# config replaces them, and adds the pinned official protocol context, which repeats itself and must
+# stay byte-identical. Mark any other deliberate copy where it stands, with its reason, between
+# jscpd:ignore-start and jscpd:ignore-end.
 
 # Trivy's structured ignore format binds each deployment-context exception to its approved artifact.
 # The scanner does not discover the YAML variant implicitly, so load it explicitly.

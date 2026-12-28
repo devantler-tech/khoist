@@ -1,13 +1,10 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestGraphStartupUsesOperatorConditions rejects incomplete bootstrap without requiring invented status fields.
@@ -53,12 +50,8 @@ func TestGraphStartupUsesOperatorConditions(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-			defer cancel()
-			command := exec.CommandContext(
-				ctx,
-				"bash",
-				"-c",
+			ctx, command := boundedBash(
+				t,
 				"set -euo pipefail; kube() { cat; }; database_ready() {\n"+body+"\n}; database_ready",
 			)
 			command.Stdin = strings.NewReader(string(encoded))
@@ -86,9 +79,7 @@ func TestGraphBootstrapSecretIncludesUsername(t *testing.T) {
 	}
 	directory := t.TempDir()
 	capture := directory + "/arguments"
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer cancel()
-	command := exec.CommandContext(ctx, "bash", "-c", `set -euo pipefail
+	_, command := boundedBash(t, `set -euo pipefail
 test_dir=$DPC_TEST_DIRECTORY
 kube() { printf '%s\t' "$@" >> "$DPC_TEST_CAPTURE"; printf '\n' >> "$DPC_TEST_CAPTURE"; }
 for identity in reader writer root; do

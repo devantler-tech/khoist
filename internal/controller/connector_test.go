@@ -35,20 +35,8 @@ func TestConnectorDefaultsOff(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	scheme := testScheme(t)
-	store := fake.NewClientBuilder().
-		WithScheme(scheme).
-		WithStatusSubresource(&datav1alpha1.DataProduct{}).
-		WithObjects(product).
-		Build()
-	reconciler := &DataProductReconciler{Client: store, Scheme: scheme}
-	key := client.ObjectKeyFromObject(product)
-	if _, err := reconciler.Reconcile(t.Context(), ctrl.Request{NamespacedName: key}); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Get(t.Context(), key, product); err != nil {
-		t.Fatal(err)
-	}
+	reconciler, store := testProductReconciler(t, product)
+	reconcileProductAndReadStatus(t, reconciler, store, product)
 	for _, name := range []string{"Ready", "ConnectorReady"} {
 		condition := meta.FindStatusCondition(product.Status.Conditions, name)
 		if condition == nil || condition.Status != metav1.ConditionFalse ||
@@ -136,7 +124,7 @@ func TestConnectorObservation(t *testing.T) {
 					return c.Get(ctx, key, obj, opts...)
 				},
 			})
-			result := reconcileConnector(t, reconciler, store, product)
+			result := reconcileProductAndReadStatus(t, reconciler, store, product)
 			condition := meta.FindStatusCondition(product.Status.Conditions, "ConnectorReady")
 			if condition == nil || condition.Reason != test.want ||
 				(condition.Status == metav1.ConditionTrue) != (test.want == "ConnectorReady") ||
@@ -170,10 +158,8 @@ func TestConnectorRecoveryAndRemoval(t *testing.T) {
 	reconciler, store := connectorReconciler(t, product, deployment)
 	for _, available := range []int32{0, 2, 0, 2} {
 		deployment.Status.AvailableReplicas = available
-		if err := store.Status().Update(t.Context(), deployment); err != nil {
-			t.Fatal(err)
-		}
-		reconcileConnector(t, reconciler, store, product)
+		writeDeploymentStatus(t, store, deployment)
+		reconcileProductAndReadStatus(t, reconciler, store, product)
 		response := httptest.NewRecorder()
 		registry.NewHandlerWithOptions(store, registry.HandlerOptions{}).
 			ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/products", nil))
@@ -206,7 +192,7 @@ func TestConnectorRecoveryAndRemoval(t *testing.T) {
 			t.Fatal(err)
 		}
 		version := product.ResourceVersion
-		reconcileConnector(t, reconciler, store, product)
+		reconcileProductAndReadStatus(t, reconciler, store, product)
 		if product.ResourceVersion != version {
 			t.Fatal("unchanged observation rewrote status")
 		}
@@ -215,28 +201,20 @@ func TestConnectorRecoveryAndRemoval(t *testing.T) {
 	if err := store.Update(t.Context(), product); err != nil {
 		t.Fatal(err)
 	}
-	result := reconcileConnector(t, reconciler, store, product)
+	result := reconcileProductAndReadStatus(t, reconciler, store, product)
 	if meta.FindStatusCondition(product.Status.Conditions, "ConnectorReady") != nil ||
 		result.RequeueAfter != 0 ||
 		readyCondition(t, product).Status != metav1.ConditionTrue {
 		t.Fatalf("reference removal retained connector state: %+v / %+v", product.Status, result)
 	}
-	if err := store.Delete(t.Context(), product); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := reconciler.Reconcile(
-		t.Context(),
-		ctrl.Request{NamespacedName: client.ObjectKeyFromObject(product)},
-	); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Get(
-		t.Context(),
-		client.ObjectKeyFromObject(deployment),
-		&appsv1.Deployment{},
-	); err != nil {
-		t.Fatalf("product deletion affected workload: %v", err)
-	}
+	requireDeploymentAfterProductDeletion(
+		t,
+		reconciler,
+		store,
+		product,
+		deployment,
+		"product deletion affected workload",
+	)
 }
 
 // TestConnectorObservationContinuesDuringOtherFailures prevents unrelated blockers from hiding workload changes.
@@ -260,10 +238,8 @@ func TestConnectorObservationContinuesDuringOtherFailures(t *testing.T) {
 			reconciler, store := connectorReconciler(t, product, deployment)
 			for _, available := range []int32{0, 2} {
 				deployment.Status.AvailableReplicas = available
-				if err := store.Status().Update(t.Context(), deployment); err != nil {
-					t.Fatal(err)
-				}
-				reconcileConnector(t, reconciler, store, product)
+				writeDeploymentStatus(t, store, deployment)
+				reconcileProductAndReadStatus(t, reconciler, store, product)
 				connector := meta.FindStatusCondition(product.Status.Conditions, "ConnectorReady")
 				if readyCondition(t, product).Reason != want || connector == nil ||
 					(connector.Status == metav1.ConditionTrue) != (available == 2) {
@@ -277,19 +253,12 @@ func TestConnectorObservationContinuesDuringOtherFailures(t *testing.T) {
 // TestConnectorOpenFeatureStates requires disabled flags to prevent all workload reads.
 func TestConnectorOpenFeatureStates(t *testing.T) {
 	t.Parallel()
-	for _, enabled := range []bool{false, true} {
-		t.Run(map[bool]string{false: "off", true: "on"}[enabled], func(t *testing.T) {
+	for name, enabled := range flagStates {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			product, deployment := connectorFixture(t)
 			reconciler, store := connectorReconciler(t, product, deployment)
-			flags, err := featureflag.NewClient(
-				t.Name(),
-				featureflag.NewProvider(map[string]bool{"connector-readiness": enabled}),
-			)
-			if err != nil {
-				t.Fatal(err)
-			}
-			reconciler.ConnectorsEnabled = func(ctx context.Context) bool { return featureflag.Enabled(ctx, flags, "connector-readiness") }
+			reconciler.ConnectorsEnabled = releaseFlag(t, "connector-readiness", enabled)
 			if !enabled {
 				reconciler.ConnectorReader = interceptor.NewClient(
 					store,
@@ -301,7 +270,7 @@ func TestConnectorOpenFeatureStates(t *testing.T) {
 					},
 				)
 			}
-			reconcileConnector(t, reconciler, store, product)
+			reconcileProductAndReadStatus(t, reconciler, store, product)
 			if (readyCondition(t, product).Status == metav1.ConditionTrue) != enabled {
 				t.Fatalf("flag %t: %+v", enabled, product.Status)
 			}
@@ -316,45 +285,21 @@ func TestConnectorStatusSurvivesDependencyReadErrors(t *testing.T) {
 		t.Run(map[bool]string{false: "unavailable", true: "removed"}[remove], func(t *testing.T) {
 			t.Parallel()
 			product, deployment := connectorFixture(t)
-			product.Spec.Inputs = []datav1alpha1.InputPort{
-				{
-					Name:       "upstream",
-					ProductRef: datav1alpha1.ProductReference{Name: "producer", Output: "query"},
-				},
-			}
-			producer := testProduct("producer")
-			setReadiness(producer, metav1.ConditionTrue, "DependenciesReady", "Ready")
+			producer := attachReadyProducer(product)
 			reconciler, store := connectorReconciler(t, product, deployment, producer)
-			reconcileConnector(t, reconciler, store, product)
+			reconcileProductAndReadStatus(t, reconciler, store, product)
 			if readyCondition(t, product).Status != metav1.ConditionTrue {
 				t.Fatalf("fixture must start ready: %+v", product.Status)
 			}
 			deployment.Status.AvailableReplicas = 0
-			if err := store.Status().Update(t.Context(), deployment); err != nil {
-				t.Fatal(err)
-			}
+			writeDeploymentStatus(t, store, deployment)
 			if remove {
 				product.Spec.Connector = nil
 				if err := store.Update(t.Context(), product); err != nil {
 					t.Fatal(err)
 				}
 			}
-			reconciler.Client = interceptor.NewClient(
-				store,
-				interceptor.Funcs{
-					Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-						if key.Name == "producer" {
-							return apierrors.NewForbidden(
-								datav1alpha1.GroupVersion.WithResource("dataproducts").
-									GroupResource(),
-								key.Name,
-								errors.New("sensitive sentinel"),
-							)
-						}
-						return c.Get(ctx, key, obj, opts...)
-					},
-				},
-			)
+			reconciler.Client = failProducerReads(store, producerForbidden())
 			key := client.ObjectKeyFromObject(product)
 			if _, err := reconciler.Reconcile(
 				t.Context(),
@@ -430,8 +375,102 @@ func connectorReconciler(
 	}, store
 }
 
-// reconcileConnector refreshes the product through the production reconciler for lifecycle assertions.
-func reconcileConnector(
+// deleteProductAndReconcile removes the product and lets the controller observe its absence.
+func deleteProductAndReconcile(
+	t *testing.T,
+	reconciler *DataProductReconciler,
+	store client.Client,
+	product *datav1alpha1.DataProduct,
+) {
+	t.Helper()
+	if err := store.Delete(t.Context(), product); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reconciler.Reconcile(
+		t.Context(),
+		ctrl.Request{NamespacedName: client.ObjectKeyFromObject(product)},
+	); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// flagStates names the subtests that cover a release flag switched off and on.
+var flagStates = map[string]bool{"off": false, "on": true}
+
+// releaseFlag evaluates one release flag through the production OpenFeature client.
+func releaseFlag(t *testing.T, flag string, enabled bool) func(context.Context) bool {
+	t.Helper()
+	flags, err := featureflag.NewClient(
+		t.Name(),
+		featureflag.NewProvider(map[string]bool{flag: enabled}),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(ctx context.Context) bool { return featureflag.Enabled(ctx, flags, flag) }
+}
+
+// failProducerReads fails every read of the "producer" product and passes other reads to the store.
+func failProducerReads(store client.WithWatch, readErr error) client.WithWatch {
+	return interceptor.NewClient(store, interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if key.Name == "producer" {
+				return readErr
+			}
+			return c.Get(ctx, key, obj, opts...)
+		},
+	})
+}
+
+// producerForbidden is an API denial whose private detail must never reach product status.
+func producerForbidden() error {
+	return apierrors.NewForbidden(
+		datav1alpha1.GroupVersion.WithResource("dataproducts").GroupResource(),
+		"producer",
+		errors.New("sensitive sentinel"),
+	)
+}
+
+func requireDeploymentAfterProductDeletion(
+	t *testing.T,
+	reconciler *DataProductReconciler,
+	store client.Client,
+	product *datav1alpha1.DataProduct,
+	deployment *appsv1.Deployment,
+	message string,
+) {
+	t.Helper()
+	deleteProductAndReconcile(t, reconciler, store, product)
+	if err := store.Get(
+		t.Context(),
+		client.ObjectKeyFromObject(deployment),
+		&appsv1.Deployment{},
+	); err != nil {
+		t.Fatalf("%s: %v", message, err)
+	}
+}
+
+func attachReadyProducer(product *datav1alpha1.DataProduct) *datav1alpha1.DataProduct {
+	product.Spec.Inputs = []datav1alpha1.InputPort{
+		{
+			Name:       "upstream",
+			ProductRef: datav1alpha1.ProductReference{Name: "producer", Output: "query"},
+		},
+	}
+	producer := testProduct("producer")
+	setReadiness(producer, metav1.ConditionTrue, "DependenciesReady", "Ready")
+	return producer
+}
+
+func writeDeploymentStatus(t *testing.T, store client.Client, deployment *appsv1.Deployment) {
+	t.Helper()
+	if err := store.Status().Update(t.Context(), deployment); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// reconcileProductAndReadStatus runs one successful reconcile and reloads the persisted product.
+func reconcileProductAndReadStatus(
 	t *testing.T,
 	reconciler *DataProductReconciler,
 	store client.Client,
@@ -447,4 +486,17 @@ func reconcileConnector(
 		t.Fatal(err)
 	}
 	return result
+}
+
+// TestObservationIntervalIsConfigurable proves a configured interval replaces the default poll.
+func TestObservationIntervalIsConfigurable(t *testing.T) {
+	t.Parallel()
+	reconciler := &DataProductReconciler{}
+	if got := reconciler.observationInterval(); got != DefaultObservationInterval {
+		t.Fatalf("default interval=%s", got)
+	}
+	reconciler.ObservationInterval = 5 * time.Second
+	if got := reconciler.observationInterval(); got != 5*time.Second {
+		t.Fatalf("configured interval=%s", got)
+	}
 }

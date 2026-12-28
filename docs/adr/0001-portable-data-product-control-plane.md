@@ -52,5 +52,5 @@ The controller ships as an OCI image and a Helm chart. The chart installs the CR
 - [W3C Data Catalog Vocabulary 3](https://www.w3.org/TR/vocab-dcat-3/)
 - [OpenAPI Specification](https://spec.openapis.org/oas/)
 - [AsyncAPI Specification](https://www.asyncapi.com/docs/reference/specification/v3.0.0)
-- [Eclipse Dataspace Protocol](https://projects.eclipse.org/projects/technology.dataspace-protocol-base)
+- [Eclipse Dataspace Protocol](https://github.com/eclipse-dataspace-protocol-base/DataspaceProtocol)
 - [Kubernetes custom resources](https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/)

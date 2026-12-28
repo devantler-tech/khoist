@@ -1,0 +1,22 @@
+:root {
+  color-scheme: light dark;
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  color: var(--text);
+  background: var(--canvas);
+  font-size: 15px;
+  line-height: 1.5;
+
+  --canvas: light-dark(#fff, #000);
+  --surface: light-dark(#f6f6f6, #151515);
+  --text: light-dark(#181818, #f4f4f4);
+  --muted: light-dark(#616161, #b5b5b5);
+  --line: light-dark(#858585, #767676);
+  --accent: light-dark(#b7430b, #ff8b3d);
+  --selection: color-mix(in srgb, var(--accent) 7%, var(--canvas));
+}

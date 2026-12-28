@@ -6,47 +6,10 @@
 {{- fail "httpSource requires image.digest pinned to a released sha256 digest" }}
 {{- end }}
 {{- $name := printf "%s-http-source" (include "data-product-controller.fullname" . | trunc 51 | trimSuffix "-") }}
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: {{ $name }}
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "data-product-controller.labels" . | nindent 4 }}
-    app.kubernetes.io/component: http-source
-automountServiceAccountToken: false
+{{- $workload := dict "root" . "component" "http-source" "name" $name "replicas" .Values.httpSource.replicas "readsSecrets" true }}
+{{ include "data-product-controller.isolatedServiceAccount" $workload }}
 ---
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: {{ $name }}
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "data-product-controller.labels" . | nindent 4 }}
-    app.kubernetes.io/component: http-source
-spec:
-  replicas: {{ .Values.httpSource.replicas }}
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: data-product-controller
-      app.kubernetes.io/instance: {{ .Release.Name }}
-      app.kubernetes.io/component: http-source
-  template:
-    metadata:
-      labels:
-        app.kubernetes.io/name: data-product-controller
-        app.kubernetes.io/instance: {{ .Release.Name }}
-        app.kubernetes.io/component: http-source
-    spec:
-      serviceAccountName: {{ $name }}
-      automountServiceAccountToken: false
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 65532
-        runAsGroup: 65532
-        fsGroup: 65532
-        seccompProfile:
-          type: RuntimeDefault
+{{ include "data-product-controller.workloadUpToContainers" $workload }}
       containers:
         - name: http-source
           image: {{ include "data-product-controller.image" . | quote }}
@@ -71,11 +34,7 @@ spec:
               path: /healthz
               port: management
           securityContext:
-            allowPrivilegeEscalation: false
-            runAsNonRoot: true
-            capabilities:
-              drop: [ALL]
-            readOnlyRootFilesystem: true
+            {{- include "data-product-controller.containerSecurityContext" . | nindent 12 }}
           resources:
             {{- toYaml .Values.httpSource.resources | nindent 12 }}
           volumeMounts:
@@ -83,84 +42,18 @@ spec:
               mountPath: /etc/http-source
               readOnly: true
       volumes:
-        - name: source-config
-          secret:
-            secretName: {{ .Values.httpSource.secretName | quote }}
-            defaultMode: 0440
-            items:
-              - key: config.json
-                path: config.json
+        {{- include "data-product-controller.secretVolume" (dict "name" "source-config" "secretName" .Values.httpSource.secretName "keys" (list "config.json")) | nindent 8 }}
 ---
-apiVersion: v1
-kind: Service
-metadata:
-  name: {{ $name }}
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "data-product-controller.labels" . | nindent 4 }}
-    app.kubernetes.io/component: http-source
-spec:
-  type: ClusterIP
-  selector:
-    app.kubernetes.io/name: data-product-controller
-    app.kubernetes.io/instance: {{ .Release.Name }}
-    app.kubernetes.io/component: http-source
-  ports:
-    - name: data
-      port: 80
-      targetPort: data
+{{ include "data-product-controller.workloadService" (merge (dict "portName" "data" "port" 80) $workload) }}
 ---
-apiVersion: v1
-kind: Service
-metadata:
-  name: {{ printf "%s-http-source-metrics" (include "data-product-controller.fullname" . | trunc 43 | trimSuffix "-") }}
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "data-product-controller.labels" . | nindent 4 }}
-    app.kubernetes.io/component: http-source
-spec:
-  type: ClusterIP
-  publishNotReadyAddresses: true
-  selector:
-    app.kubernetes.io/name: data-product-controller
-    app.kubernetes.io/instance: {{ .Release.Name }}
-    app.kubernetes.io/component: http-source
-  ports:
-    - name: management
-      port: 8081
-      targetPort: management
+{{- $metricsName := printf "%s-http-source-metrics" (include "data-product-controller.fullname" . | trunc 43 | trimSuffix "-") }}
+{{ include "data-product-controller.workloadService" (merge (dict "name" $metricsName "portName" "management" "port" 8081 "beforeReady" true) $workload) }}
 ---
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: {{ $name }}
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "data-product-controller.labels" . | nindent 4 }}
-    app.kubernetes.io/component: http-source
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: data-product-controller
-      app.kubernetes.io/instance: {{ .Release.Name }}
-      app.kubernetes.io/component: http-source
-  policyTypes: [Ingress, Egress]
+{{ include "data-product-controller.networkPolicyUpToRules" $workload }}
   ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              {{- toYaml .Values.httpSource.consumerPodLabels | nindent 14 }}
-      ports:
-        - port: data
-          protocol: TCP
+    {{- include "data-product-controller.ingressFromPods" (dict "labels" .Values.httpSource.consumerPodLabels "port" "data") | nindent 4 }}
     {{- with .Values.httpSource.monitorPodLabels }}
-    - from:
-        - podSelector:
-            matchLabels:
-              {{- toYaml . | nindent 14 }}
-      ports:
-        - port: management
-          protocol: TCP
+    {{- include "data-product-controller.ingressFromPods" (dict "labels" . "port" "management") | nindent 4 }}
     {{- end }}
   egress:
     - to:
@@ -169,16 +62,5 @@ spec:
       ports:
         - port: 443
           protocol: TCP
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: kube-system
-          podSelector:
-            matchLabels:
-              k8s-app: kube-dns
-      ports:
-        - port: 53
-          protocol: UDP
-        - port: 53
-          protocol: TCP
+    {{- include "data-product-controller.dnsEgress" . | nindent 4 }}
 {{- end }}

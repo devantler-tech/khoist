@@ -346,36 +346,8 @@
     return value;
   }
 
-  /** Offline mounting additionally requires current readiness and exact publisher host approval. */
-  function parse(source, hostOrigin) {
-    if (typeof source !== "string" || encoder.encode(source).length > 65536)
-      throw new Error("Keep the complete descriptor within 64 KiB.");
-    let value;
-    try {
-      value = parseJSON(source);
-    } catch {
-      throw new Error(
-        "Use a valid descriptor JSON document with unique fields.",
-      );
-    }
-    value = validate(value);
-    if (
-      !value.ready ||
-      value.readiness.reason !== "ready" ||
-      value.observedGeneration !== value.generation
-    )
-      throw new Error(
-        "This descriptor snapshot does not report current readiness.",
-      );
-    if (!Object.hasOwn(value, "ui"))
-      throw new Error("This descriptor does not publish a portable UI.");
-    url(value.ui?.url);
-    return DataProductMetadata.validate(value.ui, hostOrigin);
-  }
-
   window.DataProductDescriptor = Object.freeze({
     validate,
-    parse,
     parseJSON,
     validObservation,
   });

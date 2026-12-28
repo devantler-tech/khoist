@@ -2,12 +2,7 @@
 set -euo pipefail
 
 repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
-for command in ksail docker kubectl helm jq yq openssl timeout curl cosign; do
-	command -v "$command" >/dev/null || {
-		echo "missing prerequisite: $command" >&2
-		exit 1
-	}
-done
+source "$repo_root/tests/provider/prerequisites.sh"
 provider_name=postgres
 product_name=warehouse-product
 product_id=urn:example:warehouse
@@ -33,13 +28,29 @@ age_image=ghcr.io/devantler-tech/data-product-controller-postgresql-age:17.11-ag
 age_source=04d6ec7b517b59e6d2cffcab484f8a42a711c1ce
 age_release=v1.16.0
 age_publisher=86f0f95e5ac93ec914f5717f561af878b7d09bf1
-operator_image=ghcr.io/cloudnative-pg/cloudnative-pg:1.30.1@sha256:923c267ec29636db3bee20f993d0ec4973fa22998e1adad37da79e4d32b5bc07
+operator_version=1.31.0
+operator_image="ghcr.io/cloudnative-pg/cloudnative-pg:${operator_version}@sha256:6ed63fb1eabc68487e1abdc5ca70973ccb8caced885f887a8953f0260ca9293e"
+operator_chart_version=0.30.0
+operator_chart_sha256=993da831f6ef8dd38b8d22da88a4c21fc4d5a520c02a1ceee4cde4f593e77c3c
 
 # query_model runs the independent consumer assertion for one published data model.
 query_model() {
 	local model=$1
 	shift
 	kube exec postgres-consumer -- /fixture postgres-probe "$model" "$@"
+}
+# query_host names the published HTTPS address of one model. SQL is served by the released workload.
+query_host() {
+	case $1 in
+	sql) echo dpc-sql-product.products.svc.cluster.local ;;
+	*) echo "postgres-query-$1.products.svc.cluster.local:8443" ;;
+	esac
+}
+# query_pod_uid identifies the Pod that serves one model.
+query_pod_uid() {
+	local selector="app=postgres-query-$1"
+	[[ $1 != sql ]] || selector=app.kubernetes.io/component=sql-product
+	kube get pod -l "$selector" -o jsonpath='{.items[0].metadata.uid}'
 }
 # query_all checks the persisted SQL, JSONB and AGE query results.
 query_all() {
@@ -137,11 +148,11 @@ retained_identities() {
 
 start_cluster
 phase 'pinned operator and PostgreSQL startup' 600
-bounded curl --fail --location --silent --show-error --max-time 90 \
-	https://github.com/cloudnative-pg/charts/releases/download/cloudnative-pg-v0.29.1/cloudnative-pg-0.29.1.tgz -o "$test_dir/operator.tgz"
-printf '%s  %s\n' b53d3991fe84bcf38767e7702cae78666265427a127a26fff168ab4207d2b1df "$test_dir/operator.tgz" | sha256sum --check --status
+bounded curl --fail --location --silent --show-error --retry 5 --retry-all-errors --max-time 90 \
+	"https://github.com/cloudnative-pg/charts/releases/download/cloudnative-pg-v${operator_chart_version}/cloudnative-pg-${operator_chart_version}.tgz" -o "$test_dir/operator.tgz"
+printf '%s  %s\n' "$operator_chart_sha256" "$test_dir/operator.tgz" | sha256sum --check --status
 bounded cosign verify \
-	--certificate-identity https://github.com/cloudnative-pg/cloudnative-pg/.github/workflows/release-publish.yml@refs/tags/v1.30.1 \
+	--certificate-identity "https://github.com/cloudnative-pg/cloudnative-pg/.github/workflows/release-publish.yml@refs/tags/v${operator_version}" \
 	--certificate-oidc-issuer https://token.actions.githubusercontent.com "$operator_image" >"$test_dir/operator-signature.json"
 bounded cosign verify \
 	--certificate-identity "https://github.com/devantler-tech/data-product-controller/.github/workflows/publish-age.yaml@$age_publisher" \
@@ -153,7 +164,7 @@ operator_platform=$(platform_digest "$operator_image" "$test_dir/operator-index.
 age_platform=$(platform_digest "$age_image" "$test_dir/age-index.json")
 bounded helm template cnpg "$test_dir/operator.tgz" --include-crds --namespace products \
 	--set config.clusterWide=false --set config.data.WATCH_NAMESPACE=products \
-	--set "image.tag=1.30.1@${operator_image##*@}" \
+	--set "image.tag=${operator_version}@${operator_image##*@}" \
 	--set resources.requests.cpu=100m --set resources.requests.memory=128Mi \
 	--set resources.limits.cpu=1 --set resources.limits.memory=512Mi >"$test_dir/operator.yaml"
 bounded kubectl --request-timeout=0 -n products apply --server-side -f "$test_dir/operator.yaml" >/dev/null
@@ -177,7 +188,7 @@ kube get cluster warehouse -o json | jq '{image:.status.image,instances:.status.
 mkdir "$test_dir/tls"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -sha256 -subj /CN=disposable-postgres-query \
 	-keyout "$test_dir/tls/ca.key" -out "$test_dir/tls/ca.crt" >/dev/null 2>&1
-make_certificate query 'DNS:postgres-query-sql.products.svc.cluster.local,DNS:postgres-query-document.products.svc.cluster.local,DNS:postgres-query-graph.products.svc.cluster.local'
+make_certificate query 'DNS:dpc-sql-product.products.svc.cluster.local,DNS:postgres-query-document.products.svc.cluster.local,DNS:postgres-query-graph.products.svc.cluster.local'
 kube create secret generic postgres-query-tls --from-file="tls.crt=$test_dir/tls/query.crt" \
 	--from-file="tls.key=$test_dir/tls/query.key" --from-file="ca.crt=$test_dir/tls/ca.crt" >/dev/null
 for model in sql document graph; do
@@ -198,6 +209,17 @@ for model in sql document graph; do
 		"$repo_root/tests/provider/postgres-workloads.yaml" | kube apply -f - >/dev/null
 	bounded kubectl --request-timeout=0 -n products rollout status "deployment/postgres-query-$model" --timeout="$(remaining)s"
 done
+# The released workload publishes SQL; the fixture's SQL Pod only proves the reader's grants.
+kube delete service postgres-query-sql >/dev/null
+bounded helm template dpc "$repo_root/charts/data-product-controller" --namespace products \
+	--show-only templates/sql-product.yaml --set sqlProduct.enabled=true \
+	--set "image.repository=${controller_image%:*}" --set "image.tag=${controller_image##*:}" --set image.pullPolicy=Never \
+	--set sqlProduct.databaseHost=warehouse-rw.products.svc.cluster.local --set sqlProduct.databaseName=catalog \
+	--set-string "sqlProduct.databasePodLabels.cnpg\.io/cluster=warehouse" \
+	--set sqlProduct.credentialsSecretName=warehouse-app --set sqlProduct.databaseCASecretName=warehouse-ca \
+	--set sqlProduct.tlsSecretName=postgres-query-tls \
+	--set sqlProduct.consumerPodLabels.app=postgres-consumer | kube apply -f - >/dev/null
+bounded kubectl --request-timeout=0 -n products rollout status deployment/dpc-sql-product --timeout="$(remaining)s"
 yq 'select(.kind=="Pod") | .spec.containers[].image=strenv(DPC_FIXTURE_IMAGE)' "$repo_root/tests/provider/postgres-workloads.yaml" | kube apply -f - >/dev/null
 kube apply -f "$repo_root/tests/provider/postgres-network-policy.yaml" >/dev/null
 bounded kubectl --request-timeout=0 -n products wait --for=condition=Ready pod/postgres-writer pod/postgres-consumer --timeout="$(remaining)s"
@@ -216,8 +238,8 @@ wait_for 'all authorized query paths recover' query_all
 phase 'released SQL and current three-model publication' 300
 install_controller ghcr.io/devantler-tech/data-product-controller 1.14.0 "${released_image##*@}"
 yq 'with(select(.kind=="RoleBinding"); .subjects[0].name="dpc" | .subjects[0].namespace="products")' "$repo_root/docs/examples/sql-provider-observer-rbac.yaml" | kube apply -f - >/dev/null
-yq '.spec.outputs[0].url="https://postgres-query-sql.products.svc.cluster.local:8443/api/rows" |
-  .spec.outputs[0].contractUrl="https://postgres-query-sql.products.svc.cluster.local:8443/openapi.json"' "$repo_root/docs/examples/sql-provider-product.yaml" | kube apply -f - >/dev/null
+yq '.spec.outputs[0].url="https://dpc-sql-product.products.svc.cluster.local/api/rows" |
+  .spec.outputs[0].contractUrl="https://dpc-sql-product.products.svc.cluster.local/openapi.json"' "$repo_root/docs/examples/sql-provider-product.yaml" | kube apply -f - >/dev/null
 wait_for 'signed released controller publishes the actual native SQL source' product_ready True SourceReady
 query_model sql
 install_controller dpc-provider "$cluster_name" ''
@@ -233,12 +255,14 @@ for model in sql document graph; do
 	document) export DPC_POSTGRES_PATH=/api/documents ;;
 	graph) export DPC_POSTGRES_PATH=/api/lineage ;;
 	esac
+	DPC_POSTGRES_HOST=$(query_host "$model")
+	export DPC_POSTGRES_HOST
 	yq '.metadata.name="postgres-"+strenv(DPC_POSTGRES_MODEL)+"-product" |
     .spec.id="urn:example:postgres-"+strenv(DPC_POSTGRES_MODEL) |
     .spec.name="PostgreSQL "+strenv(DPC_POSTGRES_MODEL) |
     .spec.source.engine.type=strenv(DPC_POSTGRES_MODEL) |
-    .spec.outputs[0].url="https://postgres-query-"+strenv(DPC_POSTGRES_MODEL)+".products.svc.cluster.local:8443" |
-    .spec.outputs[0].contractUrl="https://postgres-query-"+strenv(DPC_POSTGRES_MODEL)+".products.svc.cluster.local:8443/openapi.json" |
+    .spec.outputs[0].url="https://"+strenv(DPC_POSTGRES_HOST) |
+    .spec.outputs[0].contractUrl="https://"+strenv(DPC_POSTGRES_HOST)+"/openapi.json" |
     .spec.outputs[0].url += strenv(DPC_POSTGRES_PATH) |
     with(select(strenv(DPC_POSTGRES_MODEL)!="sql"); .spec.source.adapter="cnpg-hybrid/v1" |
       .spec.source.engine.provider="cnpg-hybrid" | .spec.source.connectionSecretRef.name="warehouse-"+strenv(DPC_POSTGRES_MODEL)+"-reader")' \
@@ -267,18 +291,27 @@ wait_for 'resumed source retains the effective AGE runtime profile' age_profile_
 wait_for 'all persisted SQL, JSONB and AGE records recover' query_all
 wait_for 'all current metadata publications recover' matrix_ready True SourceReady
 [[ $before_pause == "$(retained_identities)" ]]
-for model in sql document graph; do
-	secret="warehouse-$model-reader"
-	[[ $model != sql ]] || secret=warehouse-app
-	secret_uid=$(kube get secret "$secret" -o jsonpath='{.metadata.uid}')
-	pod_uid=$(kube get pod -l "app=postgres-query-$model" -o jsonpath='{.items[0].metadata.uid}')
-	printf '%s' "synthetic-postgres-$model-replacement" >"$test_dir/replacement"
-	password=$(base64 <"$test_dir/replacement" | tr -d '\n')
-	kube patch secret "$secret" --type=merge -p "$(jq -nc --arg password "$password" '{data:{password:$password},metadata:{labels:{"cnpg.io/reload":"true"}}}')" >/dev/null
+rotation_models=(sql document graph)
+rotation_secrets=(warehouse-app warehouse-document-reader warehouse-graph-reader)
+rotation_secret_uids=()
+rotation_pod_uids=()
+for index in "${!rotation_models[@]}"; do
+	rotation_secret_uids[index]=$(kube get secret "${rotation_secrets[index]}" -o jsonpath='{.metadata.uid}')
+	rotation_pod_uids[index]=$(query_pod_uid "${rotation_models[index]}")
+	[[ -n ${rotation_secret_uids[index]} && -n ${rotation_pod_uids[index]} ]]
+done
+
+# Start every independent Secret update before waiting for the kubelet projections.
+for index in "${!rotation_models[@]}"; do
+	password=$(printf '%s' "synthetic-postgres-${rotation_models[index]}-replacement" | base64 | tr -d '\n')
+	kube patch secret "${rotation_secrets[index]}" --type=merge -p "$(jq -nc --arg password "$password" '{data:{password:$password},metadata:{labels:{"cnpg.io/reload":"true"}}}')" >/dev/null
+done
+for index in "${!rotation_models[@]}"; do
+	model=${rotation_models[index]}
 	wait_for "$model stale password is rejected with code 28P01" kube exec "deployment/postgres-query-$model" -- /fixture postgres-stale-password
 	wait_for "$model unchanged query workload reads its rotated projection" query_model "$model"
-	[[ $(kube get secret "$secret" -o jsonpath='{.metadata.uid}') == "$secret_uid" ]]
-	[[ $(kube get pod -l "app=postgres-query-$model" -o jsonpath='{.items[0].metadata.uid}') == "$pod_uid" ]]
+	[[ $(kube get secret "${rotation_secrets[index]}" -o jsonpath='{.metadata.uid}') == "${rotation_secret_uids[index]}" ]]
+	[[ $(query_pod_uid "$model") == "${rotation_pod_uids[index]}" ]]
 done
 wait_for 'rotation preserves all current publications' matrix_ready True SourceReady
 
@@ -315,19 +348,13 @@ phase 'independent gates and descriptor deletion retain the data plane' 240
 for gate in PROVISIONED_SOURCES_ENABLED ENGINE_PROVIDERS_ENABLED; do
 	reason=SourceFeatureDisabled
 	[[ $gate != ENGINE_PROVIDERS_ENABLED ]] || reason=EngineProviderFeatureDisabled
-	capture_controller_logs
-	kube set env deployment/dpc "$gate=false" >/dev/null
-	bounded kubectl --request-timeout=0 -n products rollout status deployment/dpc --timeout="$(remaining)s"
-	forward_registry
+	set_controller_gate "$gate" false
 	wait_for 'disabled gate withdraws the complete current matrix' matrix_ready False "$reason"
 	before=$(audit_reads)
 	bounded sleep 35
 	[[ $before == "$(audit_reads)" ]]
 	query_all
-	capture_controller_logs
-	kube set env deployment/dpc "$gate=true" >/dev/null
-	bounded kubectl --request-timeout=0 -n products rollout status deployment/dpc --timeout="$(remaining)s"
-	forward_registry
+	set_controller_gate "$gate" true
 	wait_for 'restored gate republishes every current source' matrix_ready True SourceReady
 done
 before_delete=$(retained_identities)

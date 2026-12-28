@@ -27,7 +27,10 @@ go_directive=$(awk '$1 == "go" { print $2; exit }' "$gomod")
 [ -n "$go_directive" ] || fail "no 'go' directive found in go.mod"
 
 builder=$(awk '
-  tolower($1) == "from" && $2 ~ /^golang:/ { print $2; exit }
+  tolower($1) == "from" {
+    image = ($2 ~ /^--platform=/) ? $3 : $2
+    if (image ~ /^golang:/) { print image; exit }
+  }
 ' "$dockerfile")
 [ -n "$builder" ] || fail "no 'FROM golang:...' build stage found in Dockerfile"
 

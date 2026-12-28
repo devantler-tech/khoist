@@ -39,6 +39,8 @@ yq -e '.jobs.publish.steps[] | select(has("uses") and (.uses | test("^devantler-
 	fail 'CD must pin the publish-app action to a full commit SHA'
 yq -e '.jobs.publish.steps[] | select(has("uses") and (.uses | test("^devantler-tech/[.]github/actions/publish-app@"))) | .with | ((.["app-name"] == "data-product-controller") and ((.mode // "deployment") == "deployment") and (has("oci-name") | not))' "$workflow" >/dev/null ||
 	fail 'CD must build the controller image and pin it into the data-product-controller container'
+yq -e '.jobs.publish.steps[] | select(has("uses") and (.uses | test("^devantler-tech/[.]github/actions/publish-app@"))) | .with.platforms == "linux/amd64,linux/arm64"' "$workflow" >/dev/null ||
+	fail 'CD must publish the controller image for amd64 and arm64'
 yq -e '.jobs.publish.steps[0].uses | test("^actions/checkout@[0-9a-f]{40}$")' "$workflow" >/dev/null ||
 	fail 'CD must check out the release source before publishing'
 # shellcheck disable=SC2016 # ${{ github.sha }} is the literal workflow expression, not a shell expansion.

@@ -15,6 +15,7 @@ import (
 	"github.com/go-rod/rod/lib/input"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
@@ -29,11 +30,7 @@ func TestRegistryWorkspace(t *testing.T) {
 	other.Status.Conditions = nil
 	other.Spec.Outputs[0].ContractURL = "javascript:alert(1)"
 	other.Spec.Description = "<img src=x onerror=alert(1)>"
-	scheme := runtime.NewScheme()
-	if err := datav1alpha1.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(product, other).Build()
+	reader := registryReader(t, product, other)
 	server := httptest.NewTLSServer(
 		registry.NewHandlerWithOptions(reader, registry.HandlerOptions{}),
 	)
@@ -92,14 +89,7 @@ func TestRegistryWorkspace(t *testing.T) {
 
 // TestRegistryRetry clears failed state and re-reads the real API when the user retries.
 func TestRegistryRetry(t *testing.T) {
-	scheme := runtime.NewScheme()
-	if err := datav1alpha1.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	reader := fake.NewClientBuilder().
-		WithScheme(scheme).
-		WithObjects(workspaceProduct("https://example.com")).
-		Build()
+	reader := registryReader(t, workspaceProduct("https://example.com"))
 	handler := registry.NewHandlerWithOptions(reader, registry.HandlerOptions{})
 	var fail atomic.Bool
 	fail.Store(true)
@@ -127,6 +117,16 @@ func TestRegistryRetry(t *testing.T) {
 	if page.MustElement("#product-count").MustText() != "1 product" {
 		t.Fatal("retry did not restore the inventory")
 	}
+}
+
+// registryReader holds the products that a registry under test publishes.
+func registryReader(t *testing.T, products ...client.Object) client.Client {
+	t.Helper()
+	scheme := runtime.NewScheme()
+	if err := datav1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	return fake.NewClientBuilder().WithScheme(scheme).WithObjects(products...).Build()
 }
 
 // workspaceProduct supplies a complete published descriptor through the real registry handler.

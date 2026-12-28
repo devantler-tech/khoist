@@ -24,15 +24,7 @@ func TestReleaseGate(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		t.Run(fmt.Sprint(enabled), func(t *testing.T) {
 			t.Parallel()
-			var calls atomic.Int32
-			source := httptest.NewTLSServer(
-				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					calls.Add(1)
-					w.Header().Set("Content-Type", "application/json")
-					_, _ = io.WriteString(w, `{"items":[{"id":1}]}`)
-				}),
-			)
-			defer source.Close()
+			source, calls := countingSource(t, `{"items":[{"id":1}]}`)
 			flags, err := featureflag.NewClient(
 				t.Name(),
 				featureflag.NewProvider(map[string]bool{"http-source": enabled}),
@@ -371,11 +363,7 @@ func TestRequestDeadlineAndConcurrency(t *testing.T) {
 // TestTLSVerification rejects sources with an untrusted certificate through the production client.
 func TestTLSVerification(t *testing.T) {
 	t.Parallel()
-	source := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{}`)
-	}))
-	defer source.Close()
+	source := jsonTestSource(t, `{}`)
 	path := filepath.Join(t.TempDir(), "config.json")
 	writeSecret(t, path, source.URL+"/export", "read-only-token")
 	service := NewService(path, func(context.Context) bool { return true })
@@ -410,6 +398,43 @@ func TestOpenAPIContract(t *testing.T) {
 		strings.Contains(got.Body.String(), "endpointURL") {
 		t.Fatal("contract exposes source connection fields")
 	}
+}
+
+func jsonTestSource(t *testing.T, body string) *httptest.Server {
+	t.Helper()
+	source := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeTestJSON(w, body)
+	}))
+	t.Cleanup(source.Close)
+	return source
+}
+
+// countingSource also counts the requests that reach the source.
+func countingSource(t *testing.T, body string) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	calls := &atomic.Int32{}
+	source := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		writeTestJSON(w, body)
+	}))
+	t.Cleanup(source.Close)
+	return source, calls
+}
+
+// startQuery sends one query and closes the returned channel when the connector has answered.
+func startQuery(ctx context.Context, service *Service) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		service.PublicHandler().
+			ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/data", nil))
+		close(done)
+	}()
+	return done
+}
+
+func writeTestJSON(w http.ResponseWriter, body string) {
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = io.WriteString(w, body)
 }
 
 // fixture trusts only the local HTTPS source certificate, retaining the production transport boundaries.

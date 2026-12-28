@@ -32,7 +32,8 @@ checks against the externally owned source. Existing untyped Crossplane products
 The [SQL example](examples/sql-provider-product.yaml) refers to a Cluster named `warehouse` in
 `products`. Install and configure CloudNativePG independently, including storage, database ownership,
 network access, backups and retention. Deploy the product's query workload and public contract
-independently; declaring output URLs does not create them.
+independently; declaring output URLs does not create them. The optional
+[`sql-product` workload](sql-product.md) can serve one table.
 
 ## CloudNativePG observation contract
 
@@ -92,7 +93,7 @@ The supported immutable profiles are:
 Both the version tag and digest are required: CloudNativePG uses the tag to detect upgrades,
 while the digest fixes the image bytes. Digest-only references, other tags, digests and repositories
 are unsupported, including newer owned images until their profile is validated.
-Real PostgreSQL acceptance uses CloudNativePG 1.30.1; source observation does not verify the
+Real PostgreSQL acceptance uses CloudNativePG 1.31.0; source observation does not verify the
 installed operator binary. The owned image's v1.16.0 source is
 `04d6ec7b517b59e6d2cffcab484f8a42a711c1ce`, signed by the immutable publisher
 `86f0f95e5ac93ec914f5717f561af878b7d09bf1` under the verification procedure in the image guide.

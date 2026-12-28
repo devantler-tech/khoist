@@ -30,12 +30,7 @@ subjects:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: {{ include "data-product-controller.fullname" . }}-leader-election
-  namespace: {{ .Release.Namespace }}
-  annotations:
-    checkov.io/skip1: CKV_K8S_21=Helm installs this resource into the tested release namespace.
-  labels:
-    {{- include "data-product-controller.labels" . | nindent 4 }}
+  {{- include "data-product-controller.releaseMetadata" (dict "root" . "name" (printf "%s-leader-election" (include "data-product-controller.fullname" .))) | nindent 2 }}
 rules:
   - apiGroups: [coordination.k8s.io]
     resources: [leases]
@@ -47,12 +42,7 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: {{ include "data-product-controller.fullname" . }}-leader-election
-  namespace: {{ .Release.Namespace }}
-  annotations:
-    checkov.io/skip1: CKV_K8S_21=Helm installs this resource into the tested release namespace.
-  labels:
-    {{- include "data-product-controller.labels" . | nindent 4 }}
+  {{- include "data-product-controller.releaseMetadata" (dict "root" . "name" (printf "%s-leader-election" (include "data-product-controller.fullname" .))) | nindent 2 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role

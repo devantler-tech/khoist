@@ -27,8 +27,11 @@ type document struct {
 	fields  map[string]Position
 }
 
-// uiDeclarationVisitor observes only the safe location of a canonical non-null UI field.
-type uiDeclarationVisitor func(number int, position Position)
+// Input observers receive only schema-known paths and numeric positions.
+type inputObservers struct {
+	uiDeclaration func(number int, position Position)
+	typeFailure   func(origin Position, fields map[string]Position, findings []finding)
+}
 
 type cancelReader struct {
 	ctx    context.Context
@@ -47,7 +50,7 @@ func (r cancelReader) Read(b []byte) (int, error) {
 func readSelected(
 	ctx context.Context,
 	sources []io.Reader,
-	uiDeclarations ...uiDeclarationVisitor,
+	observers inputObservers,
 ) ([]document, []SourceSummary, string, int, Position) {
 	if len(sources) > 32 {
 		return nil, nil, "SourceLimit", 0, Position{}
@@ -87,7 +90,7 @@ func readSelected(
 			index+1,
 			len(documents),
 			&physical,
-			uiDeclarations...,
+			observers,
 		)
 		summaries[index] = summary
 		if code != "" {
@@ -107,7 +110,7 @@ func parseSource(
 	input []byte,
 	source, prior int,
 	physical *int,
-	uiDeclarations ...uiDeclarationVisitor,
+	observers inputObservers,
 ) ([]document, SourceSummary, string, int, Position) {
 	summary := SourceSummary{Source: source}
 	origin := Position{Source: source}
@@ -181,10 +184,8 @@ func parseSource(
 				if at, found := fields["/spec/ui"]; found {
 					position = at
 				}
-				if ui != nil {
-					for _, visit := range uiDeclarations {
-						visit(number, position)
-					}
+				if ui != nil && observers.uiDeclaration != nil {
+					observers.uiDeclaration(number, position)
 				}
 				// Keep the full declaration for the unknown-field finding. The
 				// typed decode of the remaining fields preserves bundle context.
@@ -203,6 +204,9 @@ func parseSource(
 		// Keep strict errors private: their field names and values are untrusted.
 		strictErrors, err := strictjson.UnmarshalStrict(encoded, &product)
 		if err != nil {
+			if observers.typeFailure != nil && admissionErr == nil {
+				observers.typeFailure(origin, fields, validator.schemaFindings(object))
+			}
 			return fail("AdmissionInvalid", number)
 		}
 		if len(strictErrors) != 0 {

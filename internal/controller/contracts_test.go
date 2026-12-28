@@ -10,7 +10,6 @@ import (
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
 	connectorv1 "github.com/devantler-tech/khoist/internal/connector/v1"
-	"github.com/devantler-tech/khoist/pkg/featureflag"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -35,7 +34,7 @@ func TestDeclaredContractChecksFailClosedByDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	reconciler, store := connectorReconciler(t, product)
-	result := reconcileConnector(t, reconciler, store, product)
+	result := reconcileProductAndReadStatus(t, reconciler, store, product)
 	condition := meta.FindStatusCondition(product.Status.Conditions, "ContractsReady")
 	if condition == nil || condition.Status != metav1.ConditionFalse ||
 		condition.Reason != "ContractFeatureDisabled" ||
@@ -89,10 +88,8 @@ func TestContractChecksRemainIndependentAndDetach(t *testing.T) {
 	reconciler.ContractsEnabled = func(context.Context) bool { return true }
 	for _, available := range []int32{0, 2} {
 		deployment.Status.AvailableReplicas = available
-		if err := store.Status().Update(t.Context(), deployment); err != nil {
-			t.Fatal(err)
-		}
-		reconcileConnector(t, reconciler, store, product)
+		writeDeploymentStatus(t, store, deployment)
+		reconcileProductAndReadStatus(t, reconciler, store, product)
 		condition := meta.FindStatusCondition(product.Status.Conditions, "ContractsReady")
 		if condition == nil || (condition.Status == metav1.ConditionTrue) != (available == 2) ||
 			readyCondition(t, product).Reason != "SourceFeatureDisabled" {
@@ -104,7 +101,7 @@ func TestContractChecksRemainIndependentAndDetach(t *testing.T) {
 	if err := store.Update(t.Context(), product); err != nil {
 		t.Fatal(err)
 	}
-	if result := reconcileConnector(
+	if result := reconcileProductAndReadStatus(
 		t,
 		reconciler,
 		store,
@@ -113,40 +110,25 @@ func TestContractChecksRemainIndependentAndDetach(t *testing.T) {
 		readyCondition(t, product).Status != metav1.ConditionTrue {
 		t.Fatalf("removed check still affects readiness: %+v", product.Status)
 	}
-	if err := store.Delete(t.Context(), product); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := reconciler.Reconcile(
-		t.Context(),
-		ctrl.Request{NamespacedName: client.ObjectKeyFromObject(product)},
-	); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Get(
-		t.Context(),
-		client.ObjectKeyFromObject(deployment),
-		&appsv1.Deployment{},
-	); err != nil {
-		t.Fatalf("independent probe was affected by deletion: %v", err)
-	}
+	requireDeploymentAfterProductDeletion(
+		t,
+		reconciler,
+		store,
+		product,
+		deployment,
+		"independent probe was affected by deletion",
+	)
 }
 
 // TestContractObservationScopeAndReleaseFlag requires exact-name, bounded reads only when OpenFeature permits them.
 func TestContractObservationScopeAndReleaseFlag(t *testing.T) {
 	t.Parallel()
-	for _, enabled := range []bool{false, true} {
-		t.Run(map[bool]string{false: "off", true: "on"}[enabled], func(t *testing.T) {
+	for name, enabled := range flagStates {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			product, deployment := contractFixture(t)
 			reconciler, store := connectorReconciler(t, product, deployment)
-			flags, err := featureflag.NewClient(
-				t.Name(),
-				featureflag.NewProvider(map[string]bool{"contract-readiness": enabled}),
-			)
-			if err != nil {
-				t.Fatal(err)
-			}
-			reconciler.ContractsEnabled = func(ctx context.Context) bool { return featureflag.Enabled(ctx, flags, "contract-readiness") }
+			reconciler.ContractsEnabled = releaseFlag(t, "contract-readiness", enabled)
 			reads := 0
 			reconciler.ConnectorReader = interceptor.NewClient(
 				store,
@@ -169,7 +151,7 @@ func TestContractObservationScopeAndReleaseFlag(t *testing.T) {
 					},
 				},
 			)
-			reconcileConnector(t, reconciler, store, product)
+			reconcileProductAndReadStatus(t, reconciler, store, product)
 			want := "ContractFeatureDisabled"
 			if enabled {
 				want = "ContractProbeAccessDenied"
@@ -237,7 +219,7 @@ func TestContractCheckRejectsMisconfiguredAndStaleProbes(t *testing.T) {
 			tc.change(product, deployment)
 			reconciler, store := connectorReconciler(t, product, deployment)
 			reconciler.ContractsEnabled = func(context.Context) bool { return true }
-			reconcileConnector(t, reconciler, store, product)
+			reconcileProductAndReadStatus(t, reconciler, store, product)
 			if condition := readyCondition(
 				t,
 				product,
@@ -253,32 +235,13 @@ func TestContractCheckRejectsMisconfiguredAndStaleProbes(t *testing.T) {
 func TestContractStatusSurvivesDependencyReadFailure(t *testing.T) {
 	t.Parallel()
 	product, deployment := contractFixture(t)
-	product.Spec.Inputs = []datav1alpha1.InputPort{
-		{
-			Name:       "upstream",
-			ProductRef: datav1alpha1.ProductReference{Name: "producer", Output: "query"},
-		},
-	}
-	producer := testProduct("producer")
-	setReadiness(producer, metav1.ConditionTrue, "DependenciesReady", "Ready")
+	producer := attachReadyProducer(product)
 	reconciler, store := connectorReconciler(t, product, deployment, producer)
 	reconciler.ContractsEnabled = func(context.Context) bool { return true }
-	reconcileConnector(t, reconciler, store, product)
+	reconcileProductAndReadStatus(t, reconciler, store, product)
 	deployment.Status.ReadyReplicas = 0
-	if err := store.Status().Update(t.Context(), deployment); err != nil {
-		t.Fatal(err)
-	}
-	reconciler.Client = interceptor.NewClient(
-		store,
-		interceptor.Funcs{
-			Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-				if key.Name == "producer" {
-					return errors.New("API unavailable")
-				}
-				return c.Get(ctx, key, obj, opts...)
-			},
-		},
-	)
+	writeDeploymentStatus(t, store, deployment)
+	reconciler.Client = failProducerReads(store, errors.New("API unavailable"))
 	for _, remove := range []bool{false, true} {
 		if remove {
 			product.Spec.ContractChecks = nil
@@ -326,10 +289,8 @@ func TestContractURLBindingAndRecovery(t *testing.T) {
 			t.Fatal(err)
 		}
 		deployment.Status.ReadyReplicas = tc.replicas
-		if err := store.Status().Update(t.Context(), deployment); err != nil {
-			t.Fatal(err)
-		}
-		reconcileConnector(t, reconciler, store, product)
+		writeDeploymentStatus(t, store, deployment)
+		reconcileProductAndReadStatus(t, reconciler, store, product)
 		condition := meta.FindStatusCondition(product.Status.Conditions, "ContractsReady")
 		if condition == nil || (condition.Status == metav1.ConditionTrue) != tc.ready ||
 			condition.Reason != tc.reason ||

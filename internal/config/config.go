@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // ProvisionedSourcesEnabled parses the provisioner observation release flag.
@@ -107,6 +108,28 @@ func validUIHostname(host string) bool {
 		}
 	}
 	return true
+}
+
+// maxObservationInterval is the controller's default interval, the longest that is allowed.
+const maxObservationInterval = 30 * time.Second
+
+// ObservationInterval parses how often the controller reads its dependencies again.
+// An unset value returns zero, which selects the controller's own default. A setting can only
+// shorten that default, because readiness consumers rely on failures being noticed within it.
+func ObservationInterval(value string) (time.Duration, error) {
+	if value == "" {
+		return 0, nil
+	}
+
+	interval, err := time.ParseDuration(value)
+	if err != nil {
+		return 0, fmt.Errorf("parse OBSERVATION_INTERVAL: %w", err)
+	}
+	if interval < time.Second || interval > maxObservationInterval {
+		return 0, fmt.Errorf("OBSERVATION_INTERVAL must be from 1s to %s", maxObservationInterval)
+	}
+
+	return interval, nil
 }
 
 // featureEnabled defaults an unset flag to false and names invalid settings in parsing errors.

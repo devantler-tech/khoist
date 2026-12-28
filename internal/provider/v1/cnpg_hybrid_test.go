@@ -46,11 +46,7 @@ func TestHybridInvalidSelectionRejectsBeforeReads(t *testing.T) {
 			t.Cleanup(server.Close)
 			source := hybridDocumentSource()
 			tc.mutate(&source)
-			got := (&Registry{Reader: cnpgReader(t, server.URL)}).Observe(
-				t.Context(),
-				"products",
-				source,
-			)
+			got := observeProduct(t, server.URL, source)
 			if got.Ready || got.Reason != tc.reason || calls.Load() != 0 {
 				t.Fatalf(
 					"observation=%+v reads=%d, want %s without reads",
@@ -193,10 +189,7 @@ func TestHybridObservation(t *testing.T) {
 		{name: "unready source", reason: "SourceNotReady", mutate: func(c *unstructured.Unstructured, _ *metav1.PartialObjectMetadata) {
 			_ = unstructured.SetNestedField(c.Object, int64(0), "status", "readyInstances")
 		}},
-		{name: "deleting source", reason: "SourceDeleting", mutate: func(c *unstructured.Unstructured, _ *metav1.PartialObjectMetadata) {
-			now := metav1.Now()
-			c.SetDeletionTimestamp(&now)
-		}},
+		{name: "deleting source", reason: "SourceDeleting", mutate: deleteSource},
 		{name: "no publication contract", reason: "ConnectionPublicationUnsupported", secretReads: 1, mutate: func(_ *unstructured.Unstructured, s *metav1.PartialObjectMetadata) { s.Annotations = nil }},
 		{name: "writer publication", reason: "ConnectionPublicationUnsupported", secretReads: 1, mutate: func(_ *unstructured.Unstructured, s *metav1.PartialObjectMetadata) {
 			s.Annotations["data.devantler.tech/cnpg-hybrid-access"] = "read-write"
@@ -218,10 +211,7 @@ func TestHybridObservation(t *testing.T) {
 		{name: "wrong owner API", reason: "ConnectionOwnerMismatch", secretReads: 1, mutate: func(_ *unstructured.Unstructured, s *metav1.PartialObjectMetadata) {
 			s.OwnerReferences[0].APIVersion = "example.invalid/v1"
 		}},
-		{name: "deleted publication", reason: "ConnectionNotPublished", secretReads: 1, mutate: func(_ *unstructured.Unstructured, s *metav1.PartialObjectMetadata) {
-			now := metav1.Now()
-			s.DeletionTimestamp = &now
-		}},
+		{name: "deleted publication", reason: "ConnectionNotPublished", secretReads: 1, mutate: deletePublication},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -262,7 +252,7 @@ func TestHybridObservation(t *testing.T) {
 				}),
 			)
 			t.Cleanup(server.Close)
-			provider := &Registry{Reader: cnpgReader(t, server.URL)}
+			provider := &Registry{Reader: engineReader(t, server.URL)}
 			source := hybridDocumentSource()
 			if tc.engine != "" {
 				source.Engine.Type = tc.engine

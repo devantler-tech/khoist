@@ -77,20 +77,25 @@ func run(ctx context.Context, args []string, setting string, out io.Writer) (int
 	}()
 	var report preflight.Report
 	var encodedReport any
-	var rich *preflight.BundleReport
+	var diagnostics []preflight.BundleDiagnostic
+	var omitted int
 	checkFiles, checkBundle := preflight.CheckFiles, preflight.CheckBundle
 	if *profile == "api-only" {
 		checkFiles, checkBundle = preflight.CheckAPIOnlyFiles, preflight.CheckAPIOnlyBundle
 	}
-	if *version == "v2" {
+	switch {
+	case *version == "v2":
 		bundle := checkBundle(ctx, inputs, *namespace)
-		rich = &bundle
+		diagnostics, omitted = bundle.Diagnostics, bundle.DiagnosticCounts.Omitted
 		encodedReport = bundle
 		report.Valid = bundle.Valid
 		report.Complete = bundle.Complete
 		report.Products = bundle.Products
 		report.RequiredFeatures = bundle.RequiredFeatures
-	} else {
+	case *format == "text":
+		report = preflight.CheckTextFiles(ctx, inputs, *namespace, *profile == "api-only")
+		diagnostics, omitted = report.LocatedDiagnostics()
+	default:
 		report = checkFiles(ctx, inputs, *namespace)
 		encodedReport = report
 	}
@@ -116,31 +121,16 @@ func run(ctx context.Context, args []string, setting string, out io.Writer) (int
 				"Preflight is incomplete for " + strconv.Itoa(report.Products) + " product(s).\n",
 			)
 		}
-		for _, diagnostic := range report.Diagnostics {
-			_, _ = text.WriteString("document " + strconv.Itoa(diagnostic.Document) + " " +
-				diagnostic.Code + " " + diagnostic.Path + ": " + diagnostic.Message + "\n")
+		for _, finding := range diagnostics {
+			_, _ = fmt.Fprintf(
+				&text,
+				"source %d document %d line %d column %d %s %s: %s\n",
+				finding.Source, finding.Document, finding.Line, finding.Column,
+				finding.Code, finding.Path, textDiagnosticMessage(finding),
+			)
 		}
-		if rich != nil {
-			for _, finding := range rich.Diagnostics {
-				_, _ = fmt.Fprintf(
-					&text,
-					"source %d document %d line %d column %d %s %s: %s\n",
-					finding.Source,
-					finding.Document,
-					finding.Line,
-					finding.Column,
-					finding.Code,
-					finding.Path,
-					finding.Message,
-				)
-			}
-			if rich.DiagnosticCounts.Omitted > 0 {
-				_, _ = fmt.Fprintf(
-					&text,
-					"%d additional finding(s) omitted.\n",
-					rich.DiagnosticCounts.Omitted,
-				)
-			}
+		if omitted > 0 {
+			_, _ = fmt.Fprintf(&text, "%d additional finding(s) omitted.\n", omitted)
 		}
 		if len(report.RequiredFeatures) != 0 {
 			_, _ = text.WriteString(
@@ -162,6 +152,30 @@ func run(ctx context.Context, args []string, setting string, out io.Writer) (int
 		return 2, nil
 	}
 	return 0, nil
+}
+
+// textDiagnosticMessage adds fixed corrections for a few schema errors.
+// The only inputs are public finding codes and schema-known paths.
+func textDiagnosticMessage(finding preflight.BundleDiagnostic) string {
+	if finding.Code != "InvalidField" {
+		return finding.Message
+	}
+	switch finding.Path {
+	case "/spec/version":
+		return "Use a version such as v1.2.3."
+	case "/spec/owner/url", "/spec/documentationUrl":
+		return "Use an HTTPS URL."
+	}
+	if output, ok := strings.CutPrefix(finding.Path, "/spec/outputs/"); ok {
+		_, field, _ := strings.Cut(output, "/")
+		switch field {
+		case "protocol":
+			return "Choose OpenAPI, AsyncAPI, GraphQL, DCAT or ArrowFlight."
+		case "url", "contractUrl":
+			return "Use an HTTPS URL."
+		}
+	}
+	return finding.Message
 }
 
 type selectedFiles []string

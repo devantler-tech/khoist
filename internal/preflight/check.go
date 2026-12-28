@@ -52,7 +52,7 @@ func checkSelected(
 	ctx context.Context,
 	sources []io.Reader,
 	namespace string,
-	apiOnly bool,
+	apiOnly, locateTypeErrors bool,
 ) Report {
 	report := Report{
 		APIVersion: "data-product-preflight/v1", Valid: true, Complete: true,
@@ -69,19 +69,34 @@ func checkSelected(
 		report.add(0, "InvalidNamespace", "metadata.namespace")
 		return report
 	}
-	var uiDeclarations []uiDeclarationVisitor
+	var observers inputObservers
+	var typeFailure document
+	var typeFindings []finding
 	if apiOnly {
-		uiDeclarations = append(uiDeclarations, func(number int, position Position) {
+		observers.uiDeclaration = func(number int, position Position) {
 			// Record the fixed remedy before typed decoding can reject a malformed UI field.
 			// Only numeric provenance escapes the input boundary; submitted values stay private.
 			report.failure = position
 			report.add(number, "InvalidUI", "spec.ui")
-		})
+		}
 	}
-	documents, summaries, code, number, failure := readSelected(ctx, sources, uiDeclarations...)
+	if locateTypeErrors {
+		observers.typeFailure = func(origin Position, fields map[string]Position, findings []finding) {
+			typeFailure = document{origin: origin, fields: fields}
+			typeFindings = findings
+		}
+	}
+	documents, summaries, code, number, failure := readSelected(ctx, sources, observers)
 	report.sources = summaries
 	report.failure = failure
 	if code != "" {
+		if len(typeFindings) > 0 {
+			for _, finding := range typeFindings {
+				report.failure = typeFailure.location(finding.path)
+				report.addDetail(number, "error", finding.code, finding.path, nil, false)
+			}
+			return report
+		}
 		report.addAt(number, "error", code, "", failure.path)
 		return report
 	}

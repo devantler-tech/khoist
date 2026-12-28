@@ -23,7 +23,7 @@ func TestObserverUsesUncachedMetadataOnlyConnectionRequests(t *testing.T) {
 	t.Parallel()
 	var paths []string
 	var pathsMu sync.Mutex
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	serveRequests := func(w http.ResponseWriter, r *http.Request) {
 		pathsMu.Lock()
 		paths = append(paths, r.Method+" "+r.URL.Path)
 		pathsMu.Unlock()
@@ -55,17 +55,8 @@ func TestObserverUsesUncachedMetadataOnlyConnectionRequests(t *testing.T) {
 			t.Errorf("unexpected API request: %s", r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
 		}
-	}))
-	t.Cleanup(server.Close)
-	mapper := sourceMapper(meta.RESTScopeNamespace)
-	reader, err := client.New(
-		&rest.Config{Host: server.URL},
-		client.Options{Scheme: runtime.NewScheme(), Mapper: mapper},
-	)
-	if err != nil {
-		t.Fatal(err)
 	}
-	observer := &Crossplane{Reader: reader, Mapper: mapper}
+	observer := newTestObserver(t, meta.RESTScopeNamespace, serveRequests)
 	for range 2 {
 		got := observer.Observe(t.Context(), "products", sourceReference())
 		if !got.Ready {
@@ -99,30 +90,19 @@ func TestObserverRejectsInvalidOrClusterScopedReferencesBeforeReading(t *testing
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			server := httptest.NewServer(
-				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					t.Errorf("invalid reference caused API read: %s", r.URL.Path)
-					w.WriteHeader(http.StatusForbidden)
-				}),
-			)
-			t.Cleanup(server.Close)
 			scope := test.scope
 			if scope == nil {
 				scope = meta.RESTScopeNamespace
 			}
-			mapper := sourceMapper(scope)
-			reader, err := client.New(
-				&rest.Config{Host: server.URL},
-				client.Options{Scheme: runtime.NewScheme(), Mapper: mapper},
-			)
-			if err != nil {
-				t.Fatal(err)
-			}
+			observer := newTestObserver(t, scope, func(w http.ResponseWriter, r *http.Request) {
+				t.Errorf("invalid reference caused API read: %s", r.URL.Path)
+				w.WriteHeader(http.StatusForbidden)
+			})
 			source := sourceReference()
 			if test.change != nil {
 				test.change(&source)
 			}
-			got := (&Crossplane{Reader: reader, Mapper: mapper}).Observe(
+			got := observer.Observe(
 				t.Context(),
 				"products",
 				source,
@@ -184,24 +164,14 @@ func TestObserverRejectsAccessAndMalformedReferencesWithoutLeakingErrors(t *test
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			server := httptest.NewServer(
-				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			observer := newTestObserver(t, meta.RESTScopeNamespace,
+				func(w http.ResponseWriter, _ *http.Request) {
 					w.Header().Set("Content-Type", "application/json")
 					w.WriteHeader(test.status)
 					_ = json.NewEncoder(w).
 						Encode(map[string]any{"apiVersion": "v1", "kind": "Status", "status": "Failure", "code": test.status, "message": "credential-sentinel"})
-				}),
+				},
 			)
-			t.Cleanup(server.Close)
-			mapper := sourceMapper(meta.RESTScopeNamespace)
-			reader, err := client.New(
-				&rest.Config{Host: server.URL},
-				client.Options{Scheme: runtime.NewScheme(), Mapper: mapper},
-			)
-			if err != nil {
-				t.Fatal(err)
-			}
-			observer := &Crossplane{Reader: reader, Mapper: mapper}
 			got := observer.Observe(t.Context(), "products", sourceReference())
 			encoded, err := json.Marshal(got)
 			if err != nil {
@@ -213,6 +183,21 @@ func TestObserverRejectsAccessAndMalformedReferencesWithoutLeakingErrors(t *test
 			}
 		})
 	}
+}
+
+func newTestObserver(t *testing.T, scope meta.RESTScope, handler http.HandlerFunc) *Crossplane {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	mapper := sourceMapper(scope)
+	reader, err := client.New(
+		&rest.Config{Host: server.URL},
+		client.Options{Scheme: runtime.NewScheme(), Mapper: mapper},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &Crossplane{Reader: reader, Mapper: mapper}
 }
 
 // sourceMapper supplies deterministic discovery for the test Database API and core Secrets,

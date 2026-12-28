@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/devantler-tech/khoist/internal/httpserver"
 	"github.com/devantler-tech/khoist/internal/httpsource"
 	"github.com/devantler-tech/khoist/pkg/featureflag"
 )
@@ -92,7 +93,7 @@ func serve(
 			ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout:       10 * time.Second,
 			WriteTimeout:      10 * time.Second,
-			IdleTimeout:       30 * time.Second,
+			IdleTimeout:       httpserver.IdleTimeout,
 			MaxHeaderBytes:    8 << 10,
 			BaseContext:       func(net.Listener) context.Context { return ctx },
 		}

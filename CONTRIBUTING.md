@@ -80,6 +80,7 @@ that a change limited to the reviewed browser test files runs the shorter set de
 - `internal/registry/` — read-only descriptor API and reference registry UI.
 - `internal/catalog/` — default-off DCAT 3 JSON-LD projection of publisher-declared datasets.
 - `internal/dataspace/` and `cmd/dsp-catalog/` — default-off offline DSP catalog export from explicit public provider bindings; no network or Kubernetes access.
+- `internal/publicurl/` — the URN and port rules that the catalog, data space export and registry share.
 - `internal/preflight/` and `cmd/product-check/` — default-off local publisher validation using the embedded delivered CRD and bounded public descriptor preview.
 - `web/` — shared bounded metadata validators and offline publisher-review assets.
 - `website/` — Astro/Starlight user documentation for `khoist.devantler.tech`; `docs/` retains engineering contracts and ADRs.
@@ -87,12 +88,15 @@ that a change limited to the reviewed browser test files runs the shorter set de
   bounded health checks and graceful shutdown.
 - `internal/demoproduct/` and `cmd/demo-product/` — independent harbour reference and standard live KSail release interfaces, with default-off optional catalog publication.
 - `internal/httpsource/` and `cmd/http-source/` — default-off, Secret-configured read-only HTTPS JSON export connector with separate query and management listeners.
+- `internal/sqlproduct/` and `cmd/sql-product/` — default-off read-only HTTPS API over one PostgreSQL table; the only packages that may link a database client.
+- `internal/composedproduct/` and `cmd/composed-product/` — default-off read-only HTTPS API that joins the published outputs of two products.
 - `internal/contractprobe/` and `cmd/contract-probe/` — independent credential-free HTTPS contract reachability with bounded requests and management-only endpoints.
 - `pkg/featureflag/` — OpenFeature boundary; provisioned sources, connector readiness, contract readiness, composition and DCAT publication are default-off. The registry workspace is always available.
 - `config/crd/bases/` and `config/rbac/` — generated Kubernetes manifests.
 - `charts/data-product-controller/` — installable controller, CRD, routing, and demo product.
 - `deploy/` — signed controller manifest artifact published with each release.
 - `examples/api-consumer/` — opt-in, standard-library Harbour API consumer with caller-selected metadata and an independently approved endpoint.
+- `skills/khoist/` — the AI skill for people who use KHoist; `internal/skill/` checks it against the code, the chart and the guides.
 - `docs/adr/` — architectural decisions.
 - `main.go` — controller manager and registry process.
 

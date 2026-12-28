@@ -27,14 +27,7 @@ import (
 // discoveryFixture serves the real workspace assets against bounded discovery responses.
 func discoveryFixture(t *testing.T) (*httptest.Server, *atomic.Bool, *atomic.Int64) {
 	t.Helper()
-	scheme := runtime.NewScheme()
-	if err := datav1alpha1.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	assets := registry.NewHandlerWithOptions(
-		fake.NewClientBuilder().WithScheme(scheme).Build(),
-		registry.HandlerOptions{},
-	)
+	assets := emptyCatalogAssets(t)
 	unavailable := &atomic.Bool{}
 	catalogStatus := &atomic.Int64{}
 	first := discoveryProduct("summary")
@@ -106,14 +99,7 @@ func discoveryFixture(t *testing.T) (*httptest.Server, *atomic.Bool, *atomic.Int
 
 // TestDiscoveryReportsRejectedProducts keeps omitted metadata visible after paging and filtering.
 func TestDiscoveryReportsRejectedProducts(t *testing.T) {
-	scheme := runtime.NewScheme()
-	if err := datav1alpha1.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	assets := registry.NewHandlerWithOptions(
-		fake.NewClientBuilder().WithScheme(scheme).Build(),
-		registry.HandlerOptions{},
-	)
+	assets := emptyCatalogAssets(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -403,11 +389,7 @@ func assertDiscoveryExportImports(t *testing.T, description string) {
 			URL: "https://example.test/data", ContractURL: "https://example.test/openapi.json",
 		}
 	}
-	scheme := runtime.NewScheme()
-	if err := datav1alpha1.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(product).Build()
+	reader := registryReader(t, product)
 	server := httptest.NewTLSServer(registry.NewHandlerWithOptions(reader, registry.HandlerOptions{
 		DiscoveryEnabled: func(context.Context) bool { return true },
 	}))
@@ -457,5 +439,75 @@ func assertDiscoveryExportImports(t *testing.T, description string) {
 	}
 	if len(download) > 65536 {
 		t.Fatalf("download exceeded the public contract: %d bytes", len(download))
+	}
+}
+
+// TestEmptyRegistryLeadsToThePublishingGuide gives a new installation a next step, and withholds it
+// whenever products exist or their absence is not established.
+func TestEmptyRegistryLeadsToThePublishingGuide(t *testing.T) {
+	empty := httptest.NewServer(emptyCatalogAssets(t))
+	t.Cleanup(empty.Close)
+	page := contractBrowser(
+		t,
+	).MustPage().
+		Timeout(15 * time.Second).
+		MustNavigate(empty.URL).
+		MustWaitLoad()
+	guide := page.MustElement("#publish-guide")
+	guide.MustWaitVisible()
+	if !strings.Contains(
+		page.MustElement("#registry-status").MustText(),
+		"No products have been published",
+	) {
+		t.Fatal("the guide is shown beside a different state")
+	}
+	if got := *page.MustElement("#publish-guide a").MustAttribute("href"); got != "https://khoist.devantler.tech/guides/publish-an-api/" {
+		t.Fatalf("guide link = %q", got)
+	}
+
+	server, _, catalogStatus := discoveryFixture(t)
+	page.MustNavigate(server.URL).MustWaitLoad()
+	page.MustElement(".product-card").MustWaitVisible()
+	page.MustElement("#product-search").MustInput("missing")
+	page.MustElement("#registry-status").
+		MustWait(`() => this.textContent.includes("No products match")`)
+	if page.MustElement("#publish-guide").MustVisible() {
+		t.Fatal("an empty search result was presented as an empty registry")
+	}
+	catalogStatus.Store(503)
+	page.MustElement("#refresh-products").MustClick()
+	page.MustElement("#registry-status").
+		MustWait(`() => this.textContent.includes("Could not load products")`)
+	if page.MustElement("#publish-guide").MustVisible() {
+		t.Fatal("an unavailable registry was presented as an empty one")
+	}
+}
+
+// TestEmptyNamespaceIsNotAnEmptyRegistry keeps the first-use hint away from an established registry.
+func TestEmptyNamespaceIsNotAnEmptyRegistry(t *testing.T) {
+	registry, _, _ := discoveryFixture(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v2/products" && r.URL.Query().Get("namespace") == "other" {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"apiVersion": "data-product-discovery/v1",
+				"products":   []any{},
+				"rejected":   0,
+				"continue":   "",
+			})
+			return
+		}
+		registry.Config.Handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	page := contractBrowser(t).MustPage().Timeout(15 * time.Second)
+	page.MustNavigate(server.URL).MustWaitLoad()
+	page.MustElement(".product-card").MustWaitVisible()
+	page.MustElement("#namespace-filter").MustInput("other")
+	page.MustElement("#catalog-scope button").MustClick()
+	page.MustElement("#registry-status").
+		MustWait(`() => this.textContent.includes("No products have been published")`)
+	if page.MustElement("#publish-guide").MustVisible() {
+		t.Fatal("an empty namespace was presented as an empty registry")
 	}
 }

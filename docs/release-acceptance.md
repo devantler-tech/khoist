@@ -79,3 +79,46 @@ live API access and independent resource identities. Legacy v1.12.0 CRD-upgrade
 and v4.0.0 UI-metadata rollback controls remain separate. This disposable installed
 proof does not establish a production rollback baseline or permit stricter
 admission before coordinated Platform adoption.
+
+## Check one signature by hand
+
+The script above checks a whole release. To check a single chart or image, use Cosign directly.
+Releases up to v6.0.1 use the `data-product-controller` names: replace `charts/khoist` with
+`charts/data-product-controller` and `devantler-tech/khoist` with
+`devantler-tech/data-product-controller` in these commands.
+
+### Verify a released chart
+
+The chart publication job signs the digest returned by Helm and verifies its signature before
+succeeding. Chart signatures use the issuer `https://token.actions.githubusercontent.com` and the
+identity `https://github.com/devantler-tech/khoist/.github/workflows/publish-chart.yaml@refs/tags/<tag>`.
+Verify a released chart using its published digest and tag:
+
+```bash
+cosign verify \
+  --certificate-identity 'https://github.com/devantler-tech/khoist/.github/workflows/publish-chart.yaml@refs/tags/<tag>' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  'ghcr.io/devantler-tech/charts/khoist@sha256:<digest>'
+```
+
+Deployment policy must match this chart identity separately from the controller image and
+manifest identity below. Platform configuration owns signature enforcement and rollout.
+
+### Verify a released image or manifest artifact
+
+The controller image and the manifest artifact are signed by `cd.yaml`, not by the chart workflow
+above, with the identity
+`https://github.com/devantler-tech/khoist/.github/workflows/cd.yaml@refs/tags/<tag>`:
+
+```bash
+cosign verify \
+  --certificate-identity 'https://github.com/devantler-tech/khoist/.github/workflows/cd.yaml@refs/tags/<tag>' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  'ghcr.io/devantler-tech/khoist@sha256:<digest>'
+```
+
+Use `ghcr.io/devantler-tech/khoist/manifests@sha256:<digest>` for the manifest artifact. Releases
+published before `cd.yaml` signed them itself name the portfolio's shared publisher workflow
+instead; for those, use the script at the top of this page.
+It checks the image and chart signatures of one release against the release tag and source revision
+you supply.

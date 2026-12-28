@@ -13,23 +13,15 @@ spec:
   replicas: {{ .Values.controller.replicas }}
   selector:
     matchLabels:
-      app.kubernetes.io/name: data-product-controller
-      app.kubernetes.io/instance: {{ .Release.Name }}
-      app.kubernetes.io/component: controller
+      {{- include "data-product-controller.selectorLabels" (dict "root" . "component" "controller") | nindent 6 }}
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: data-product-controller
-        app.kubernetes.io/instance: {{ .Release.Name }}
-        app.kubernetes.io/component: controller
+        {{- include "data-product-controller.selectorLabels" (dict "root" . "component" "controller") | nindent 8 }}
     spec:
       serviceAccountName: {{ include "data-product-controller.fullname" . }}
       securityContext:
-        runAsNonRoot: true
-        runAsUser: 65532
-        runAsGroup: 65532
-        seccompProfile:
-          type: RuntimeDefault
+        {{- include "data-product-controller.podSecurityContext" false | nindent 8 }}
       containers:
         - name: controller
           image: {{ include "data-product-controller.image" . | quote }}
@@ -71,10 +63,6 @@ spec:
               path: /healthz
               port: health
           securityContext:
-            allowPrivilegeEscalation: false
-            runAsNonRoot: true
-            capabilities:
-              drop: [ALL]
-            readOnlyRootFilesystem: true
+            {{- include "data-product-controller.containerSecurityContext" . | nindent 12 }}
           resources:
             {{- toYaml .Values.controller.resources | nindent 12 }}

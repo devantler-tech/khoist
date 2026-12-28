@@ -6,46 +6,10 @@
 {{- fail "contractProbe requires a released image pinned by sha256 digest" }}
 {{- end }}
 {{- $name := printf "%s-contract-probe" (include "data-product-controller.fullname" . | trunc 48 | trimSuffix "-") }}
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: {{ $name }}
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "data-product-controller.labels" . | nindent 4 }}
-    app.kubernetes.io/component: contract-probe
-automountServiceAccountToken: false
+{{- $workload := dict "root" . "component" "contract-probe" "name" $name "replicas" 1 "readsSecrets" false "portName" "management" "port" 8081 "beforeReady" true }}
+{{ include "data-product-controller.isolatedServiceAccount" $workload }}
 ---
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: {{ $name }}
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "data-product-controller.labels" . | nindent 4 }}
-    app.kubernetes.io/component: contract-probe
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: data-product-controller
-      app.kubernetes.io/instance: {{ .Release.Name }}
-      app.kubernetes.io/component: contract-probe
-  template:
-    metadata:
-      labels:
-        app.kubernetes.io/name: data-product-controller
-        app.kubernetes.io/instance: {{ .Release.Name }}
-        app.kubernetes.io/component: contract-probe
-    spec:
-      serviceAccountName: {{ $name }}
-      automountServiceAccountToken: false
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 65532
-        runAsGroup: 65532
-        seccompProfile:
-          type: RuntimeDefault
+{{ include "data-product-controller.workloadUpToContainers" $workload }}
       containers:
         - name: contract-probe
           image: {{ include "data-product-controller.image" . | quote }}
@@ -71,57 +35,15 @@ spec:
               path: /healthz
               port: management
           securityContext:
-            allowPrivilegeEscalation: false
-            runAsNonRoot: true
-            capabilities:
-              drop: [ALL]
-            readOnlyRootFilesystem: true
+            {{- include "data-product-controller.containerSecurityContext" . | nindent 12 }}
           resources:
             {{- toYaml .Values.contractProbe.resources | nindent 12 }}
 ---
-apiVersion: v1
-kind: Service
-metadata:
-  name: {{ $name }}
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "data-product-controller.labels" . | nindent 4 }}
-    app.kubernetes.io/component: contract-probe
-spec:
-  type: ClusterIP
-  publishNotReadyAddresses: true
-  selector:
-    app.kubernetes.io/name: data-product-controller
-    app.kubernetes.io/instance: {{ .Release.Name }}
-    app.kubernetes.io/component: contract-probe
-  ports:
-    - name: management
-      port: 8081
-      targetPort: management
+{{ include "data-product-controller.workloadService" $workload }}
 ---
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: {{ $name }}
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "data-product-controller.labels" . | nindent 4 }}
-    app.kubernetes.io/component: contract-probe
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: data-product-controller
-      app.kubernetes.io/instance: {{ .Release.Name }}
-      app.kubernetes.io/component: contract-probe
-  policyTypes: [Ingress, Egress]
+{{ include "data-product-controller.networkPolicyUpToRules" $workload }}
   ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              {{- toYaml .Values.contractProbe.monitorPodLabels | nindent 14 }}
-      ports:
-        - port: management
-          protocol: TCP
+    {{- include "data-product-controller.ingressFromPods" (dict "labels" .Values.contractProbe.monitorPodLabels "port" "management") | nindent 4 }}
   egress:
     - to:
         - ipBlock:
@@ -129,16 +51,5 @@ spec:
       ports:
         - port: 443
           protocol: TCP
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: kube-system
-          podSelector:
-            matchLabels:
-              k8s-app: kube-dns
-      ports:
-        - port: 53
-          protocol: UDP
-        - port: 53
-          protocol: TCP
+    {{- include "data-product-controller.dnsEgress" . | nindent 4 }}
 {{- end }}

@@ -29,11 +29,7 @@ func TestDeletingProductUpdatesRegistryObservation(t *testing.T) {
 			t.Cleanup(productServer.Close)
 			product := workspaceProduct(productServer.URL)
 			product.Finalizers = []string{"example.test/retain"}
-			scheme := runtime.NewScheme()
-			if err := datav1alpha1.AddToScheme(scheme); err != nil {
-				t.Fatal(err)
-			}
-			reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(product).Build()
+			reader := registryReader(t, product)
 			server := httptest.NewTLSServer(
 				registry.NewHandlerWithOptions(reader, registry.HandlerOptions{
 					DiscoveryEnabled: func(context.Context) bool { return discovery },

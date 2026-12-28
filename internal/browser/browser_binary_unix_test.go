@@ -47,6 +47,21 @@ func TestBrowserValidationRejectsABinaryWithoutHeadlessOutput(t *testing.T) {
 	}
 }
 
+// validateWithHelper validates bin while it watches for the helper process that bin records in pidFile. The
+// returned pid is zero when the helper was never observed alive.
+func validateWithHelper(t *testing.T, bin, pidFile string) (time.Duration, int, error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), resolutionDeadline)
+	t.Cleanup(cancel)
+	helper := make(chan int, 1)
+	go func() { helper <- waitForLiveHelper(pidFile, resolutionDeadline) }()
+
+	started := time.Now()
+	err := validateBrowser(ctx, bin)
+	elapsed := time.Since(started)
+	return elapsed, <-helper, err
+}
+
 // TestBrowserValidationStopsABlockedBinaryAndItsHelpers proves a stalled validation
 // returns at the deadline and that a helper process the stand-in started is killed
 // with it. The helper is first observed alive, so the check can detect a survivor.
@@ -54,14 +69,7 @@ func TestBrowserValidationStopsABlockedBinaryAndItsHelpers(t *testing.T) {
 	pidFile := filepath.Join(t.TempDir(), "helper.pid")
 	bin := writeExecutable(t, fmt.Sprintf("sleep 600 &\necho $! > '%s'\nwait\n", pidFile))
 
-	ctx, cancel := context.WithTimeout(t.Context(), resolutionDeadline)
-	defer cancel()
-	helper := make(chan int, 1)
-	go func() { helper <- waitForLiveHelper(pidFile, resolutionDeadline) }()
-
-	started := time.Now()
-	err := validateBrowser(ctx, bin)
-	elapsed := time.Since(started)
+	elapsed, pid, err := validateWithHelper(t, bin, pidFile)
 
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("validate a blocked binary: error = %v, want the deadline", err)
@@ -69,7 +77,6 @@ func TestBrowserValidationStopsABlockedBinaryAndItsHelpers(t *testing.T) {
 	if limit := resolutionDeadline + browserExitTimeout; elapsed > limit {
 		t.Fatalf("blocked binary returned after %s, want at most %s", elapsed, limit)
 	}
-	pid := <-helper
 	if pid == 0 {
 		t.Fatal("the stand-in's helper was never observed alive, so its cleanup cannot be judged")
 	}
@@ -93,16 +100,8 @@ func TestBrowserValidationStopsTheHelpersOfABinaryThatExited(t *testing.T) {
 		headlessBlankPage,
 	))
 
-	ctx, cancel := context.WithTimeout(t.Context(), resolutionDeadline)
-	defer cancel()
-	helper := make(chan int, 1)
-	go func() { helper <- waitForLiveHelper(pidFile, resolutionDeadline) }()
+	elapsed, pid, _ := validateWithHelper(t, bin, pidFile)
 
-	started := time.Now()
-	_ = validateBrowser(ctx, bin)
-	elapsed := time.Since(started)
-
-	pid := <-helper
 	if pid == 0 {
 		t.Fatal("the stand-in's helper was never observed alive, so its cleanup cannot be judged")
 	}

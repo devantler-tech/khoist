@@ -1,0 +1,69 @@
+# Two producers and the product that the composed-product workload builds from them.
+apiVersion: data.devantler.tech/v1alpha1
+kind: DataProduct
+metadata:
+  name: berth-status
+  namespace: products
+spec:
+  id: urn:example:berth-status
+  name: Berth status
+  description: The current status of every berth.
+  version: v1.0.0
+  owner:
+    name: Harbour team
+  outputs:
+    - name: query
+      protocol: OpenAPI
+      url: https://berths.example.com/api/rows
+      contractUrl: https://berths.example.com/openapi.json
+---
+apiVersion: data.devantler.tech/v1alpha1
+kind: DataProduct
+metadata:
+  name: visitor-count
+  namespace: products
+spec:
+  id: urn:example:visitor-count
+  name: Visitor count
+  description: The number of visitors right now.
+  version: v1.0.0
+  owner:
+    name: Visitor team
+  outputs:
+    - name: query
+      protocol: OpenAPI
+      url: https://visitors.example.com/api/data
+      contractUrl: https://visitors.example.com/openapi.json
+---
+apiVersion: data.devantler.tech/v1alpha1
+kind: DataProduct
+metadata:
+  name: harbour-summary
+  namespace: products
+spec:
+  id: urn:example:harbour-summary
+  name: Harbour summary
+  description: Berth status and the visitor count in one answer.
+  version: v1.0.0
+  owner:
+    name: Harbour team
+  inputs:
+    - name: rows
+      productRef:
+        name: berth-status
+        output: query
+      contract:
+        protocol: OpenAPI
+        minimumVersion: v1.0.0
+    - name: export
+      productRef:
+        name: visitor-count
+        output: query
+      contract:
+        protocol: OpenAPI
+        minimumVersion: v1.0.0
+  outputs:
+    - name: query
+      protocol: OpenAPI
+      url: https://summary.example.com/api/summary
+      contractUrl: https://summary.example.com/openapi.json

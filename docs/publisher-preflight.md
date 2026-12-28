@@ -68,7 +68,8 @@ PUBLISHER_PREFLIGHT_ENABLED=true go run ./cmd/product-check \
 ```
 
 For a released image, replace the digest with an image verified against the
-trusted publisher described in the [README](../README.md):
+trusted publisher described in
+[Check one signature by hand](release-acceptance.md#check-one-signature-by-hand):
 
 ```bash
 docker run --rm --network none --read-only --cap-drop ALL \
@@ -94,7 +95,16 @@ or establish live readiness.
 | `1`  | Invalid declarations, exceeded limits, disabled feature, or command failure | Absent on an invalid report |
 | `2`  | Declarations passed, but a producer is absent from the local bundle         | Absent                      |
 
-The default text output gives document numbers and bounded finding codes.
+The default text output gives the source, document, line, column and known API
+field for each finding when available. It gives a short correction for common
+errors, including a version entered as a number, and lists the other schema
+errors from that declaration in the same response. A missing field points to its enclosing object. For example, a version
+without the required prefix produces this finding.
+
+```text
+source 1 document 1 line 9 column 3 InvalidField /spec/version: Use a version such as v1.2.3.
+```
+
 `--format json` returns `data-product-preflight/v1` with `valid`, `complete`,
 `products`, `requiredFeatures`, `diagnostics`, and, only for complete valid
 bundles, `descriptors`. Parsing and validation errors contain fixed public

@@ -1,0 +1,32 @@
+{
+  "threshold": 0,
+  "reporters": ["html", "markdown"],
+  "ignore": [
+    "**/node_modules/**",
+    "**/.git/**",
+    "**/.rbenv/**",
+    "**/.venv/**",
+    "**/report/**",
+    "**/megalinter-reports/**",
+    "**/hardis-report/**",
+    "**/*cache*/**",
+    "**/*.json",
+    "charts/**/tests/**/*.yaml",
+    "charts/**/crds/**/*.yaml",
+    "config/crd/bases/**/*.yaml",
+    "deploy/**/*.yaml",
+    "docs/examples/**/*.yaml",
+    "tests/provider/**/*.yaml",
+    "**/*.md",
+    "**/*.html",
+    "**/*.xml",
+    "**/*.jpg",
+    "**/*.png",
+    "**/*.svg",
+    "**/*.zip",
+    "**/*.bin",
+    "website/.astro/**",
+    "website/dist/**",
+    "**/internal/dataspace/testdata/dsp-2025-1-err2/context.jsonld"
+  ]
+}

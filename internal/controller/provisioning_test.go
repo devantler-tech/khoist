@@ -8,7 +8,6 @@ import (
 	"time"
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
-	"github.com/devantler-tech/khoist/pkg/featureflag"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -32,17 +31,8 @@ func TestProvisionedSourceDefaultsOff(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	scheme := testScheme(t)
-	store := fake.NewClientBuilder().WithScheme(scheme).
-		WithStatusSubresource(&datav1alpha1.DataProduct{}).WithObjects(product).Build()
-	reconciler := &DataProductReconciler{Client: store, Scheme: scheme}
-	key := client.ObjectKeyFromObject(product)
-	if _, err := reconciler.Reconcile(t.Context(), ctrl.Request{NamespacedName: key}); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Get(t.Context(), key, product); err != nil {
-		t.Fatal(err)
-	}
+	reconciler, store := testProductReconciler(t, product)
+	reconcileProductAndReadStatus(t, reconciler, store, product)
 	condition := readyCondition(t, product)
 	if condition.Status != metav1.ConditionFalse || condition.Reason != "SourceFeatureDisabled" {
 		t.Fatalf(
@@ -147,14 +137,7 @@ func TestProvisionedSourceReadiness(t *testing.T) {
 				objects = append(objects, secret)
 			}
 			reconciler, store := provisionedReconciler(t, objects...)
-			key := client.ObjectKeyFromObject(product)
-			result, err := reconciler.Reconcile(t.Context(), ctrl.Request{NamespacedName: key})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := store.Get(t.Context(), key, product); err != nil {
-				t.Fatal(err)
-			}
+			result := reconcileProductAndReadStatus(t, reconciler, store, product)
 			condition := readyCondition(t, product)
 			if condition.Reason != test.want {
 				t.Fatalf(
@@ -189,14 +172,7 @@ func TestProvisionedSourceOpenFeatureStates(t *testing.T) {
 			t.Parallel()
 			product, resource, secret := provisionedFixture()
 			reconciler, store := provisionedReconciler(t, product, resource, secret)
-			flags, err := featureflag.NewClient(
-				t.Name(),
-				featureflag.NewProvider(map[string]bool{"provisioned-sources": enabled}),
-			)
-			if err != nil {
-				t.Fatal(err)
-			}
-			reconciler.SourcesEnabled = func(ctx context.Context) bool { return featureflag.Enabled(ctx, flags, "provisioned-sources") }
+			reconciler.SourcesEnabled = releaseFlag(t, "provisioned-sources", enabled)
 			key := client.ObjectKeyFromObject(product)
 			if _, err := reconciler.Reconcile(
 				t.Context(),
@@ -228,14 +204,7 @@ func TestProvisionedSourceStillRequiresInputsAndKeepsPolling(t *testing.T) {
 		t.Fatal(err)
 	}
 	reconciler, store := provisionedReconciler(t, product, resource, secret)
-	key := client.ObjectKeyFromObject(product)
-	result, err := reconciler.Reconcile(t.Context(), ctrl.Request{NamespacedName: key})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Get(t.Context(), key, product); err != nil {
-		t.Fatal(err)
-	}
+	result := reconcileProductAndReadStatus(t, reconciler, store, product)
 	if got := readyCondition(
 		t,
 		product,
@@ -248,13 +217,7 @@ func TestProvisionedSourceStillRequiresInputsAndKeepsPolling(t *testing.T) {
 	if err := store.Create(t.Context(), producer); err != nil {
 		t.Fatal(err)
 	}
-	result, err = reconciler.Reconcile(t.Context(), ctrl.Request{NamespacedName: key})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Get(t.Context(), key, product); err != nil {
-		t.Fatal(err)
-	}
+	result = reconcileProductAndReadStatus(t, reconciler, store, product)
 	if got := readyCondition(
 		t,
 		product,
@@ -270,18 +233,9 @@ func TestProvisionedSourceRecoveryRotationAndRetention(t *testing.T) {
 	t.Parallel()
 	product, resource, secret := provisionedFixture()
 	reconciler, store := provisionedReconciler(t, product, resource)
-	key := client.ObjectKeyFromObject(product)
 	reconcile := func() {
 		t.Helper()
-		if _, err := reconciler.Reconcile(
-			t.Context(),
-			ctrl.Request{NamespacedName: key},
-		); err != nil {
-			t.Fatal(err)
-		}
-		if err := store.Get(t.Context(), key, product); err != nil {
-			t.Fatal(err)
-		}
+		reconcileProductAndReadStatus(t, reconciler, store, product)
 	}
 	reconcile()
 	if got := readyCondition(t, product).Reason; got != "ConnectionNotPublished" {
@@ -303,12 +257,7 @@ func TestProvisionedSourceRecoveryRotationAndRetention(t *testing.T) {
 	if product.ResourceVersion != version {
 		t.Fatal("credential rotation must not rewrite public product status")
 	}
-	if err := store.Delete(t.Context(), product); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := reconciler.Reconcile(t.Context(), ctrl.Request{NamespacedName: key}); err != nil {
-		t.Fatal(err)
-	}
+	deleteProductAndReconcile(t, reconciler, store, product)
 	retained := &corev1.Secret{}
 	if err := store.Get(t.Context(), client.ObjectKeyFromObject(secret), retained); err != nil {
 		t.Fatal(err)

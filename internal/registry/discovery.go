@@ -73,20 +73,13 @@ func (s *server) discoveryProducts(writer http.ResponseWriter, request *http.Req
 		)
 		return
 	}
-	ctx, cancel := context.WithTimeout(request.Context(), 5*time.Second)
-	defer cancel()
-	products := &datav1alpha1.DataProductList{}
-	if err := s.reader.List(
-		ctx,
-		products,
+	products, err := s.readProducts(
+		request.Context(),
 		client.InNamespace(query.Namespace),
 		client.Limit(query.Limit),
 		client.Continue(query.Token),
-	); err != nil {
-		readFailure(writer, err)
-		return
-	}
-	if err := ctx.Err(); err != nil {
+	)
+	if err != nil {
 		readFailure(writer, err)
 		return
 	}

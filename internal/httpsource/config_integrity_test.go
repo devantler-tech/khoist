@@ -25,15 +25,7 @@ func TestSourceConfigRejectsAmbiguousDeclarations(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			var calls atomic.Int32
-			source := httptest.NewTLSServer(
-				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					calls.Add(1)
-					w.Header().Set("Content-Type", "application/json")
-					_, _ = io.WriteString(w, `{"ok":true}`)
-				}),
-			)
-			defer source.Close()
+			source, calls := countingSource(t, `{"ok":true}`)
 			service, path := fixture(t, source)
 			endpoint := source.URL + "/export"
 			if test.name == "empty-fragment" {
@@ -67,13 +59,7 @@ func TestSourceConfigRejectsAmbiguousDeclarations(t *testing.T) {
 	for _, path := range []string{"/export", "/caf\u00e9", "/export%23part"} {
 		t.Run("valid"+path, func(t *testing.T) {
 			t.Parallel()
-			source := httptest.NewTLSServer(
-				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					w.Header().Set("Content-Type", "application/json")
-					_, _ = io.WriteString(w, `{"ok":true}`)
-				}),
-			)
-			defer source.Close()
+			source := jsonTestSource(t, `{"ok":true}`)
 			service, configPath := fixture(t, source)
 			writeSecret(t, configPath, source.URL+path, "read-only-token")
 			if got := request(
@@ -150,14 +136,11 @@ func TestCancelledQueryPreservesCompletedSourceHealth(t *testing.T) {
 			close(cancelled)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"ok":true}`)
+		writeTestJSON(w, `{"ok":true}`)
 	}))
 	defer source.Close()
 	service, _ := fixture(t, source)
-	if got := request(service.PublicHandler(), http.MethodGet, "/api/data", ""); got.Code != 200 {
-		t.Fatal("initial healthy query failed")
-	}
+	requireHealthyQuery(t, service)
 	before := sourceHealthMetrics(t, service)
 	if before.ready != 1 || before.observed <= 0 {
 		t.Fatal("healthy source metrics did not record the completed initial query")
@@ -165,12 +148,7 @@ func TestCancelledQueryPreservesCompletedSourceHealth(t *testing.T) {
 	phase.Store(1)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	done := make(chan struct{})
-	go func() {
-		service.PublicHandler().
-			ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/data", nil))
-		close(done)
-	}()
+	done := startQuery(ctx, service)
 	select {
 	case <-started:
 	case <-time.After(time.Second):
@@ -211,14 +189,11 @@ func TestConnectorTimeoutWithdrawsCompletedSourceHealth(t *testing.T) {
 			<-r.Context().Done()
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"ok":true}`)
+		writeTestJSON(w, `{"ok":true}`)
 	}))
 	defer source.Close()
 	service, _ := fixture(t, source)
-	if got := request(service.PublicHandler(), http.MethodGet, "/api/data", ""); got.Code != 200 {
-		t.Fatal("initial healthy query failed")
-	}
+	requireHealthyQuery(t, service)
 	hold.Store(true)
 	service.client.Timeout = 50 * time.Millisecond
 	if got := request(service.PublicHandler(), http.MethodGet, "/api/data", ""); got.Code != 502 {
@@ -244,22 +219,9 @@ func TestCancellationAtResponseBoundaryPreservesSourceHealth(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			source := httptest.NewTLSServer(
-				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					w.Header().Set("Content-Type", "application/json")
-					_, _ = io.WriteString(w, `{}`)
-				}),
-			)
-			defer source.Close()
+			source := jsonTestSource(t, `{}`)
 			service, _ := fixture(t, source)
-			if got := request(
-				service.PublicHandler(),
-				http.MethodGet,
-				"/api/data",
-				"",
-			); got.Code != 200 {
-				t.Fatal("initial healthy query failed")
-			}
+			requireHealthyQuery(t, service)
 			before := sourceHealthMetrics(t, service)
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
@@ -323,6 +285,14 @@ func (body *cancelledResponseBody) Read(buffer []byte) (int, error) {
 }
 
 type completedSourceHealth struct{ ready, observed float64 }
+
+func requireHealthyQuery(t *testing.T, service *Service) {
+	t.Helper()
+	got := request(service.PublicHandler(), http.MethodGet, "/api/data", "")
+	if got.Code != http.StatusOK {
+		t.Fatalf("initial healthy query: status=%d, want %d", got.Code, http.StatusOK)
+	}
+}
 
 func sourceHealthMetrics(t *testing.T, service *Service) completedSourceHealth {
 	t.Helper()

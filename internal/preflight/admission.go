@@ -74,12 +74,8 @@ func (a *admission) validate(
 		}
 		return result, budget
 	}
-	errs := validation.ValidateCustomResource(field.NewPath("manifest"), object, a.openAPI)
-	errs = append(
-		errs,
-		listtype.ValidateListSetsAndMaps(field.NewPath("manifest"), a.schema, object)...)
-	if len(errs) > 0 {
-		return admissionFindings(errs, a.schema, "InvalidField"), budget
+	if findings := a.schemaFindings(object); len(findings) > 0 {
+		return findings, budget
 	}
 	if a.cel != nil {
 		errs, remaining := a.cel.Validate(
@@ -96,6 +92,14 @@ func (a *admission) validate(
 		budget = remaining
 	}
 	return nil, budget
+}
+
+// schemaFindings validates shape without a typed product or CEL evaluation.
+func (a *admission) schemaFindings(object map[string]any) []finding {
+	root := field.NewPath("manifest")
+	errs := validation.ValidateCustomResource(root, object, a.openAPI)
+	errs = append(errs, listtype.ValidateListSetsAndMaps(root, a.schema, object)...)
+	return admissionFindings(errs, a.schema, "InvalidField")
 }
 
 // admissionFindings projects validator errors into fixed categories and schema-known paths.

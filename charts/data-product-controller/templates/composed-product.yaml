@@ -1,0 +1,53 @@
+{{- if .Values.composedProduct.enabled }}
+{{- if eq .Release.Namespace "default" }}
+{{- fail "composedProduct requires an explicit non-default product namespace" }}
+{{- end }}
+{{- $name := printf "%s-composed-product" (include "data-product-controller.fullname" . | trunc 46 | trimSuffix "-") }}
+{{- $workload := dict "root" . "component" "composed-product" "name" $name "replicas" .Values.composedProduct.replicas "readsSecrets" true "portName" "https" "port" 443 }}
+{{ include "data-product-controller.isolatedServiceAccount" $workload }}
+---
+{{ include "data-product-controller.workloadUpToContainers" $workload }}
+      containers:
+        - name: composed-product
+          image: {{ include "data-product-controller.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [/composed-product]
+          args:
+            - --rows-url={{ .Values.composedProduct.rowsURL }}
+            - --export-url={{ .Values.composedProduct.exportURL }}
+            {{- if .Values.composedProduct.producerCASecretName }}
+            - --producer-ca=/etc/composed-product/producer-ca/ca.crt
+            {{- end }}
+          ports:
+            - name: https
+              containerPort: 8443
+          # Both probes check the process only. The API itself reports an unavailable producer.
+          {{- include "data-product-controller.httpsProbes" . | nindent 10 }}
+          securityContext:
+            {{- include "data-product-controller.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.composedProduct.resources | nindent 12 }}
+          volumeMounts:
+            {{- if .Values.composedProduct.producerCASecretName }}
+            - name: producer-ca
+              mountPath: /etc/composed-product/producer-ca
+              readOnly: true
+            {{- end }}
+            - name: tls
+              mountPath: /etc/composed-product/tls
+              readOnly: true
+      volumes:
+        {{- with .Values.composedProduct.producerCASecretName }}
+        {{- include "data-product-controller.secretVolume" (dict "name" "producer-ca" "secretName" . "keys" (list "ca.crt")) | nindent 8 }}
+        {{- end }}
+        {{- include "data-product-controller.secretVolume" (dict "name" "tls" "secretName" .Values.composedProduct.tlsSecretName "keys" (list "tls.crt" "tls.key")) | nindent 8 }}
+---
+{{ include "data-product-controller.workloadService" $workload }}
+---
+{{ include "data-product-controller.networkPolicyUpToRules" $workload }}
+  ingress:
+    {{- include "data-product-controller.ingressFromPods" (dict "labels" .Values.composedProduct.consumerPodLabels "port" "https") | nindent 4 }}
+  egress:
+    {{- toYaml .Values.composedProduct.producerEgress | nindent 4 }}
+    {{- include "data-product-controller.dnsEgress" . | nindent 4 }}
+{{- end }}

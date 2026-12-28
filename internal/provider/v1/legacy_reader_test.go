@@ -55,24 +55,7 @@ func TestLegacyReaderRefusesFullSecretNegotiation(t *testing.T) {
 					}),
 				)
 				t.Cleanup(server.Close)
-				mapper := meta.NewDefaultRESTMapper(
-					[]schema.GroupVersion{
-						{Group: "database.example.org", Version: "v1alpha1"},
-						{Version: "v1"},
-					},
-				)
-				mapper.Add(
-					schema.GroupVersionKind{
-						Group:   "database.example.org",
-						Version: "v1alpha1",
-						Kind:    "Database",
-					},
-					meta.RESTScopeNamespace,
-				)
-				mapper.Add(
-					schema.GroupVersionKind{Version: "v1", Kind: "Secret"},
-					meta.RESTScopeNamespace,
-				)
+				mapper := databaseMapper()
 				config := &rest.Config{Host: server.URL, Timeout: 17 * time.Second}
 				bounded := MetadataOnlyConfig(config)
 				if bounded == config || bounded.Timeout != config.Timeout ||
@@ -87,19 +70,8 @@ func TestLegacyReaderRefusesFullSecretNegotiation(t *testing.T) {
 					t.Fatal(err)
 				}
 				registry := Registry{LegacyReader: reader, Mapper: mapper}
-				source := datav1alpha1.ProvisionedSource{
-					Adapter: "crossplane/v1",
-					ResourceRef: datav1alpha1.ProvisionedResourceReference{
-						APIVersion: "database.example.org/v1alpha1",
-						Kind:       "Database",
-						Name:       "warehouse",
-					},
-					ConnectionSecretRef: datav1alpha1.ConnectionSecretReference{
-						Name: "warehouse-connection",
-					},
-				}
 				for range 2 {
-					got := registry.Observe(t.Context(), "products", source)
+					got := registry.Observe(t.Context(), "products", databaseSource())
 					if got.Ready != partial || (!partial && got.Reason != "SourceUnavailable") {
 						t.Errorf("observation=%+v; metadata supported=%v", got, partial)
 					}
@@ -114,5 +86,28 @@ func TestLegacyReaderRefusesFullSecretNegotiation(t *testing.T) {
 				}
 			},
 		)
+	}
+}
+
+// databaseMapper supplies deterministic discovery for the test Database API and core Secrets.
+func databaseMapper() meta.RESTMapper {
+	databases := schema.GroupVersion{Group: "database.example.org", Version: "v1alpha1"}
+	core := schema.GroupVersion{Version: "v1"}
+	mapper := meta.NewDefaultRESTMapper([]schema.GroupVersion{databases, core})
+	mapper.Add(databases.WithKind("Database"), meta.RESTScopeNamespace)
+	mapper.Add(core.WithKind("Secret"), meta.RESTScopeNamespace)
+	return mapper
+}
+
+// databaseSource binds the test Database and its connection Secret through the crossplane/v1 adapter.
+func databaseSource() datav1alpha1.ProvisionedSource {
+	return datav1alpha1.ProvisionedSource{
+		Adapter: "crossplane/v1",
+		ResourceRef: datav1alpha1.ProvisionedResourceReference{
+			APIVersion: "database.example.org/v1alpha1",
+			Kind:       "Database",
+			Name:       "warehouse",
+		},
+		ConnectionSecretRef: datav1alpha1.ConnectionSecretReference{Name: "warehouse-connection"},
 	}
 }

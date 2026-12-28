@@ -42,16 +42,20 @@ func encode(t *testing.T, v any) []byte {
 	return b
 }
 
-// TestExportPreservesProviderIntent compares every emitted field and policy rule.
-func TestExportPreservesProviderIntent(t *testing.T) {
-	t.Parallel()
-	b, err := dataspace.Export(
-		bytes.NewReader(example(t, "catalog")),
-		bytes.NewReader(example(t, "bindings")),
-	)
+// export fails the test unless both inputs produce a DSP catalog.
+func export(t *testing.T, catalog, bindings []byte) []byte {
+	t.Helper()
+	b, err := dataspace.Export(bytes.NewReader(catalog), bytes.NewReader(bindings))
 	if err != nil {
 		t.Fatal(err)
 	}
+	return b
+}
+
+// TestExportPreservesProviderIntent compares every emitted field and policy rule.
+func TestExportPreservesProviderIntent(t *testing.T) {
+	t.Parallel()
+	b := export(t, example(t, "catalog"), example(t, "bindings"))
 	got := object(t, b)
 	want := object(
 		t,
@@ -130,13 +134,7 @@ func TestEmptySelectionKeepsService(t *testing.T) {
 	t.Parallel()
 	bindings := object(t, example(t, "bindings"))
 	bindings["datasets"] = []any{}
-	b, err := dataspace.Export(
-		bytes.NewReader(example(t, "catalog")),
-		bytes.NewReader(encode(t, bindings)),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := export(t, example(t, "catalog"), encode(t, bindings))
 	doc := object(t, b)
 	if _, ok := doc["dataset"]; ok {
 		t.Fatal("empty datasets must be omitted")

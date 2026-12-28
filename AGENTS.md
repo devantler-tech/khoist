@@ -51,6 +51,8 @@ Do not copy instructions into them; `scripts/validate-agent-shims.test.sh` enfor
   uncached reads, metadata-only Secret negotiation, the five-second observation bound, 30-second
   polling and independent `SourceReady`. See `docs/engine-providers.md`.
 - The HTTP source connector is a separate data-plane workload. It reads its own projected Secret, exposes only a fixed GET export, and never gives the controller source credentials or data. Preserve TLS verification, redirect/proxy rejection, bounded reads, and the explicit consumer/egress policy. It does not register products or report Kubernetes conditions; see `docs/http-source.md`.
+- The SQL product is a separate data-plane workload with the only database client. Keep its query fixed and read-only, verify the database certificate, never shorten an over-limit answer, and never log rows, credentials or raw database messages.
+- The composed product is a separate data-plane workload that calls only its two configured HTTPS producers. It answers with both inputs or with an error, never with one, and never logs addresses or data.
 - Connector observation supports only named same-namespace `apps/v1` Deployments through `deployment/v1`. Preserve exact-name read-only RBAC, full current-generation replica readiness, independent `ConnectorReady` refresh, and bounded polling. Never add workload ownership, Secret reads, or data-plane URL probes; see `docs/connector-readiness.md`.
 - Contract checks bind selected outputs to independently owned probe Deployments. Preserve literal URL binding, the shared observation deadline, independent `ContractsReady` refresh, and the separation between controller reads and probe network traffic; see `docs/contract-readiness.md`.
 - Chart-authored Harbour and KSail declarations omit `spec.ui`, regardless of retained compatibility flags.
@@ -108,8 +110,9 @@ Do not copy instructions into them; `scripts/validate-agent-shims.test.sh` enfor
   Imported status never establishes readiness. Missing local producers remain unresolved;
   invalid or incomplete bundles publish no descriptor previews. See `docs/publisher-preflight.md`.
   Repeatable `--file` shares one byte/product/document/graph/CEL/context budget across selections.
-  Preserve default v1 output; explicit `--report-version v2` adds numeric provenance, safe known
-  paths, bounded witnesses/counts and a static plan only for complete valid bundles. Raw declarations
+  Preserve default v1 JSON output. Text uses bounded source coordinates, API paths and fixed
+  guidance from the same validation pass. Explicit `--report-version v2` adds numeric provenance, safe
+  known paths, bounded witnesses/counts and a static plan only for complete valid bundles. Raw declarations
   never remain in public reports. Keep the report schema offline and the example reader independent.
   Both profiles reject new UI through the delivered create schema; explicit `--profile api-only`
   adds its earlier `InvalidUI` diagnostic. Preserve the default compatibility option and both

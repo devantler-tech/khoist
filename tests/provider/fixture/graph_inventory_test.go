@@ -1,12 +1,9 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"testing"
-	"time"
 )
 
 // Operator-created ArangoMembers have no deployment labels. Recovery must record the
@@ -27,9 +24,7 @@ func TestGraphRecoveryRecordsUnlabelledOwnedMembers(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer cancel()
-	command := exec.CommandContext(ctx, "bash", "-c", `set -euo pipefail
+	_, command := boundedBash(t, `set -euo pipefail
 test_dir=$DPC_TEST_DIRECTORY
 source_uid=observed-source
 kube() {

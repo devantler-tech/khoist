@@ -1,17 +1,13 @@
 package preflight
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	data "github.com/devantler-tech/khoist/api/v1alpha1"
-	"github.com/devantler-tech/khoist/internal/catalog"
-	"k8s.io/apimachinery/pkg/runtime"
-	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"github.com/devantler-tech/khoist/internal/catalog/catalogtest"
 )
 
 func TestDatasetPreflightAgreesWithPublishedCatalog(t *testing.T) {
@@ -33,26 +29,7 @@ func TestDatasetPreflightAgreesWithPublishedCatalog(t *testing.T) {
 			p := product("dataset")
 			p.Annotations = map[string]string{"data.devantler.tech/dcat-type": "Dataset"}
 			mutate(&p)
-			scheme := runtime.NewScheme()
-			if err := data.AddToScheme(scheme); err != nil {
-				t.Fatal(err)
-			}
-			reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(&p).Build()
-			handler, err := catalog.NewHandler(
-				reader,
-				catalog.Options{
-					ID:      "urn:example:catalog",
-					Enabled: func(context.Context) bool { return true },
-				},
-			)
-			if err != nil {
-				t.Fatal(err)
-			}
-			response := httptest.NewRecorder()
-			handler.ServeHTTP(
-				response,
-				httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/catalog", nil),
-			)
+			response := catalogtest.Get(t, "urn:example:catalog", &p)
 			valid := name == "valid"
 			if (response.Code == http.StatusOK) != valid {
 				t.Fatalf("catalog status = %d: %s", response.Code, response.Body)

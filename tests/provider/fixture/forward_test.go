@@ -11,10 +11,6 @@ import (
 
 // TestRegistryForwardUsesResolvedPodPort checks real kubectl output and rejects unsafe listeners.
 func TestRegistryForwardUsesResolvedPodPort(t *testing.T) {
-	helper, err := filepath.Abs("../budget.sh")
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, tt := range []struct {
 		name, line, pid string
 		wantSuccess     bool
@@ -38,16 +34,10 @@ func TestRegistryForwardUsesResolvedPodPort(t *testing.T) {
 			); err != nil {
 				t.Fatal(err)
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			defer cancel()
-			command := exec.CommandContext(
-				ctx,
-				"bash",
-				"-c",
-				`set -euo pipefail; work_deadline=$((SECONDS+60)); test_dir=$1; started_at=$SECONDS; source "$2"; registry_target_port=8082; registry_forward_pid=`+tt.pid+`; registry_forward_ready; test "$registry_port" = 43127`,
-				"forward-test",
+			ctx, command := budgetCommand(
+				t,
 				dir,
-				helper,
+				`registry_target_port=8082; registry_forward_pid=`+tt.pid+`; registry_forward_ready; test "$registry_port" = 43127`,
 			)
 			output, err := command.CombinedOutput()
 			if ctx.Err() != nil || (err == nil) != tt.wantSuccess {

@@ -9,6 +9,21 @@ import (
 	"github.com/devantler-tech/khoist/internal/registry"
 )
 
+// retiredUI declares the legacy UI of one contract version, or of none for the oldest declarations.
+func retiredUI(version string) registry.LegacyDescriptorUI {
+	ui := registry.LegacyDescriptorUI{
+		URL: "https://ui.example.test/PRIVATE_PATH", Title: "PRIVATE_TITLE",
+	}
+	if version != "" {
+		ui.Contract = &registry.LegacyDescriptorUIContract{
+			APIVersion:   version,
+			HostOrigins:  []string{"https://host.example.test"},
+			Capabilities: []string{"status", "resize"},
+		}
+	}
+	return ui
+}
+
 // Removing the delivered field-level rejection must not let either publisher
 // report format accept a new legacy UI declaration (#443).
 func TestDeliveredSchemaRejectsNewUIDeclarations(t *testing.T) {
@@ -24,17 +39,7 @@ func TestDeliveredSchemaRejectsNewUIDeclarations(t *testing.T) {
 			if r := selected(t, control); !r.Valid || !r.Complete || len(r.Descriptors) != 1 {
 				t.Fatalf("UI-free v2 declaration rejected: %+v", r)
 			}
-			ui := registry.LegacyDescriptorUI{
-				URL: "https://ui.example.test/PRIVATE_PATH", Title: "PRIVATE_TITLE",
-			}
-			if version != "" {
-				ui.Contract = &registry.LegacyDescriptorUIContract{
-					APIVersion:   version,
-					HostOrigins:  []string{"https://host.example.test"},
-					Capabilities: []string{"status", "resize"},
-				}
-			}
-			selection := bundleWithRetiredUI(t, p, ui)
+			selection := bundleWithRetiredUI(t, p, retiredUI(version))
 			v1 := check(t, selection)
 			if v1.Valid || len(v1.Descriptors) != 0 {
 				t.Fatalf("delivered schema accepted new legacy UI in v1: %+v", v1)

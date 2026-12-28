@@ -175,12 +175,18 @@ awk '/^```bash$/{block++; copy=(block==2); next} copy && /^```$/{exit} copy{prin
 	echo 'Current CD verification example is missing' >&2
 	exit 1
 }
-cat >"$scratch/bin/cosign" <<'VERIFIER'
+# Both external tools must see only the disposable registry configuration.
+cat >"$scratch/bin/require-isolated-config" <<'ISOLATION'
 #!/usr/bin/env bash
 set -euo pipefail
 [[ -n ${DOCKER_CONFIG:-} && -d $DOCKER_CONFIG && $DOCKER_CONFIG != "$FIXTURE_AUTH_CONFIG" ]]
 jq -e '. == {auths:{"ghcr.io":{}}}' "$DOCKER_CONFIG/config.json" >/dev/null
 [[ -z ${DOCKER_AUTH_CONFIG+x} && -z ${COSIGN_REPOSITORY+x} && -z ${DOCKER_CONTEXT+x} ]]
+ISOLATION
+cat >"$scratch/bin/cosign" <<'VERIFIER'
+#!/usr/bin/env bash
+set -euo pipefail
+require-isolated-config
 printf '%s\n' "$DOCKER_CONFIG" >"$FIXTURE_ISOLATED_CONFIG"
 touch "$FIXTURE_SIGNER"
 printf '%s\n' "$@" | cmp - "$FIXTURE_EXPECTED"
@@ -189,9 +195,7 @@ VERIFIER
 cat >"$scratch/bin/docker" <<'REGISTRY'
 #!/usr/bin/env bash
 set -euo pipefail
-[[ -n ${DOCKER_CONFIG:-} && -d $DOCKER_CONFIG && $DOCKER_CONFIG != "$FIXTURE_AUTH_CONFIG" ]]
-jq -e '. == {auths:{"ghcr.io":{}}}' "$DOCKER_CONFIG/config.json" >/dev/null
-[[ -z ${DOCKER_AUTH_CONFIG+x} && -z ${COSIGN_REPOSITORY+x} && -z ${DOCKER_CONTEXT+x} ]]
+require-isolated-config
 [[ $(cat "$FIXTURE_ISOLATED_CONFIG") == "$DOCKER_CONFIG" ]]
 touch "$FIXTURE_REGISTRY"
 if [[ $1 == pull && $2 == "$AGE_IMAGE" && $# == 2 ]]; then exit 0; fi
@@ -201,7 +205,7 @@ if [[ $1 == image && $2 == inspect && $3 == "$AGE_IMAGE" && $# == 5 ]]; then
 fi
 exit 1
 REGISTRY
-chmod +x "$scratch/bin/cosign" "$scratch/bin/docker"
+chmod +x "$scratch/bin/require-isolated-config" "$scratch/bin/cosign" "$scratch/bin/docker"
 mkdir "$scratch/authenticated"
 printf '%s\n' '{"auths":{"ghcr.io":{"auth":"synthetic-saved-login"}}}' >"$scratch/authenticated/config.json"
 cp "$scratch/authenticated/config.json" "$scratch/original-auth.json"

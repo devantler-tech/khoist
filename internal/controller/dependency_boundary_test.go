@@ -39,6 +39,42 @@ func (c *dependencyBoundaryClient) Get(
 	return c.Client.Get(ctx, key, object, opts...)
 }
 
+// dependOn declares the referenced output as the consumer's only input.
+func dependOn(consumer *data.DataProduct, producer data.ProductReference) {
+	consumer.Spec.Inputs = []data.InputPort{{Name: "source", ProductRef: producer}}
+}
+
+func dependencyFixtureStore(t *testing.T, objects ...client.Object) client.Client {
+	t.Helper()
+	return fake.NewClientBuilder().WithScheme(testScheme(t)).
+		WithStatusSubresource(&data.DataProduct{}).WithObjects(objects...).Build()
+}
+
+func dependencyBoundaryReconciler(reader client.Client, gate string) *DataProductReconciler {
+	reconciler := &DataProductReconciler{Client: reader, Scheme: reader.Scheme()}
+	if gate != "absent" {
+		reconciler.CompositionEnabled = func(context.Context) bool { return gate == "enabled" }
+	}
+	return reconciler
+}
+
+func reconcileDependencyFixture(
+	t *testing.T,
+	reconciler *DataProductReconciler,
+	store client.Client,
+	request ctrl.Request,
+) *data.DataProduct {
+	t.Helper()
+	if _, err := reconciler.Reconcile(t.Context(), request); err != nil {
+		t.Fatal(err)
+	}
+	updated := &data.DataProduct{}
+	if err := store.Get(t.Context(), request.NamespacedName, updated); err != nil {
+		t.Fatal(err)
+	}
+	return updated
+}
+
 func TestDependencyNamespaceBoundaryWithoutComposition(t *testing.T) {
 	t.Parallel()
 	for _, gate := range []string{"absent", "disabled", "enabled"} {
@@ -48,57 +84,26 @@ func TestDependencyNamespaceBoundaryWithoutComposition(t *testing.T) {
 				func(t *testing.T) {
 					t.Parallel()
 					consumer := testProduct("consumer")
-					consumer.Spec.Inputs = []data.InputPort{
-						{
-							Name: "source",
-							ProductRef: data.ProductReference{
-								Name:      "producer",
-								Namespace: "other-products",
-								Output:    "query",
-							},
-						},
-					}
+					dependOn(consumer, data.ProductReference{
+						Name:      "producer",
+						Namespace: "other-products",
+						Output:    "query",
+					})
 					producer := testProduct("producer")
 					producer.Namespace = "other-products"
-					producer.Status.Conditions = []metav1.Condition{
-						{
-							Type:               data.ConditionReady,
-							Status:             metav1.ConditionTrue,
-							ObservedGeneration: producer.Generation,
-							Reason:             "DependenciesReady",
-						},
-					}
-					scheme := testScheme(t)
-					builder := fake.NewClientBuilder().
-						WithScheme(scheme).
-						WithStatusSubresource(&data.DataProduct{}).
-						WithObjects(consumer)
+					markCompositionProducerReady(producer)
+					objects := []client.Object{consumer}
 					if present {
-						builder = builder.WithObjects(producer)
+						objects = append(objects, producer)
 					}
-					store := builder.Build()
+					store := dependencyFixtureStore(t, objects...)
 					reader := &dependencyBoundaryClient{
 						Client:          store,
 						deniedNamespace: "other-products",
 					}
-					reconciler := &DataProductReconciler{Client: reader, Scheme: scheme}
-					if gate != "absent" {
-						reconciler.CompositionEnabled = func(context.Context) bool { return gate == "enabled" }
-					}
-					if _, err := reconciler.Reconcile(
-						t.Context(),
-						ctrl.Request{NamespacedName: client.ObjectKeyFromObject(consumer)},
-					); err != nil {
-						t.Fatal(err)
-					}
-					updated := &data.DataProduct{}
-					if err := store.Get(
-						t.Context(),
-						client.ObjectKeyFromObject(consumer),
-						updated,
-					); err != nil {
-						t.Fatal(err)
-					}
+					reconciler := dependencyBoundaryReconciler(reader, gate)
+					request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(consumer)}
+					updated := reconcileDependencyFixture(t, reconciler, store, request)
 					if reader.foreignReads != 0 {
 						t.Fatalf(
 							"foreign producer reads=%d, want no cross-namespace access",
@@ -120,48 +125,16 @@ func TestDependencyNamespaceBoundaryWithoutComposition(t *testing.T) {
 		t.Run(gate+"/same-namespace", func(t *testing.T) {
 			t.Parallel()
 			consumer, producer := testProduct("consumer"), testProduct("producer")
-			consumer.Spec.Inputs = []data.InputPort{
-				{
-					Name: "source",
-					ProductRef: data.ProductReference{
-						Name:      producer.Name,
-						Namespace: consumer.Namespace,
-						Output:    "query",
-					},
-				},
-			}
-			producer.Status.Conditions = []metav1.Condition{
-				{
-					Type:               data.ConditionReady,
-					Status:             metav1.ConditionTrue,
-					ObservedGeneration: producer.Generation,
-					Reason:             "DependenciesReady",
-				},
-			}
-			scheme := testScheme(t)
-			store := fake.NewClientBuilder().
-				WithScheme(scheme).
-				WithStatusSubresource(&data.DataProduct{}).
-				WithObjects(consumer, producer).
-				Build()
-			reconciler := &DataProductReconciler{Client: store, Scheme: scheme}
-			if gate != "absent" {
-				reconciler.CompositionEnabled = func(context.Context) bool { return gate == "enabled" }
-			}
-			if _, err := reconciler.Reconcile(
-				t.Context(),
-				ctrl.Request{NamespacedName: client.ObjectKeyFromObject(consumer)},
-			); err != nil {
-				t.Fatal(err)
-			}
-			updated := &data.DataProduct{}
-			if err := store.Get(
-				t.Context(),
-				client.ObjectKeyFromObject(consumer),
-				updated,
-			); err != nil {
-				t.Fatal(err)
-			}
+			dependOn(consumer, data.ProductReference{
+				Name:      producer.Name,
+				Namespace: consumer.Namespace,
+				Output:    "query",
+			})
+			markCompositionProducerReady(producer)
+			store := dependencyFixtureStore(t, consumer, producer)
+			reconciler := dependencyBoundaryReconciler(store, gate)
+			request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(consumer)}
+			updated := reconcileDependencyFixture(t, reconciler, store, request)
 			if readyCondition(t, updated).Status != metav1.ConditionTrue {
 				t.Fatal("healthy authorized producer was rejected")
 			}
@@ -172,35 +145,15 @@ func TestDependencyNamespaceBoundaryWithoutComposition(t *testing.T) {
 func TestOrdinaryDependencyDeletionWithdrawsReadiness(t *testing.T) {
 	t.Parallel()
 	consumer, producer := testProduct("consumer"), testProduct("producer")
-	consumer.Spec.Inputs = []data.InputPort{
-		{Name: "source", ProductRef: data.ProductReference{Name: producer.Name, Output: "query"}},
-	}
-	producer.Status.Conditions = []metav1.Condition{
-		{
-			Type:               data.ConditionReady,
-			Status:             metav1.ConditionTrue,
-			ObservedGeneration: producer.Generation,
-			Reason:             "DependenciesReady",
-		},
-	}
+	dependOn(consumer, data.ProductReference{Name: producer.Name, Output: "query"})
+	markCompositionProducerReady(producer)
 	deletion := metav1.Unix(1791145449, 0)
 	producer.DeletionTimestamp = &deletion
 	producer.Finalizers = []string{"example.test/retain"}
-	scheme := testScheme(t)
-	store := fake.NewClientBuilder().
-		WithScheme(scheme).
-		WithStatusSubresource(&data.DataProduct{}).
-		WithObjects(consumer, producer).
-		Build()
-	reconciler := &DataProductReconciler{Client: store, Scheme: scheme}
+	store := dependencyFixtureStore(t, consumer, producer)
+	reconciler := &DataProductReconciler{Client: store, Scheme: store.Scheme()}
 	request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(consumer)}
-	if _, err := reconciler.Reconcile(t.Context(), request); err != nil {
-		t.Fatal(err)
-	}
-	updated := &data.DataProduct{}
-	if err := store.Get(t.Context(), request.NamespacedName, updated); err != nil {
-		t.Fatal(err)
-	}
+	updated := reconcileDependencyFixture(t, reconciler, store, request)
 	if readyCondition(t, updated).Status != metav1.ConditionFalse {
 		t.Fatal("deleting producer retained consumer readiness")
 	}
@@ -216,23 +169,11 @@ func TestOrdinaryDependencyDeletionWithdrawsReadiness(t *testing.T) {
 	if err := store.Create(t.Context(), replacement); err != nil {
 		t.Fatal(err)
 	}
-	replacement.Status.Conditions = []metav1.Condition{
-		{
-			Type:               data.ConditionReady,
-			Status:             metav1.ConditionTrue,
-			ObservedGeneration: replacement.Generation,
-			Reason:             "DependenciesReady",
-		},
-	}
+	markCompositionProducerReady(replacement)
 	if err := store.Status().Update(t.Context(), replacement); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := reconciler.Reconcile(t.Context(), request); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Get(t.Context(), request.NamespacedName, updated); err != nil {
-		t.Fatal(err)
-	}
+	updated = reconcileDependencyFixture(t, reconciler, store, request)
 	if readyCondition(t, updated).Status != metav1.ConditionTrue {
 		t.Fatal("consumer did not recover with the recreated ready producer")
 	}
@@ -247,20 +188,8 @@ func TestPlainDependencyReadErrorsPersistRevocation(t *testing.T) {
 				func(t *testing.T) {
 					t.Parallel()
 					consumer, producer := testProduct("consumer"), testProduct("producer")
-					consumer.Spec.Inputs = []data.InputPort{
-						{
-							Name:       "source",
-							ProductRef: data.ProductReference{Name: producer.Name, Output: "query"},
-						},
-					}
-					consumer.Status.Conditions = []metav1.Condition{
-						{
-							Type:               data.ConditionReady,
-							Status:             metav1.ConditionTrue,
-							ObservedGeneration: consumer.Generation,
-							Reason:             "DependenciesReady",
-						},
-					}
+					dependOn(consumer, data.ProductReference{Name: producer.Name, Output: "query"})
+					markCompositionProducerReady(consumer)
 					if priorComposition {
 						consumer.Status.Conditions = append(
 							consumer.Status.Conditions,
@@ -282,20 +211,8 @@ func TestPlainDependencyReadErrorsPersistRevocation(t *testing.T) {
 							},
 						}
 					}
-					producer.Status.Conditions = []metav1.Condition{
-						{
-							Type:               data.ConditionReady,
-							Status:             metav1.ConditionTrue,
-							ObservedGeneration: producer.Generation,
-							Reason:             "DependenciesReady",
-						},
-					}
-					scheme := testScheme(t)
-					store := fake.NewClientBuilder().
-						WithScheme(scheme).
-						WithStatusSubresource(&data.DataProduct{}).
-						WithObjects(consumer, producer).
-						Build()
+					markCompositionProducerReady(producer)
+					store := dependencyFixtureStore(t, consumer, producer)
 					readError := apierrors.NewServiceUnavailable("private diagnostic")
 					if failure == "forbidden" {
 						readError = apierrors.NewForbidden(
@@ -314,7 +231,7 @@ func TestPlainDependencyReadErrorsPersistRevocation(t *testing.T) {
 					}
 					reconciler := &DataProductReconciler{
 						Client:             reader,
-						Scheme:             scheme,
+						Scheme:             store.Scheme(),
 						CompositionEnabled: func(context.Context) bool { return false },
 					}
 					request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(consumer)}
@@ -347,12 +264,7 @@ func TestPlainDependencyReadErrorsPersistRevocation(t *testing.T) {
 						t.Fatal("disabled composition retained its previous lineage or condition")
 					}
 					reader.readError = nil
-					if _, err := reconciler.Reconcile(t.Context(), request); err != nil {
-						t.Fatal(err)
-					}
-					if err := store.Get(t.Context(), request.NamespacedName, updated); err != nil {
-						t.Fatal(err)
-					}
+					updated = reconcileDependencyFixture(t, reconciler, store, request)
 					if readyCondition(t, updated).Status != metav1.ConditionTrue {
 						t.Fatal("consumer did not recover after the producer read succeeded")
 					}
@@ -368,32 +280,12 @@ func TestCanonicalProductNamesResolveAsOrdinaryDependencies(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			consumer, producer := testProduct("consumer"), testProduct(name)
-			consumer.Spec.Inputs = []data.InputPort{
-				{Name: "source", ProductRef: data.ProductReference{Name: name, Output: "query"}},
-			}
-			producer.Status.Conditions = []metav1.Condition{
-				{
-					Type:               data.ConditionReady,
-					Status:             metav1.ConditionTrue,
-					ObservedGeneration: producer.Generation,
-					Reason:             "DependenciesReady",
-				},
-			}
-			scheme := testScheme(t)
-			store := fake.NewClientBuilder().
-				WithScheme(scheme).
-				WithStatusSubresource(&data.DataProduct{}).
-				WithObjects(consumer, producer).
-				Build()
-			reconciler := &DataProductReconciler{Client: store, Scheme: scheme}
+			dependOn(consumer, data.ProductReference{Name: name, Output: "query"})
+			markCompositionProducerReady(producer)
+			store := dependencyFixtureStore(t, consumer, producer)
+			reconciler := &DataProductReconciler{Client: store, Scheme: store.Scheme()}
 			request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(consumer)}
-			if _, err := reconciler.Reconcile(t.Context(), request); err != nil {
-				t.Fatal(err)
-			}
-			updated := &data.DataProduct{}
-			if err := store.Get(t.Context(), request.NamespacedName, updated); err != nil {
-				t.Fatal(err)
-			}
+			updated := reconcileDependencyFixture(t, reconciler, store, request)
 			if readyCondition(t, updated).Status != metav1.ConditionTrue {
 				t.Fatal("canonical catalog producer could not be selected")
 			}

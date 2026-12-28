@@ -63,12 +63,7 @@ func TestReconcileReportsMissingDependencyOutput(t *testing.T) {
 	t.Parallel()
 
 	dependency := testProduct("customer-data")
-	dependency.Status.Conditions = []metav1.Condition{{
-		Type:               datav1alpha1.ConditionReady,
-		Status:             metav1.ConditionTrue,
-		ObservedGeneration: dependency.Generation,
-		Reason:             "DependenciesReady",
-	}}
+	markCompositionProducerReady(dependency)
 	product := testConsumerWithInput(dependency.Name, "events")
 	updated := reconcileTestProduct(t, product, dependency)
 
@@ -82,12 +77,8 @@ func TestReconcileRejectsStaleReadyDependency(t *testing.T) {
 	t.Parallel()
 
 	dependency := testProduct("customer-data")
-	dependency.Status.Conditions = []metav1.Condition{{
-		Type:               datav1alpha1.ConditionReady,
-		Status:             metav1.ConditionTrue,
-		ObservedGeneration: dependency.Generation - 1,
-		Reason:             "DependenciesReady",
-	}}
+	markCompositionProducerReady(dependency)
+	dependency.Status.Conditions[0].ObservedGeneration = dependency.Generation - 1
 	product := testConsumerWithInput(dependency.Name, "query")
 	updated := reconcileTestProduct(t, product, dependency)
 	requireReadyCondition(t, updated, metav1.ConditionFalse, "DependencyNotReady")
@@ -200,14 +191,9 @@ func reconcileTestProduct(
 ) *datav1alpha1.DataProduct {
 	t.Helper()
 
-	scheme := testScheme(t)
-	store := fake.NewClientBuilder().
-		WithScheme(scheme).
-		WithStatusSubresource(&datav1alpha1.DataProduct{}).
-		WithObjects(append([]client.Object{product}, dependencies...)...).
-		Build()
-	reconciler := &DataProductReconciler{Client: store, Scheme: scheme}
-
+	reconciler, store := testProductReconciler(
+		t,
+		append([]client.Object{product}, dependencies...)...)
 	ctx := context.Background()
 	key := client.ObjectKeyFromObject(product)
 	if _, err := reconciler.Reconcile(ctx, ctrl.Request{NamespacedName: key}); err != nil {
@@ -219,6 +205,20 @@ func reconcileTestProduct(
 		t.Fatalf("read reconciled product %s: %v", key, err)
 	}
 	return updated
+}
+
+func testProductReconciler(
+	t *testing.T,
+	objects ...client.Object,
+) (*DataProductReconciler, client.WithWatch) {
+	t.Helper()
+	scheme := testScheme(t)
+	store := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithStatusSubresource(&datav1alpha1.DataProduct{}).
+		WithObjects(objects...).
+		Build()
+	return &DataProductReconciler{Client: store, Scheme: scheme}, store
 }
 
 func testProduct(name string) *datav1alpha1.DataProduct {

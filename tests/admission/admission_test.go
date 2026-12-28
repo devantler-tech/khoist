@@ -386,20 +386,33 @@ func (f *fixture) schema(spec extv1.CustomResourceDefinitionSpec) {
 	}
 }
 
-func (f *fixture) activated(field string) {
-	f.t.Helper()
-	accepted := 0
-	err := wait.PollUntilContextTimeout(
+// poll repeats one admission observation until the served schema settles or ten seconds pass.
+func (f *fixture) poll(condition wait.ConditionWithContextFunc) error {
+	return wait.PollUntilContextTimeout(
 		f.ctx,
 		100*time.Millisecond,
 		10*time.Second,
 		true,
+		condition,
+	)
+}
+
+// createLegacy submits a UI-bearing product and returns the API server's own verdict.
+func (f *fixture) createLegacy(ctx context.Context, name string) error {
+	_, err := f.products.Create(
+		ctx,
+		product(name, true),
+		metav1.CreateOptions{FieldValidation: "Ignore"},
+	)
+	return err
+}
+
+func (f *fixture) activated(field string) {
+	f.t.Helper()
+	accepted := 0
+	err := f.poll(
 		func(ctx context.Context) (bool, error) {
-			_, err := f.products.Create(
-				ctx,
-				product("activation-control", true),
-				metav1.CreateOptions{FieldValidation: "Ignore"},
-			)
+			err := f.createLegacy(ctx, "activation-control")
 			if rejected(err, field, policyMessage) {
 				return true, nil
 			}
@@ -732,17 +745,9 @@ func TestAPIOnlyAdmissionMigration(t *testing.T) {
 		f.schema(f.original.Spec)
 		check(
 			t,
-			wait.PollUntilContextTimeout(
-				f.ctx,
-				100*time.Millisecond,
-				10*time.Second,
-				true,
+			f.poll(
 				func(ctx context.Context) (bool, error) {
-					_, err := f.products.Create(
-						ctx,
-						product("restored", true),
-						metav1.CreateOptions{FieldValidation: "Ignore"},
-					)
+					err := f.createLegacy(ctx, "restored")
 					if rejected(err, "spec.ui", policyMessage) ||
 						rejected(err, "spec", policyMessage) {
 						return false, nil
@@ -810,7 +815,7 @@ func TestRemovedUIAdmission(t *testing.T) {
 
 func (f *fixture) assertUIFieldUnknown() {
 	f.t.Helper()
-	check(f.t, wait.PollUntilContextTimeout(f.ctx, 100*time.Millisecond, 10*time.Second, true,
+	check(f.t, f.poll(
 		func(ctx context.Context) (bool, error) {
 			_, err := f.products.Create(ctx, product("strict-ui-control", true),
 				metav1.CreateOptions{DryRun: []string{metav1.DryRunAll}, FieldValidation: "Strict"})

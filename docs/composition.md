@@ -36,7 +36,8 @@ access policy and is not a tenant-filtered catalog.
 
 This checks the publisher's version declaration. It does not download schemas,
 prove semantic compatibility, execute queries, or move data. Product workloads
-implement the actual composition and their own authentication and access policy.
+implement the actual composition and their own authentication and access policy. The optional
+[`composed-product` workload](composed-product.md) is one you can run or copy.
 An unversioned input still requires an existing named output on a current-generation Ready
 product that is not being deleted. A failed Kubernetes read withdraws consumer readiness
 and persists stale-lineage removal before retrying with the original API error.

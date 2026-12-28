@@ -103,6 +103,8 @@ func serve(ctx context.Context) error {
 	public := http.NewServeMux()
 	public.HandleFunc("/export", fixture.export)
 	public.HandleFunc("/contract", fixture.contract)
+	public.HandleFunc("GET /rows", fixture.rows)
+	public.HandleFunc("GET /visitors", fixture.visitors)
 	admin := http.NewServeMux()
 	admin.HandleFunc("/control/", fixture.control)
 	admin.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {

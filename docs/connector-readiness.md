@@ -6,7 +6,7 @@
 
 The `connector-readiness` OpenFeature release flag defaults off. Enable it with Helm's `--set connectorReadiness.enabled=true` or `CONNECTOR_READINESS_ENABLED=true` for the manager process. A product with a connector reference stays unready while the flag is disabled, and the controller makes no connector reads. Products without that reference retain their existing behavior.
 
-Upgrade the CRD before the controller when upgrading an existing installation, following the [Helm upgrade procedure](../README.md#install-on-a-cluster). Helm does not update CRDs during chart upgrades. Keep artifacts pinned to the released immutable digests.
+Upgrade the CRD before the controller when upgrading an existing installation, following the [upgrade guide](https://khoist.devantler.tech/guides/upgrade/). Helm does not update CRDs during chart upgrades. Keep artifacts pinned to the released immutable digests.
 
 The chart and generated default RBAC grant no Deployment or Secret access for this feature.
 Operators supply a namespaced Role with only `get` on each authorized Deployment name. The [scoped
@@ -30,6 +30,7 @@ The [HTTP source guide](http-source.md) defines the export workload's own Secret
 ## Conditions and recovery
 
 The controller reads the current Deployment every 30 seconds with a five-second read deadline.
+The `OBSERVATION_INTERVAL` environment variable can shorten that interval, down to one second.
 Its uncached reader uses a fixed apps/v1 Deployment mapping, so cold reads require
 no API discovery outside that deadline. The transport also has a five-second bound.
 A successful API return after cancellation or deadline expiry is unavailable; it

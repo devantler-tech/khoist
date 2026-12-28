@@ -176,28 +176,8 @@ window.DataProductLineage = (() => {
     return validGraph(trace, observed, keys);
   }
 
-  /** Bound streamed bytes before assembly, strict UTF-8 decoding and JSON parsing. */
-  async function boundedJSON(response) {
-    const reader = response.body.getReader();
-    const chunks = [];
-    let bytes = 0;
-    try {
-      for (;;) {
-        const {value, done} = await reader.read();
-        if (done) break;
-        bytes += value.byteLength;
-        if (bytes > 2 * 1024 * 1024) throw new Error("Trace response is too large.");
-        chunks.push(value);
-      }
-    } finally { await reader.cancel(); }
-    const data = new Uint8Array(bytes);
-    let offset = 0;
-    for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.byteLength; }
-    return DataProductDescriptor.parseJSON(new TextDecoder("utf-8", {fatal: true}).decode(data), 2 * 1024 * 1024);
-  }
-
-  /** Bind one trace panel to host-owned navigation without opening product data surfaces. */
-  function create({navigate, linkFor}) {
+  /** Bind one trace panel to host-owned navigation and bounded reads without opening product data surfaces. */
+  function create({navigate, linkFor, boundedJSON}) {
     const section = document.querySelector("#dependency-trace");
     const status = document.querySelector("#trace-status");
     const result = document.querySelector("#trace-result");
@@ -311,7 +291,7 @@ window.DataProductLineage = (() => {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
         });
         if (!response.ok) throw new Error("Trace unavailable.");
-        const trace = await boundedJSON(response);
+        const trace = await boundedJSON(response, 2 * 1024 * 1024);
         if (request !== current) return;
         if (!validTrace(trace, root)) throw new Error("Invalid trace.");
         snapshot = trace;

@@ -54,7 +54,7 @@ var firstPartyPackages = map[string]bool{
 	"internal/config": true, "internal/connector/v1": true,
 	"internal/controller": true, "internal/demoproduct": true,
 	"internal/preflight": true, "internal/provider/v1": true,
-	"internal/provisioner/v1": true, "internal/registry": true,
+	"internal/provisioner/v1": true, "internal/publicurl": true, "internal/registry": true,
 	"internal/uibundle": true, "web": true,
 }
 

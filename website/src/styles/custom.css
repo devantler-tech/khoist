@@ -1,5 +1,5 @@
 :root {
-  --sl-font: "Hanken Grotesque", system-ui, sans-serif;
+  --sl-font: system-ui, sans-serif;
   --sl-font-mono: ui-monospace, "SFMono-Regular", consolas, monospace;
   --sl-color-accent-low: #422108;
   --sl-color-accent: #f97316;
@@ -44,7 +44,7 @@ h1,
 h2,
 h3,
 .site-title {
-  font-family: "Bricolage Grotesque", var(--sl-font);
+  font-family: "Bricolage Grotesque Variable", var(--sl-font);
   letter-spacing: -0.02em;
 }
 
@@ -75,7 +75,7 @@ h3,
   }
 }
 
-.header {
+header.header {
   border-top: 3px solid #f97316;
 }
 
@@ -90,4 +90,9 @@ h3,
 :focus-visible {
   outline: 3px solid var(--sl-color-text-accent);
   outline-offset: 4px;
+}
+
+.registry-shot {
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: 0.5rem;
 }

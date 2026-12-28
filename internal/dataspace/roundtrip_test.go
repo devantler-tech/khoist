@@ -2,19 +2,14 @@ package dataspace_test
 
 import (
 	"bytes"
-	"context"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 
 	datav1 "github.com/devantler-tech/khoist/api/v1alpha1"
-	"github.com/devantler-tech/khoist/internal/catalog"
-	"github.com/devantler-tech/khoist/internal/dataspace"
+	"github.com/devantler-tech/khoist/internal/catalog/catalogtest"
 	"github.com/piprate/json-gold/ld"
-	"k8s.io/apimachinery/pkg/runtime"
-	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/yaml"
 )
 
@@ -61,9 +56,8 @@ func TestPublisherCatalogSemanticRoundTrip(t *testing.T) {
 	}
 }
 
-// publisherCatalogExport reads a real product example through the actual HTTP
-// catalog. Provider bindings select one output, leaving other valid data behind.
-func publisherCatalogExport(t *testing.T) []byte {
+// harbourProduct reads the DCAT example that publishers copy.
+func harbourProduct(t *testing.T) datav1.DataProduct {
 	t.Helper()
 	b, err := os.ReadFile("../../docs/examples/dcat-product.yaml")
 	if err != nil {
@@ -73,6 +67,14 @@ func publisherCatalogExport(t *testing.T) []byte {
 	if err := yaml.Unmarshal(b, &product); err != nil {
 		t.Fatal(err)
 	}
+	return product
+}
+
+// publisherCatalogExport reads a real product example through the actual HTTP
+// catalog. Provider bindings select one output, leaving other valid data behind.
+func publisherCatalogExport(t *testing.T) []byte {
+	t.Helper()
+	product := harbourProduct(t)
 	product.Spec.Outputs = append(product.Spec.Outputs, datav1.OutputPort{
 		Name:        "archive",
 		Protocol:    datav1.ProtocolOpenAPI,
@@ -86,22 +88,7 @@ func publisherCatalogExport(t *testing.T) []byte {
 	unselected.Spec.Name = "Unselected archive"
 	unselected.Spec.Description = "This dataset must never supply metadata for the selected product."
 	unselected.Spec.Version = "v9.9.9"
-	scheme := runtime.NewScheme()
-	if err := datav1.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(&product, unselected).Build()
-	handler, err := catalog.NewHandler(reader, catalog.Options{
-		ID: "urn:example:controller-catalog", Enabled: func(context.Context) bool { return true },
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	response := httptest.NewRecorder()
-	handler.ServeHTTP(
-		response,
-		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/catalog", nil),
-	)
+	response := catalogtest.Get(t, "urn:example:controller-catalog", &product, unselected)
 	if response.Code != http.StatusOK {
 		t.Fatalf("publisher catalog: %d %s", response.Code, response.Body)
 	}
@@ -164,30 +151,15 @@ func publisherCatalogExport(t *testing.T) []byte {
 		"prohibition":[{"action":"http://www.w3.org/ns/odrl/2/sell"}],
 		"obligation":[{"action":"http://www.w3.org/ns/odrl/2/attribute"}]
 	}`))}
-	result, err := dataspace.Export(
-		bytes.NewReader(response.Body.Bytes()),
-		bytes.NewReader(encode(t, bindings)),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return result
+	return export(t, response.Body.Bytes(), encode(t, bindings))
 }
 
 // roundTripQuads reconstructs JSON-LD from RDF with pinned offline contexts,
 // then canonicalizes it without depending on exporter ordering or blank-node IDs.
 func roundTripQuads(t *testing.T, document []byte) string {
 	t.Helper()
-	loader := offlineContexts{docs: map[string]any{}}
-	for _, name := range []string{"context", "odrl-profile"} {
-		b, err := standards.ReadFile("testdata/dsp-2025-1-err2/" + name + ".jsonld")
-		if err != nil {
-			t.Fatal(err)
-		}
-		loader.docs["https://w3id.org/dspace/2025/1/"+name+".jsonld"] = object(t, b)
-	}
 	options := ld.NewJsonLdOptions("")
-	options.DocumentLoader = loader
+	options.DocumentLoader = pinnedContexts(t)
 	options.Format = "application/n-quads"
 	processor := ld.NewJsonLdProcessor()
 	rdf, err := processor.ToRDF(object(t, document), options)

@@ -1,0 +1,56 @@
+{{- if .Values.sqlProduct.enabled }}
+{{- if eq .Release.Namespace "default" }}
+{{- fail "sqlProduct requires an explicit non-default product namespace" }}
+{{- end }}
+{{- $name := printf "%s-sql-product" (include "data-product-controller.fullname" . | trunc 51 | trimSuffix "-") }}
+{{- $workload := dict "root" . "component" "sql-product" "name" $name "replicas" .Values.sqlProduct.replicas "readsSecrets" true "portName" "https" "port" 443 }}
+{{ include "data-product-controller.isolatedServiceAccount" $workload }}
+---
+{{ include "data-product-controller.workloadUpToContainers" $workload }}
+      containers:
+        - name: sql-product
+          image: {{ include "data-product-controller.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [/sql-product]
+          args:
+            - --database-host={{ .Values.sqlProduct.databaseHost }}
+            - --database-name={{ .Values.sqlProduct.databaseName }}
+          ports:
+            - name: https
+              containerPort: 8443
+          # Both probes check the process only. The API itself reports an unavailable database.
+          {{- include "data-product-controller.httpsProbes" . | nindent 10 }}
+          securityContext:
+            {{- include "data-product-controller.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.sqlProduct.resources | nindent 12 }}
+          volumeMounts:
+            - name: credentials
+              mountPath: /etc/sql-product/credentials
+              readOnly: true
+            - name: database-ca
+              mountPath: /etc/sql-product/database-ca
+              readOnly: true
+            - name: tls
+              mountPath: /etc/sql-product/tls
+              readOnly: true
+      volumes:
+        {{- include "data-product-controller.secretVolume" (dict "name" "credentials" "secretName" .Values.sqlProduct.credentialsSecretName "keys" (list "username" "password")) | nindent 8 }}
+        {{- include "data-product-controller.secretVolume" (dict "name" "database-ca" "secretName" .Values.sqlProduct.databaseCASecretName "keys" (list "ca.crt")) | nindent 8 }}
+        {{- include "data-product-controller.secretVolume" (dict "name" "tls" "secretName" .Values.sqlProduct.tlsSecretName "keys" (list "tls.crt" "tls.key")) | nindent 8 }}
+---
+{{ include "data-product-controller.workloadService" $workload }}
+---
+{{ include "data-product-controller.networkPolicyUpToRules" $workload }}
+  ingress:
+    {{- include "data-product-controller.ingressFromPods" (dict "labels" .Values.sqlProduct.consumerPodLabels "port" "https") | nindent 4 }}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- toYaml .Values.sqlProduct.databasePodLabels | nindent 14 }}
+      ports:
+        - port: 5432
+          protocol: TCP
+    {{- include "data-product-controller.dnsEgress" . | nindent 4 }}
+{{- end }}

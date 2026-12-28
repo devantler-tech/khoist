@@ -89,7 +89,9 @@ Deployment state, its current-generation conditions and exact selected registry
 product must converge within 45 seconds. This acceptance allowance includes the
 30-second polling interval, a bounded five-second observation and ten seconds for
 transport and scheduling. Exact-name observer RBAC revocation/restoration has the
-same allowance while the controller API is available. Deployment establishment and
+same allowance while the controller API is available. The fixture sets
+`OBSERVATION_INTERVAL=5s` and probes its workloads every five seconds, so an assertion
+normally finishes well inside that allowance; releases keep the 30-second default. Deployment establishment and
 recovery retain separate 180-second limits (120 seconds for zero capacity).
 
 Changing the controller's feature flag replaces its Pods. Those cases allow 180

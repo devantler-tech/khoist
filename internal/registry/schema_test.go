@@ -270,12 +270,7 @@ func TestDiscoveryRejectsInvalidPublicMetadata(t *testing.T) {
 			t.Parallel()
 			product := registryProduct()
 			test.mutate(product)
-			reader := discoveryReader{
-				list: func(_ context.Context, out client.ObjectList, _ ...client.ListOption) error {
-					discoveryProductList(t, out).Items = []datav1alpha1.DataProduct{*product}
-					return nil
-				},
-			}
+			reader := discoveryReader{list: listing(t, product)}
 			got := discoveryRequest(t, discoveryHandler(reader, true), "/api/v2/products")
 			var page discoveryPage
 			if got.Code != http.StatusOK || json.Unmarshal(got.Body.Bytes(), &page) != nil ||

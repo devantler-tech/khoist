@@ -198,12 +198,7 @@ func TestStreamingLimitsAndCancellation(t *testing.T) {
 		service, _ := fixture(t, source)
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		done := make(chan struct{})
-		go func() {
-			service.PublicHandler().
-				ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/data", nil))
-			close(done)
-		}()
+		done := startQuery(ctx, service)
 		select {
 		case <-entered:
 		case <-time.After(2 * time.Second):
