@@ -158,6 +158,7 @@
     "GOARCH",
     "glassfish",
     "goautoneg",
+    "GOBIN",
     "gocritic",
     "godbus",
     "godebug",

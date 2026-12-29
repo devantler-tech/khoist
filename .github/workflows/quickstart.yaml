@@ -17,12 +17,14 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Check out the tested revision
+      - &checkout
+        name: Check out the tested revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: khoist
           persist-credentials: false
-      - name: Install the Go version from the guide
+      - &setup-go
+        name: Install the Go version from the guide
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: khoist/go.mod
@@ -30,3 +32,74 @@ jobs:
       - name: Follow the public quickstart
         working-directory: khoist
         run: bash scripts/quickstart.test.sh
+
+  cluster-guides:
+    name: Follow Install the controller and Publish an API
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      KIND_EXPERIMENTAL_PROVIDER: docker
+    steps:
+      - *checkout
+      - *setup-go
+      - name: Install verified kind, kubectl and Helm
+        timeout-minutes: 5
+        env:
+          KIND_VERSION: v0.33.0
+          KIND_MODULE_SHA256: 023bc3bf7bceca06ff54a2d5416f3b95f92d201ce4c51f149a9f438f10bcf8b9
+          KUBECTL_SHA256: a2e984a18a0c063279d692533031c1eff93a262afcc0afdc517375432d060989
+          HELM_SHA256: 896cf63684a42a723d61c980369d6e588330927deb13676ca0d85006dd6da0ea
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/khoist-guides-bin"
+          mkdir "$tools"
+
+          kind_module="sigs.k8s.io/kind@$KIND_VERSION"
+          kind_sum=$(go mod download -json "$kind_module" |
+            jq -er '.Sum | select(startswith("h1:")) | ltrimstr("h1:")' |
+            base64 --decode | od -An -v -tx1 | tr -d '[:space:]')
+          if [[ "$kind_sum" != "$KIND_MODULE_SHA256" ]]; then
+            echo 'kind module checksum does not match the pinned release' >&2
+            exit 1
+          fi
+          GOBIN="$tools" go install "$kind_module"
+
+          download() {
+            local url=$1 file=$2 checksum=$3
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --retry 3 --retry-all-errors --max-time 120 --output "$file" "$url"
+            printf '%s  %s\n' "$checksum" "$file" | sha256sum --check -
+          }
+          download https://dl.k8s.io/release/v1.35.0/bin/linux/amd64/kubectl "$tools/kubectl" "$KUBECTL_SHA256"
+          chmod 0755 "$tools/kubectl"
+          download https://get.helm.sh/helm-v3.22.1-linux-amd64.tar.gz "$RUNNER_TEMP/khoist-guides-helm.tar.gz" "$HELM_SHA256"
+          tar -xzf "$RUNNER_TEMP/khoist-guides-helm.tar.gz" --strip-components=1 -C "$tools" linux-amd64/helm
+          printf '%s\n' "$tools" >>"$GITHUB_PATH"
+      - name: Create the disposable Kubernetes cluster
+        timeout-minutes: 5
+        env: &guides-kubeconfig
+          KUBECONFIG: ${{ runner.temp }}/khoist-guides.kubeconfig
+        run: |
+          set -euo pipefail
+          kind create cluster --name khoist-guides --kubeconfig "$KUBECONFIG" --wait 180s \
+            --image kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0
+          kubectl --kubeconfig "$KUBECONFIG" --request-timeout=15s version -o json |
+            jq -e '.serverVersion.gitVersion == "v1.35.8"'
+      - name: Exercise the installation and publishing commands
+        working-directory: khoist
+        timeout-minutes: 10
+        env: *guides-kubeconfig
+        run: bash scripts/cluster-guides.test.sh
+      - name: Delete the disposable Kubernetes cluster
+        if: always()
+        timeout-minutes: 2
+        env: *guides-kubeconfig
+        run: |
+          set -euo pipefail
+          trap 'rm -f -- "$KUBECONFIG"' EXIT
+          kind_bin="$RUNNER_TEMP/khoist-guides-bin/kind"
+          if [[ -x "$kind_bin" ]]; then
+            "$kind_bin" delete cluster --name khoist-guides --kubeconfig "$KUBECONFIG"
+          fi

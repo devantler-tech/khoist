@@ -46,8 +46,13 @@ Keep this terminal open while you add the product.
 
 ## Add a first product
 
-In a second terminal, run `kubectl create namespace products` if the namespace
-does not exist. Then add the example product.
+In a second terminal, create the namespace if it does not exist.
+
+```bash
+kubectl create namespace products
+```
+
+Then add the example product.
 
 ```bash
 kubectl apply -f https://khoist.devantler.tech/examples/harbour-product.yaml
@@ -55,7 +60,12 @@ kubectl apply -f https://khoist.devantler.tech/examples/harbour-product.yaml
 
 Select **Refresh products** in the registry. *Harbour observations* appears with
 its owner, version and API links. The links are placeholders.
-Remove the example with `kubectl --namespace products delete dataproduct harbour-observations`.
+Remove the example.
+
+```bash
+kubectl --namespace products delete dataproduct harbour-observations
+```
+
 Stop the port-forward with `Ctrl+C` in the first terminal.
 You can now [publish your own API](/guides/publish-an-api/).
 
