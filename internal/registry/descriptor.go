@@ -131,6 +131,9 @@ func publicHealth(
 		health.ObservedGeneration = condition.ObservedGeneration
 	}
 	health.Message = healthExplanation(health.State)
+	if health.State == "not-ready" && condition != nil {
+		health.Message = publicAdvice(condition.Reason)
+	}
 	return health
 }
 
@@ -231,4 +234,42 @@ func withinDiscoveryBounds(value reflect.Value) bool {
 		return false
 	}
 	return true
+}
+
+// Use fixed advice for recognized current failures. A publisher or backend
+// can put private details in the original condition message and reason.
+func publicAdvice(reason string) string {
+	switch reason {
+	case "ConnectorNotReady":
+		return "The connector has unavailable replicas. Check its Deployment rollout and Pod events."
+	case "ConnectorScaledToZero":
+		return "The connector has zero replicas. Ask its owner to scale up the Deployment."
+	case "ConnectorNotFound", "ConnectorDeleting", "ConnectorInvalid":
+		return "Check that the declared connector Deployment exists in the product namespace."
+	case "ConnectorUnavailable", "ConnectorAccessDenied", "ConnectorStatusStale":
+		return "The controller cannot confirm connector readiness. Check access and Deployment status."
+	case "SourceNotFound", "SourceDeleting", "SourceInvalid":
+		return "Check that the declared source exists in the product namespace."
+	case "SourcePaused":
+		return "The source is paused. Ask the source owner to resume it."
+	case "SourceNotReady",
+		"SourceFailed",
+		"SourceUnavailable",
+		"SourceAPIUnavailable",
+		"SourceAccessDenied":
+		return "Check the source status and the controller's permission to read it."
+	case "ContractOutputNotFound", "OutputNotFound":
+		return "The referenced output is missing. Check its declared name."
+	case "ContractProbeConfigurationMismatch", "ContractChecksInvalid", "ContractIncompatible":
+		return "Check the declared output contract and its probe configuration."
+	case "DependencyNotFound",
+		"DependencyNotReady",
+		"DependencyUnavailable",
+		"DependencyUnobserved":
+		return "Check the referenced upstream product and its readiness in this namespace."
+	case "DependencyCycle":
+		return "The input chain contains a cycle. Remove the circular reference."
+	default:
+		return healthExplanation("not-ready")
+	}
 }
