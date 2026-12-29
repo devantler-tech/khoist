@@ -3,6 +3,7 @@ package v1
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	data "github.com/devantler-tech/khoist/api/v1alpha1"
@@ -10,82 +11,6 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
-
-type completionReader struct {
-	client.Reader
-	get func(context.Context, client.ObjectKey, client.Object, ...client.GetOption) error
-}
-
-// Get exposes the fixture's controlled completion boundary to each registered provider.
-func (r completionReader) Get(
-	ctx context.Context,
-	key client.ObjectKey,
-	obj client.Object,
-	opts ...client.GetOption,
-) error {
-	return r.get(ctx, key, obj, opts...)
-}
-
-// TestProviderCompletionHonorsContext covers every registered source path and recovery.
-func TestProviderCompletionHonorsContext(t *testing.T) {
-	t.Parallel()
-	for _, profile := range []string{"sql", "document", "graph", "hybrid-document", "hybrid-graph", "crossplane"} {
-		for _, boundary := range []string{"healthy", "cancelled", "deadline"} {
-			t.Run(profile+"/"+boundary, func(t *testing.T) {
-				t.Parallel()
-				cluster, secret, source := completionFixture(t, profile)
-				ctx, cancel := context.WithCancel(t.Context())
-				if boundary == "deadline" {
-					ctx, cancel = context.WithTimeout(t.Context(), time.Millisecond)
-				}
-				defer cancel()
-				finish := func(readContext context.Context) {
-					if boundary == "cancelled" {
-						cancel()
-					}
-					if boundary == "deadline" {
-						<-readContext.Done()
-					}
-				}
-				calls := 0
-				reader := completionReader{
-					get: func(readContext context.Context, key client.ObjectKey, obj client.Object, _ ...client.GetOption) error {
-						calls++
-						if workload, ok := obj.(*unstructured.Unstructured); ok {
-							if key != (client.ObjectKey{Namespace: "products", Name: cluster.GetName()}) {
-								t.Fatal("source read escaped declared identity")
-							}
-							cluster.DeepCopyInto(workload)
-						} else {
-							metadata, ok := obj.(*metav1.PartialObjectMetadata)
-							if !ok ||
-								key != (client.ObjectKey{Namespace: "products", Name: secret.Name}) {
-								t.Fatal("publication read was not exact-name metadata")
-							}
-							secret.DeepCopyInto(metadata)
-							finish(readContext)
-						}
-						return nil
-					},
-				}
-				registry := Registry{Reader: reader, LegacyReader: reader, Mapper: databaseMapper()}
-				got := registry.Observe(ctx, "products", source)
-				want := "SourceUnavailable"
-				if boundary == "healthy" {
-					want = "SourceReady"
-				}
-				if got.Ready != (boundary == "healthy") || got.Reason != want || calls != 2 {
-					t.Fatalf("completion result=%+v reads=%d want %s", got, calls, want)
-				}
-				finish = func(context.Context) {}
-				got = registry.Observe(t.Context(), "products", source)
-				if !got.Ready || calls != 4 {
-					t.Fatalf("fresh recovery failed: %+v reads=%d", got, calls)
-				}
-			})
-		}
-	}
-}
 
 // completionFixture supplies each provider's healthy resource and owned connection metadata.
 func completionFixture(
@@ -112,7 +37,7 @@ func completionFixture(
 		source := hybridDocumentSource()
 		source.Engine.Type = "graph"
 		return c, s, source
-	default:
+	case "crossplane":
 		c := &unstructured.Unstructured{}
 		if err := c.UnmarshalJSON(
 			[]byte(
@@ -136,5 +61,64 @@ func completionFixture(
 			},
 		}
 		return c, s, databaseSource()
+	default:
+		t.Fatalf("unknown source fixture %q", profile)
+		return nil, nil, data.ProvisionedSource{}
+	}
+}
+
+// TestProviderCompletionHonorsContext interrupts discovery and both GETs.
+// Virtual time keeps late successes deterministic under the race detector.
+func TestProviderCompletionHonorsContext(t *testing.T) {
+	t.Parallel()
+	for _, profile := range sourceProfiles() {
+		for _, step := range append([]string{dispatch}, sourceSteps(profile)...) {
+			for _, boundary := range []string{"cancelled", "deadline"} {
+				t.Run(profile+"/"+step+"/"+boundary, func(t *testing.T) {
+					t.Parallel()
+					synctest.Test(t, func(t *testing.T) {
+						ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+						defer cancel()
+						finish := func(context.Context, client.Object) error {
+							if boundary == "cancelled" {
+								cancel()
+							} else {
+								time.Sleep(time.Second)
+							}
+							return nil
+						}
+						if step == dispatch {
+							_ = finish(ctx, nil)
+						}
+						exerciseSource(t, profile, ctx, sourceFault{
+							step: step, reason: "SourceUnavailable", read: finish,
+						})
+					})
+				})
+			}
+		}
+	}
+}
+
+// A slow API must not gain a second five-second budget for the publication.
+func TestProviderSharedDeadline(t *testing.T) {
+	t.Parallel()
+	for _, profile := range sourceProfiles() {
+		t.Run(profile, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				exerciseSource(t, profile, t.Context(), sourceFault{
+					step: sourceGET, reason: "SourceUnavailable",
+					read: func(ctx context.Context, _ client.Object) error {
+						if deadline, ok := ctx.Deadline(); !ok ||
+							time.Until(deadline) != 5*time.Second {
+							t.Fatal("source read has no five-second budget")
+						}
+						time.Sleep(5 * time.Second)
+						return nil
+					},
+				})
+			})
+		})
 	}
 }

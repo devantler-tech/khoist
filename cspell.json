@@ -399,6 +399,7 @@
     "subresources",
     "subshell",
     "swaggo",
+    "synctest",
     "tabular-nums",
     "tekuri",
     "templatesyncignore",

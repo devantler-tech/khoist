@@ -2,6 +2,7 @@ package v1
 
 import (
 	"context"
+	"github.com/devantler-tech/khoist/internal/observed"
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
 	provisionerv1 "github.com/devantler-tech/khoist/internal/provisioner/v1"
@@ -126,7 +127,7 @@ func readCNPGCluster(
 	cluster.SetGroupVersionKind(
 		schema.GroupVersionKind{Group: "postgresql.cnpg.io", Version: "v1", Kind: "Cluster"},
 	)
-	if err := reader.Get(ctx, key, cluster); err != nil {
+	if err := observed.Get(ctx, reader, key, cluster); err != nil {
 		return nil, readFailure(
 			err,
 			"SourceNotFound",
@@ -151,7 +152,7 @@ func readPublicationMetadata(
 ) (*metav1.PartialObjectMetadata, provisionerv1.Observation) {
 	secret := &metav1.PartialObjectMetadata{}
 	secret.SetGroupVersionKind(schema.GroupVersionKind{Version: "v1", Kind: "Secret"})
-	if err := reader.Get(ctx, key, secret); err != nil {
+	if err := observed.Get(ctx, reader, key, secret); err != nil {
 		return nil, readFailure(err, "ConnectionNotPublished", missingMessage)
 	}
 	if secret.GetDeletionTimestamp() != nil {

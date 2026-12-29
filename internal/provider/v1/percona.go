@@ -2,6 +2,7 @@ package v1
 
 import (
 	"context"
+	"github.com/devantler-tech/khoist/internal/observed"
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
 	provisionerv1 "github.com/devantler-tech/khoist/internal/provisioner/v1"
@@ -54,8 +55,8 @@ func (p *PerconaMongoDB) Observe(
 			Kind:    "PerconaServerMongoDB",
 		},
 	)
-	if err := p.Reader.Get(
-		ctx,
+	if err := observed.Get(
+		ctx, p.Reader,
 		client.ObjectKey{Namespace: namespace, Name: ref.Name},
 		cluster,
 	); err != nil {

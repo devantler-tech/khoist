@@ -1,0 +1,39 @@
+// Package observed bounds and validates Kubernetes observations shared by all adapters.
+package observed
+
+import (
+	"context"
+	"time"
+
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// Err also checks the deadline itself. A reader can finish after
+// the deadline but before the timer goroutine has closed the context.
+func Err(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+// Get stops a chain of reads as soon as its shared budget runs
+// out, even when discovery or a previous GET ignored cancellation.
+func Get(
+	ctx context.Context,
+	reader client.Reader,
+	key client.ObjectKey,
+	obj client.Object,
+) error {
+	if err := Err(ctx); err != nil {
+		return err
+	}
+	err := reader.Get(ctx, key, obj)
+	if expired := Err(ctx); expired != nil {
+		return expired
+	}
+	return err
+}

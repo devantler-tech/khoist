@@ -3,6 +3,7 @@ package v1
 
 import (
 	"context"
+	"github.com/devantler-tech/khoist/internal/observed"
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -73,8 +74,8 @@ func (c *Crossplane) Observe(
 	}
 	resource := &unstructured.Unstructured{}
 	resource.SetGroupVersionKind(version.WithKind(source.ResourceRef.Kind))
-	if err := c.Reader.Get(
-		ctx,
+	if err := observed.Get(
+		ctx, c.Reader,
 		client.ObjectKey{Namespace: namespace, Name: source.ResourceRef.Name},
 		resource,
 	); err != nil {
@@ -119,8 +120,8 @@ func (c *Crossplane) Observe(
 	}
 	secret := &metav1.PartialObjectMetadata{}
 	secret.SetGroupVersionKind(schema.GroupVersionKind{Version: "v1", Kind: "Secret"})
-	if err := c.Reader.Get(
-		ctx,
+	if err := observed.Get(
+		ctx, c.Reader,
 		client.ObjectKey{Namespace: namespace, Name: source.ConnectionSecretRef.Name},
 		secret,
 	); err != nil {

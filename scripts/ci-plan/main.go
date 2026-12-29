@@ -52,7 +52,7 @@ var browserFiles = []string{
 var firstPartyPackages = map[string]bool{
 	"api/v1alpha1": true, "config/crd": true, "internal/catalog": true,
 	"internal/config": true, "internal/connector/v1": true,
-	"internal/controller": true, "internal/demoproduct": true,
+	"internal/controller": true, "internal/demoproduct": true, "internal/observed": true,
 	"internal/preflight": true, "internal/provider/v1": true,
 	"internal/provisioner/v1": true, "internal/publicurl": true, "internal/registry": true,
 	"internal/uibundle": true, "web": true,

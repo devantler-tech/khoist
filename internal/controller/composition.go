@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/devantler-tech/khoist/internal/observed"
 	"regexp"
 	"sort"
 	"time"
@@ -17,11 +18,20 @@ import (
 )
 
 const (
+	productReadTimeout     = 5 * time.Second
 	maxCompositionProducts = 256
 	maxCompositionEdges    = 1024
 	maxCompositionDepth    = 64
 	maxLineageBytes        = 64 << 10
 )
+
+// readProduct binds every response to both the request and its time budget.
+// The caller's earlier deadline limits a whole input set, including graph reads.
+func readProduct(ctx context.Context, reader client.Reader, key client.ObjectKey, product *datav1alpha1.DataProduct) error {
+	ctx, cancel := context.WithTimeout(ctx, productReadTimeout)
+	defer cancel()
+	return observed.Get(ctx, reader, key, product)
+}
 
 var stableContractVersion = regexp.MustCompile(
 	`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`,
@@ -61,7 +71,7 @@ func (r *DataProductReconciler) observeComposition(
 		)
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, productReadTimeout)
 	defer cancel()
 	graph := &compositionGraph{
 		reader: r.Client,
@@ -173,7 +183,7 @@ func (g *compositionGraph) visit(
 	product *datav1alpha1.DataProduct,
 	depth int,
 ) compositionObservation {
-	if err := ctx.Err(); err != nil {
+	if err := observed.Err(ctx); err != nil {
 		return compositionObservation{
 			reason:  "DependencyUnavailable",
 			message: "Composition observation timed out; it will be retried.",
@@ -217,7 +227,7 @@ func (g *compositionGraph) visit(
 				return compositionLimit()
 			}
 			producer = &datav1alpha1.DataProduct{}
-			if err := g.reader.Get(ctx, producerKey, producer); err != nil {
+			if err := readProduct(ctx, g.reader, producerKey, producer); err != nil {
 				if apierrors.IsNotFound(err) {
 					g.missing[producerKey] = true
 					return compositionObservation{

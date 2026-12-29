@@ -4,6 +4,7 @@ package v1
 import (
 	"context"
 	"fmt"
+	"github.com/devantler-tech/khoist/internal/observed"
 	"time"
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
@@ -76,13 +77,18 @@ func NewEngineReader(config *rest.Config) (client.Reader, error) {
 	return reader, nil
 }
 
-// Observe validates dispatch before reads and bounds typed observations to five seconds.
+// Observe validates dispatch before reads and bounds source reads to five seconds.
 // Legacy Crossplane discovery retains its own API discovery behavior.
 func (r *Registry) Observe(
 	ctx context.Context,
 	namespace string,
 	source datav1alpha1.ProvisionedSource,
 ) provisionerv1.Observation {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if observed.Err(ctx) != nil {
+		return interrupted()
+	}
 	var selected Provider
 	switch {
 	case source.Engine == nil && source.Adapter == "crossplane/v1":
@@ -93,27 +99,15 @@ func (r *Registry) Observe(
 		selected = &provisionerv1.Crossplane{Reader: reader, Mapper: r.Mapper}
 	case source.Engine != nil && source.Engine.APIVersion == "engine-provider/v1" &&
 		source.Engine.Type == "sql" && source.Engine.Provider == "native" && source.Adapter == "cnpg/v1":
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
 		selected = &CloudNativePG{Reader: r.Reader}
 	case source.Engine != nil && source.Engine.APIVersion == "engine-provider/v1" &&
 		(source.Engine.Type == "document" || source.Engine.Type == "graph") && source.Engine.Provider == "cnpg-hybrid" && source.Adapter == "cnpg-hybrid/v1":
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
 		selected = &CloudNativePGHybrid{Reader: r.Reader}
 	case source.Engine != nil && source.Engine.APIVersion == "engine-provider/v1" &&
 		source.Engine.Type == "document" && source.Engine.Provider == "native" && source.Adapter == "percona-mongodb/v1":
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
 		selected = &PerconaMongoDB{Reader: r.Reader}
 	case source.Engine != nil && source.Engine.APIVersion == "engine-provider/v1" &&
 		source.Engine.Type == "graph" && source.Engine.Provider == "native" && source.Adapter == "arangodb/v1":
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
 		selected = &ArangoDB{Reader: r.Reader}
 	default:
 		return unavailable(
@@ -122,11 +116,8 @@ func (r *Registry) Observe(
 		)
 	}
 	observation := selected.Observe(ctx, namespace, source)
-	if ctx.Err() != nil {
-		return unavailable(
-			"SourceUnavailable",
-			"The source observation was cancelled or exceeded its deadline; retry when the Kubernetes API is available.",
-		)
+	if observed.Err(ctx) != nil {
+		return interrupted()
 	}
 	return observation
 }
@@ -134,4 +125,11 @@ func (r *Registry) Observe(
 // unavailable constructs an unready observation with an explicit, caller-supplied public explanation.
 func unavailable(reason, message string) provisionerv1.Observation {
 	return provisionerv1.Observation{Reason: reason, Message: message}
+}
+
+func interrupted() provisionerv1.Observation {
+	return unavailable(
+		"SourceUnavailable",
+		"The source observation was cancelled or exceeded its deadline; retry when the Kubernetes API is available.",
+	)
 }

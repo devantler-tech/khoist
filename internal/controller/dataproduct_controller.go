@@ -142,7 +142,7 @@ func (r *DataProductReconciler) Reconcile(
 	request ctrl.Request,
 ) (ctrl.Result, error) {
 	product := &datav1alpha1.DataProduct{}
-	if err := r.Get(ctx, request.NamespacedName, product); err != nil {
+	if err := readProduct(ctx, r.Client, request.NamespacedName, product); err != nil {
 		if apierrors.IsNotFound(err) {
 			return ctrl.Result{}, nil
 		}
@@ -208,6 +208,8 @@ func (r *DataProductReconciler) Reconcile(
 		}
 		inputs = nil
 	}
+	inputCtx, cancel := context.WithTimeout(ctx, productReadTimeout)
+	defer cancel()
 	for _, input := range inputs {
 		namespace := input.ProductRef.Namespace
 		if namespace == "" {
@@ -225,7 +227,7 @@ func (r *DataProductReconciler) Reconcile(
 
 		dependency := &datav1alpha1.DataProduct{}
 		dependencyKey := client.ObjectKey{Name: input.ProductRef.Name, Namespace: namespace}
-		if err := r.Get(ctx, dependencyKey, dependency); err != nil {
+		if err := readProduct(inputCtx, r.Client, dependencyKey, dependency); err != nil {
 			if apierrors.IsNotFound(err) {
 				setReadiness(
 					product,

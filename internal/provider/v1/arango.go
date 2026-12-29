@@ -3,6 +3,7 @@ package v1
 import (
 	"context"
 	"encoding/json"
+	"github.com/devantler-tech/khoist/internal/observed"
 	"regexp"
 	"strings"
 
@@ -70,8 +71,8 @@ func (p *ArangoDB) Observe(
 			Kind:    "ArangoDeployment",
 		},
 	)
-	if err := p.Reader.Get(
-		ctx,
+	if err := observed.Get(
+		ctx, p.Reader,
 		client.ObjectKey{Namespace: namespace, Name: ref.Name},
 		resource,
 	); err != nil {
@@ -109,8 +110,8 @@ func (p *ArangoDB) Observe(
 	}
 	secret := &metav1.PartialObjectMetadata{}
 	secret.SetGroupVersionKind(schema.GroupVersionKind{Version: "v1", Kind: "Secret"})
-	if err := p.Reader.Get(
-		ctx,
+	if err := observed.Get(
+		ctx, p.Reader,
 		client.ObjectKey{Namespace: namespace, Name: source.ConnectionSecretRef.Name},
 		secret,
 	); err != nil {

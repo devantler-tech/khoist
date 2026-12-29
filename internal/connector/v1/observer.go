@@ -3,6 +3,7 @@ package v1
 
 import (
 	"context"
+	"github.com/devantler-tech/khoist/internal/observed"
 	"strings"
 	"time"
 
@@ -94,8 +95,8 @@ func (d *Deployment) observe(
 	readContext, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	workload := &appsv1.Deployment{}
-	if err := d.Reader.Get(
-		readContext,
+	if err := observed.Get(
+		readContext, d.Reader,
 		client.ObjectKey{Namespace: namespace, Name: ref.Name},
 		workload,
 	); err != nil {
@@ -116,12 +117,6 @@ func (d *Deployment) observe(
 				"The Deployment could not be observed; check API availability and controller access.",
 			)
 		}
-	}
-	if readContext.Err() != nil {
-		return unavailable(
-			"ConnectorUnavailable",
-			"The Deployment could not be observed; check API availability and controller access.",
-		)
 	}
 	if workload.DeletionTimestamp != nil {
 		return unavailable(
