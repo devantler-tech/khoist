@@ -27,7 +27,10 @@ func run() error {
 	address := flag.String("listen-address", ":8080", "Address for the example data product.")
 	flag.Parse()
 	if flag.NArg() != 0 {
-		return fmt.Errorf("unsupported demo product arguments %q: use --listen-address to choose the port", flag.Args())
+		return fmt.Errorf(
+			"unsupported demo product arguments %q: use --listen-address to choose the port",
+			flag.Args(),
+		)
 	}
 	handler, err := demoproduct.NewHandlerWithOptions(demoproduct.HandlerOptions{
 		PublicBaseURL: os.Getenv("PUBLIC_BASE_URL"),
