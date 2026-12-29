@@ -219,6 +219,8 @@ func (r *DataProductReconciler) reconcile(
 	}
 	inputCtx, cancel := context.WithTimeout(ctx, productReadTimeout)
 	defer cancel()
+	// All selected outputs of one producer must exist in the same revision.
+	producers := make(map[client.ObjectKey]*datav1alpha1.DataProduct)
 	for _, input := range inputs {
 		namespace := input.ProductRef.Namespace
 		if namespace == "" {
@@ -234,32 +236,36 @@ func (r *DataProductReconciler) reconcile(
 			return result, r.updateStatusIfChanged(ctx, product, previousStatus)
 		}
 
-		dependency := &datav1alpha1.DataProduct{}
 		dependencyKey := client.ObjectKey{Name: input.ProductRef.Name, Namespace: namespace}
-		if err := readProduct(inputCtx, r.Client, dependencyKey, dependency); err != nil {
-			if apierrors.IsNotFound(err) {
+		dependency := producers[dependencyKey]
+		if dependency == nil {
+			dependency = &datav1alpha1.DataProduct{}
+			if err := readProduct(inputCtx, r.Client, dependencyKey, dependency); err != nil {
+				if apierrors.IsNotFound(err) {
+					setReadiness(
+						product,
+						metav1.ConditionFalse,
+						"DependencyNotFound",
+						fmt.Sprintf(
+							"Input %q references missing DataProduct %s/%s.",
+							input.Name,
+							namespace,
+							input.ProductRef.Name,
+						),
+					)
+
+					return result, r.updateStatusIfChanged(ctx, product, previousStatus)
+				}
+
 				setReadiness(
 					product,
 					metav1.ConditionFalse,
-					"DependencyNotFound",
-					fmt.Sprintf(
-						"Input %q references missing DataProduct %s/%s.",
-						input.Name,
-						namespace,
-						input.ProductRef.Name,
-					),
+					"DependencyUnavailable",
+					fmt.Sprintf("Input %q: %s", input.Name, apiFailureMessage(err)),
 				)
-
-				return result, r.updateStatusIfChanged(ctx, product, previousStatus)
+				return result, errors.Join(err, r.updateStatusIfChanged(ctx, product, previousStatus))
 			}
-
-			setReadiness(
-				product,
-				metav1.ConditionFalse,
-				"DependencyUnavailable",
-				fmt.Sprintf("Input %q: %s", input.Name, apiFailureMessage(err)),
-			)
-			return result, errors.Join(err, r.updateStatusIfChanged(ctx, product, previousStatus))
+			producers[dependencyKey] = dependency
 		}
 
 		if !producerReady(dependency) {

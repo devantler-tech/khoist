@@ -57,6 +57,9 @@ func (r *DataProductReconciler) checkContracts(
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	seen := make(map[string]bool)
+	// A probe has a single target. Reuse its observation within this pass so
+	// two generations observed across a rollout cannot certify different URLs.
+	targets := make(map[datav1alpha1.ConnectorResourceReference]string)
 	for _, check := range product.Spec.ContractChecks {
 		if seen[check.Output] {
 			return connectorv1.Observation{
@@ -78,12 +81,25 @@ func (r *DataProductReconciler) checkContracts(
 				Message: "Select an existing output with a contract URL.",
 			}
 		}
+		if previous, ok := targets[check.ResourceRef]; ok {
+			if previous != target {
+				return connectorv1.Observation{
+					Reason: "ContractChecksInvalid",
+					Message: fmt.Sprintf(
+						"Output %q needs a separate probe for its different contract URL.",
+						check.Output,
+					),
+				}
+			}
+			continue
+		}
 		observer := &connectorv1.Deployment{Reader: r.ConnectorReader}
 		observation := observer.ObserveContract(ctx, product.Namespace, check.ResourceRef, target)
 		if !observation.Ready {
 			observation.Message = fmt.Sprintf("Output %q: %s", check.Output, observation.Message)
 			return observation
 		}
+		targets[check.ResourceRef] = target
 	}
 	return connectorv1.Observation{
 		Ready:   true,

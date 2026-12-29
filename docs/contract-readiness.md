@@ -63,7 +63,9 @@ Grant the controller only this Deployment's `get` permission using the
 [scoped Role and RoleBinding](examples/contract-observer-rbac.yaml), replacing
 the controller ServiceAccount name/namespace and Deployment name for your install.
 Enablement itself adds no workload or Secret permissions. Up to eight distinct
-outputs can be checked, each with its own independently operated Deployment.
+outputs can be checked. Use a separate Deployment for each distinct contract URL.
+Outputs with the same URL can share a probe. The controller reads that probe
+once per reconciliation so a rollout cannot certify two targets at once.
 
 ## Binding and readiness
 
@@ -77,18 +79,34 @@ Deployment configuration and rollout catch up.
 The controller requires every desired replica to be updated, ready and available,
 with an observed generation equal to the current Deployment generation. A missing,
 deleting, scaled-to-zero, stale or partially rolled out Deployment fails closed.
-All checks share a five-second Kubernetes observation deadline and are polled
-every 30 seconds. Detection also includes kubelet readiness and Deployment status
+All checks share a five-second Kubernetes observation deadline. The default poll
+interval is 30 seconds. Set `OBSERVATION_INTERVAL` on the controller to a duration
+from `1s` to `30s`. Detection also includes kubelet readiness and Deployment status
 propagation, so 30 seconds is not an end-to-end availability guarantee.
 
 `ContractsReady` refreshes independently of connector, source and dependency
 failures. Any failed selected check prevents aggregate `Ready`, which the registry
-and downstream composed products consume. Stable reasons distinguish a disabled
-feature, missing output, invalid selection, access denial, missing probe,
-configuration mismatch, stale rollout and unhealthy probe. The condition reports
-the first failed selection; the probe's management endpoint gives the network
-failure reason. Removing all checks removes the condition. Deleting a product
-does not delete or adopt its probes. Registry descriptors omit private probe refs.
+and downstream composed products consume. The controller stops at the first
+failed selection. Fix it and check the next poll for another failure. Inspect
+the probe's management endpoint for network errors. Removing all checks removes
+the condition. Deleting a product leaves its probes alone. Registry descriptors
+omit private probe references.
+
+| `ContractsReady` reason | What to do |
+|---|---|
+| `ContractsReady` | All selected probes passed. Check other conditions if the product remains unready. |
+| `ContractFeatureDisabled` | Enable contract readiness in the controller and probes. |
+| `ContractChecksInvalid` | Select up to eight distinct outputs. Use a separate probe for each distinct URL. |
+| `ContractOutputNotFound` | Match an output name and set its `contractUrl`. |
+| `ContractProbeInvalid` | Name an `apps/v1` Deployment and omit the namespace. |
+| `ContractProbeConfigurationMismatch` | Check the literal HTTPS URL, enabled flag, command and HTTP readiness probe. |
+| `ContractProbeAccessDenied` | Grant the controller `get` on that Deployment in the product namespace. |
+| `ContractProbeNotFound` | Create the named probe or correct the reference. |
+| `ContractProbeDeleting` | Wait for a replacement or select another probe. |
+| `ContractProbeScaledToZero` | Scale the probe to at least one replica. |
+| `ContractProbeStatusStale` | Wait for the Deployment controller to observe the latest generation. |
+| `ContractProbeNotReady` | Inspect the rollout, ready replicas and probe metrics. |
+| `ContractProbeUnavailable` | Check the Kubernetes API, read deadline and returned Deployment name and namespace. |
 
 Operators own the probe image, workload and honest readiness reporting. Matching
 the configuration prevents stale/mistaken bindings; it is not attestation against
@@ -109,10 +127,18 @@ a 16 KiB response-header limit and a one MiB response-body limit. Response bytes
 are discarded and never copied to logs, status or metrics.
 
 `/healthz` reports process health. `/readyz` returns 200 with `ContractReachable`
-only for a complete, nonempty HTTP 200 response within those limits. Failures
-return 503 with `FeatureDisabled`, `ContractConfigurationInvalid`,
-`ContractUnavailable`, `ContractInvalidResponse`, `ContractProbeBusy`, or
-`ContractProbeCancelled`.
+only for a complete, nonempty HTTP 200 response within those limits. A
+`Content-Range` header or a non-identity encoding makes that response invalid.
+
+| HTTP 503 reason | What to do |
+|---|---|
+| `FeatureDisabled` | Enable the probe's readiness flag. |
+| `ContractConfigurationInvalid` | Correct the configured HTTPS URL and restart the probe with the new value. |
+| `ContractUnavailable` | Check the failure metrics for DNS, TLS, timeout, response status or interrupted transfer. |
+| `ContractInvalidResponse` | Serve one complete, nonempty document within the size limit and without compression. |
+| `ContractProbeBusy` | Let the current check finish before starting another. |
+| `ContractProbeCancelled` | Check the caller's timeout and try again. |
+
 Unsupported methods, query parameters and request bodies are rejected without
 fetching the contract. `/metrics` does not trigger a fetch and exposes:
 
