@@ -162,16 +162,24 @@ func TestHandlerAllowsSandboxedProductUIToReadPublicData(t *testing.T) {
 func TestHandlerRejectsUnsupportedMethods(t *testing.T) {
 	t.Parallel()
 
-	request := httptest.NewRequestWithContext(
-		t.Context(),
-		http.MethodPost,
-		"/api/observations",
-		nil,
-	)
-	response := httptest.NewRecorder()
-	demoproduct.NewHandler().ServeHTTP(response, request)
-
-	if response.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want %d", response.Code, http.StatusMethodNotAllowed)
+	handler := demoproduct.NewHandler()
+	for _, path := range []string{
+		"/api/observations", "/openapi.json", "/healthz",
+		"/ksail-releases/ui", "/ksail-releases/openapi.json", "/ksail-releases/assets/product.js",
+	} {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+			for _, step := range []struct {
+				method string
+				status int
+			}{{http.MethodPost, 405}, {http.MethodGet, 200}} {
+				req := httptest.NewRequestWithContext(t.Context(), step.method, path, nil)
+				response := httptest.NewRecorder()
+				handler.ServeHTTP(response, req)
+				if response.Code != step.status {
+					t.Errorf("%s returned %d, want %d", step.method, response.Code, step.status)
+				}
+			}
+		})
 	}
 }
