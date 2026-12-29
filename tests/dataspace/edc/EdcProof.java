@@ -258,7 +258,7 @@ public final class EdcProof {
         URI endpoint = peer.pull();
         var reader = denials("data", DATA, endpoint, null, id, 403, 403);
         exchange(endpoint, null, reader, "urn:example:wrong", "/data/wrong-agreement", 403);
-        var bytes = exchange(endpoint, null, reader, id, null, 200);
+        var bytes = exchange(endpoint, null, reader, id, "/data/read", 200);
         require(bytes.length == 41 && REFERENCE.equals(EdcImport.sha256(bytes)));
         peer.complete();
         require(peer.finalized() && peer.completed());
