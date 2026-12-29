@@ -1,71 +1,90 @@
 ---
 title: Try a data product
-description: Query the Harbour example and validate a declaration without a cluster.
+description: Query two sample observations, then publish the API in a temporary local registry.
 ---
 
-This tutorial uses Harbour observations: two fixed, synthetic measurements.
-You will run its API, read the records and validate a product description.
-The example does not connect to a real harbour sensor.
+Harbour serves two synthetic measurements. First, query the API and check a
+declaration. Then publish the product on your machine and query it by name.
 
 ## Before you start
 
-Install Git, curl and Go at the version declared in the
-[repository's go.mod](https://github.com/devantler-tech/khoist/blob/main/go.mod)
-or newer. The first build downloads Go dependencies.
+Install [Git](https://git-scm.com/downloads), [curl](https://curl.se/download.html)
+and [Go](https://go.dev/doc/install) at the version in
+[go.mod](https://github.com/devantler-tech/khoist/blob/main/go.mod) or newer.
+The first build downloads Go dependencies. You need no existing cluster or account.
+
+The publication step runs on Linux (amd64 or arm64). It also uses Bash, sed,
+tar, gzip and sha256sum. You can run the earlier steps on other systems.
 
 ## Run the example API
 
-In a terminal:
+In a terminal, run
 
 ```bash
 git clone https://github.com/devantler-tech/khoist.git
 cd khoist
-go run ./cmd/demo-product --listen-address 127.0.0.1:8080
+go run ./cmd/demo-product --listen-address 127.0.0.1:18080
 ```
 
-Keep this terminal open. The loopback address limits the example to your machine.
-If port 8080 is occupied, choose another port and update the requests below.
+Wait for `starting demo data product`. Keep this terminal open.
+The loopback address limits the example to your machine.
+If port 18080 is occupied, choose another port and update the requests below.
 
 ## Read the observations
 
-In a second terminal:
+In a second terminal, run
 
 ```bash
-curl --fail http://127.0.0.1:8080/api/observations
+curl --fail http://127.0.0.1:18080/api/observations
 ```
 
 The response has an `items` array with stations `nordhavn` and `refshaleoen`.
-Nordhavn has temperature `16.8` and salinity `14.2`. These values are examples.
+Nordhavn has temperature `16.8` and salinity `14.2`.
 
-Request one station:
+Request one station and read the API contract.
 
 ```bash
-curl --fail 'http://127.0.0.1:8080/api/observations?station=nordhavn'
-curl --fail http://127.0.0.1:8080/openapi.json
+curl --fail 'http://127.0.0.1:18080/api/observations?station=nordhavn'
+curl --fail http://127.0.0.1:18080/openapi.json
 ```
 
-The first response contains only Nordhavn. The second is the API contract.
-Consumer applications use this API and own their presentation. The example exposes
-no Harbour presentation page or product-session protocol.
+The first response contains only Nordhavn. The second describes the
+`/api/observations` operation.
 
 ## Check a product declaration
 
-From the cloned repository in the second terminal:
+Return to the first terminal. Press `Ctrl+C` to stop the HTTP server.
+Stay in the `khoist` directory and run
 
 ```bash
-PUBLISHER_PREFLIGHT_ENABLED=true go run ./cmd/product-check \
-  --file website/public/examples/harbour-product.yaml
+PUBLISHER_PREFLIGHT_ENABLED=true go run ./cmd/product-check --file website/public/examples/harbour-product.yaml
 ```
 
-Expect `Validated 1 product(s)`. This checks the declaration, including its
-placeholder HTTPS URLs. It does not request those URLs, publish the product or
-establish live readiness.
+Expect `Validated 1 product(s)`. The checker reads the declaration offline.
+Its example URLs are placeholders. Nothing has been published yet.
 
-## Stop and continue
+## Publish and query locally
 
-Press `Ctrl+C` in the API terminal. The example writes no application data.
-Go retains its dependency and build caches.
+Keep port 18982 free for the registry. In the same terminal, run
 
-You have exercised a product API and checked its metadata. Next,
-[publish an independently running API](/guides/publish-an-api/) or
-[install the controller](/start/installation/) to make descriptions discoverable.
+```bash
+bash scripts/quickstart.sh
+```
+
+The script downloads and checks kubectl, the Kubernetes API server and etcd.
+It starts a temporary control plane, the KHoist controller with discovery enabled
+and an HTTPS copy of Harbour. It leaves your Kubernetes contexts alone.
+
+The script fills in the local URLs in a copy of the declaration, checks it
+and applies it in the `products` namespace. It waits for `Ready`. The consumer
+reads the `observations` output from the registry and checks its address against
+the server the script started. It then asks that server for Nordhavn.
+
+Look for `Published products/harbour-observations` and the same Nordhavn record.
+Open the registry at `http://127.0.0.1:18982` to inspect the product.
+At the station prompt, type `refshaleoen` and press Enter. You should get just
+that station. Press Enter on an empty line to stop the processes and remove
+the temporary files. Go keeps its build and dependency caches.
+
+To keep a product available to others, [install the controller](/start/installation/)
+and [publish an API you operate](/guides/publish-an-api/).

@@ -35,17 +35,17 @@ KHoist is evolving. Its Kubernetes API is `v1alpha1` and can still change.
 
 The repository includes an example data product, *Harbour observations*, that serves two made-up
 measurements and the description of its API. You need Git, `curl`, and Go at the version in
-[`go.mod`](go.mod) or newer. This part shows what a product publishes; it does not start the
-controller or the registry.
+[`go.mod`](go.mod) or newer. Start with the API. You can publish it locally
+after you check the declaration.
 
 ```bash
 git clone https://github.com/devantler-tech/khoist.git
 cd khoist
-go run ./cmd/demo-product --listen-address 127.0.0.1:8080
+go run ./cmd/demo-product --listen-address 127.0.0.1:18080
 ```
 
-The first run downloads the Go dependencies and can take a few minutes. If the command exits with an
-error, port 8080 is probably in use: choose another port, and use it below as well.
+The first run downloads Go dependencies. Wait for `starting demo data product`.
+If the error says port 18080 is in use, choose another port and use it below as well.
 
 Keep `--listen-address 127.0.0.1`: without it, the example answers on every network your machine is
 connected to.
@@ -53,14 +53,14 @@ connected to.
 In a second terminal, ask the example for one station's data:
 
 ```bash
-curl "http://127.0.0.1:8080/api/observations?station=nordhavn"
+curl "http://127.0.0.1:18080/api/observations?station=nordhavn"
 ```
 
 ```json
 {"items":[{"station":"nordhavn","temperatureCelsius":16.8,"salinityPsu":14.2,"observedAt":"2026-08-29T12:00:00Z"}]}
 ```
 
-The API description that other tools read is at `http://127.0.0.1:8080/openapi.json`. Press `Ctrl+C`
+The API description that other tools read is at `http://127.0.0.1:18080/openapi.json`. Press `Ctrl+C`
 in the first terminal to stop the example.
 
 ### Check a product description
@@ -81,6 +81,12 @@ Required operational features: composition
 A pass says that the descriptions are well formed and fit together, not that the products are running
 or reachable. The [publisher guide](docs/publisher-preflight.md) covers the released command,
 namespace selection and exit codes.
+
+### Publish and query locally
+
+On Linux (amd64 or arm64), follow the [local publication guide](https://khoist.devantler.tech/start/quickstart/#publish-and-query-locally).
+Run `bash scripts/quickstart.sh` from the checkout. It starts a temporary Kubernetes API server,
+registers an HTTPS copy of Harbour and queries Nordhavn. Press Enter at the prompt to clean up.
 
 ## Data product contract
 
@@ -104,8 +110,8 @@ spec:
       mediaType: application/json
 ```
 
-To check this example with the command above, save it as a file and add `--namespace products`: it does
-not name a namespace itself.
+Save this example as `product.yaml`. In the [checker command](#check-a-product-description),
+use `--file product.yaml --namespace products`. The file omits the namespace.
 
 Another product composes this output without copying its data:
 
@@ -160,15 +166,15 @@ Then open the registry on your own machine at `http://127.0.0.1:8081`:
 kubectl --namespace data-product-system port-forward service/data-product-controller 8081:80
 ```
 
-The registry starts empty. In a second terminal, add an example product, then select **Refresh products**:
+Keep the port-forward open. In a second terminal, run `kubectl create namespace products` if needed.
+Then add an example product and select **Refresh products**.
 
 ```bash
-kubectl create namespace products
 kubectl apply -f https://khoist.devantler.tech/examples/harbour-product.yaml
 ```
 
-*Harbour observations* now appears with its owner, version and API links. Those links are placeholders
-and do not open. Remove the example with
+*Harbour observations* appears with its owner, version and API links. Those links are placeholders
+and do not open. Press `Ctrl+C` in the first terminal. Remove the example with
 `kubectl --namespace products delete dataproduct harbour-observations`, then
 [publish your own API](https://khoist.devantler.tech/guides/publish-an-api/).
 

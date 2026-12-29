@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Publish only to our own Kubernetes API server. No nodes or shared kubeconfig.
+set -euo pipefail
+
+case "$(go env GOOS)/$(go env GOARCH)" in
+linux/amd64)
+	server_sha=999e4874de50139f40929d6a9f4844efc66ad09647dc0e84031daca4711f12b6
+	client_sha=a2e984a18a0c063279d692533031c1eff93a262afcc0afdc517375432d060989
+	etcd_sha=887afaa4a99f22d802ccdfbe65730a5e79aa5c9ce2c8799c67e9d804c50ecedb
+	;;
+linux/arm64)
+	server_sha=1aed32db5585e85950560f8fdb09f4dfe6e5f3bcf81f0996f24ce4869cfcd7b8
+	client_sha=58f82f9fe796c375c5c4b8439850b0f3f4d401a52434052f2df46035a8789e25
+	etcd_sha=8a15f5427c111ff4692753682374970fb68878401d946c2c28bdad6857db652f
+	;;
+*)
+	echo 'Run the publication example on Linux (amd64 or arm64).' >&2
+	exit 1
+	;;
+esac
+
+dir=$(mktemp -d)
+dir=$(cd "$dir" && pwd)
+cleanup() {
+	local status=$?
+	if [[ -n ${controller:-} ]]; then
+		kill "$controller" 2>/dev/null || true
+		wait "$controller" || true
+		if ((status != 0)); then cat "$dir/controller.log" >&2; fi
+	fi
+	if [[ -n ${helper:-} ]]; then
+		kill "$helper" 2>/dev/null || true
+		wait "$helper" || status=1
+	fi
+	rm -rf -- "$dir"
+	exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+download() {
+	curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+		--max-time 180 --retry 3 "$1" -o "$dir/$2"
+	printf '%s  %s\n' "$3" "$dir/$2" | sha256sum --check
+}
+
+echo 'Downloading and checking the local Kubernetes tools…'
+platform=linux/$(go env GOARCH)
+kubernetes=https://dl.k8s.io/release/v1.35.0/bin/$platform
+download "$kubernetes/kube-apiserver" kube-apiserver "$server_sha"
+download "$kubernetes/kubectl" kubectl "$client_sha"
+archive=etcd-v3.6.6-linux-$(go env GOARCH)
+download "https://storage.googleapis.com/etcd/v3.6.6/$archive.tar.gz" etcd.tar.gz "$etcd_sha"
+tar -xzf "$dir/etcd.tar.gz" -C "$dir" --strip-components=1 "$archive/etcd"
+chmod +x "$dir/kube-apiserver" "$dir/kubectl"
+
+echo 'Building the controller, demo and consumer…'
+go build -o "$dir/" . ./examples/quickstart ./examples/api-consumer ./cmd/product-check
+(cd "$dir" && exec ./quickstart) &
+helper=$!
+for ((i = 0; i < 180; i++)); do
+	[[ -s $dir/state/url ]] && break
+	kill -0 "$helper" || exit 1
+	sleep 1
+done
+if [[ ! -s $dir/state/url ]]; then
+	echo 'Timed out waiting for the local API server.' >&2
+	exit 1
+fi
+
+export KUBECONFIG="$dir/state/config"
+base=$(<"$dir/state/url")
+sed -e "s|https://api.example.com/observations|$base/api/observations|" \
+	-e "s|https://api.example.com/openapi.json|$base/openapi.json|" \
+	-e "s|https://products.example.com/harbour|$base/harbour|" \
+	website/public/examples/harbour-product.yaml >"$dir/product.yaml"
+PUBLISHER_PREFLIGHT_ENABLED=true "$dir/product-check" --file "$dir/product.yaml"
+
+"$dir/kubectl" apply -f config/crd/bases
+"$dir/kubectl" wait --for=condition=Established crd/dataproducts.data.devantler.tech --timeout=60s
+registry=127.0.0.1:18982
+REGISTRY_DISCOVERY_ENABLED=true "$dir/khoist" --kubeconfig "$KUBECONFIG" \
+	--registry-bind-address "$registry" --metrics-bind-address 0 --health-probe-bind-address 0 \
+	>"$dir/controller.log" 2>&1 &
+controller=$!
+"$dir/kubectl" create namespace products
+"$dir/kubectl" apply -f "$dir/product.yaml"
+"$dir/kubectl" -n products wait --for=condition=Ready dataproduct/harbour-observations --timeout=60s
+kill -0 "$controller"
+curl --fail --silent --show-error --max-time 10 --max-filesize 65536 --noproxy '*' \
+	"http://$registry/api/v2/products/products/harbour-observations" >"$dir/descriptor.json"
+
+# Trust only the endpoint we started. The descriptor must match it.
+query() {
+	SSL_CERT_FILE="$dir/state/ca.crt" "$dir/api-consumer" --descriptor "$dir/descriptor.json" \
+		--output observations --approved-endpoint "$base/api/observations" --station "$1"
+}
+echo "Published products/harbour-observations. Open http://$registry while this runs."
+query nordhavn
+while read -r -p 'Station (nordhavn or refshaleoen, Enter to quit): ' station && [[ -n $station ]]; do
+	query "$station"
+done

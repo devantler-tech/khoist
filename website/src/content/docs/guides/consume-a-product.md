@@ -46,8 +46,9 @@ go run ./examples/api-consumer \
 ```
 
 Replace the endpoint with your approved published Harbour service. This example
-sends no credentials and rejects redirects. It requires HTTPS, so the local HTTP
-demo in the quickstart is not an accepted endpoint.
+sends no credentials and rejects redirects. It requires HTTPS. The first HTTP
+demo cannot serve this consumer. The [local publication step](/start/quickstart/#publish-and-query-locally)
+starts an HTTPS server and runs this consumer for you.
 
 To exercise it without an existing deployment:
 

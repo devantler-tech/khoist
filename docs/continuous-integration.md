@@ -1,5 +1,10 @@
 # CI coverage
 
+The separate [First data product workflow](../.github/workflows/quickstart.yaml)
+runs the [quickstart](../website/src/content/docs/start/quickstart.md) on `main`,
+pull requests and merge groups. It uses the tested revision, publishes Harbour
+to a temporary registry and checks both station queries. It reports its own result.
+
 Pull requests that modify only the 23 reviewed, existing browser test files can
 use the browser profile. The classifier runs from the event's exact base commit
 in a separate checkout and examines the exact tested Git tree. Both commits must

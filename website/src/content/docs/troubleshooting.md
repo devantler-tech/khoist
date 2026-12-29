@@ -34,7 +34,7 @@ Never copy Secret values into an issue or product resource.
 Call the approved product endpoint from the actual consumer's environment.
 Check its contract, authentication, network policy and availability with the product owner.
 The registry does not proxy that request or supply credentials.
-The local quickstart uses HTTP; the independent published Harbour consumer requires HTTPS.
+The first quickstart server uses HTTP. The publication step starts a separate HTTPS server for the Harbour consumer.
 
 ## Discovery returns unavailable
 
