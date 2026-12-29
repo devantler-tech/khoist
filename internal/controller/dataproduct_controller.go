@@ -17,8 +17,10 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/util/workqueue"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -116,10 +118,19 @@ func (r *DataProductReconciler) requestsForDependency(
 // SetupWithManager registers the product and dependency event watches.
 func (r *DataProductReconciler) SetupWithManager(manager ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(manager).
+		WithOptions(controller.Options{RateLimiter: r.retryLimiter()}).
 		For(&datav1alpha1.DataProduct{}).
 		Watches(&datav1alpha1.DataProduct{}, handler.EnqueueRequestsFromMapFunc(r.requestsForDependency)).
 		Named("data-product").
 		Complete(r)
+}
+
+// Bound the burst of fast retries after a failed API operation. The queue
+// forgets the failure count on success. A long outage must still self-heal.
+func (r *DataProductReconciler) retryLimiter() workqueue.TypedRateLimiter[ctrl.Request] {
+	return workqueue.NewTypedItemExponentialFailureRateLimiter[ctrl.Request](
+		250*time.Millisecond, r.observationInterval(),
+	)
 }
 
 // +kubebuilder:rbac:groups=data.devantler.tech,resources=dataproducts,verbs=get;list;watch
@@ -148,7 +159,9 @@ func (r *DataProductReconciler) Reconcile(
 		product.Status.Conditions,
 		datav1alpha1.ConditionCompositionReady,
 	)
-	if composition != nil {
+	// A producer event can be lost when listing consumers fails. Plain
+	// references need the same safety poll as versioned compositions.
+	if len(product.Spec.Inputs) != 0 {
 		result.RequeueAfter = r.observationInterval()
 	}
 	if compositionError != nil {
