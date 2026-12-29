@@ -40,16 +40,18 @@ See [check declarations](/guides/check-declarations/) for reports and exit codes
 
 ## Publish to Kubernetes
 
-With the controller installed and your intended context selected:
+Select the cluster where you installed the controller. If the `products` namespace
+does not exist, run `kubectl create namespace products`. The installation example
+leaves this namespace in place.
+
+Apply the file and inspect the product. Use your product name in the lookup.
 
 ```bash
-kubectl create namespace products
 kubectl apply -f product.yaml
-kubectl --namespace products get dataproduct harbour-observations
+kubectl --namespace products get dataproduct harbour-observations -o yaml
 ```
 
-Create the namespace only if it does not already exist. Adjust the lookup to your
-chosen product name. Inspect the resource's conditions and its registry entry.
+Check `status.conditions` and the registry entry.
 
 Without an independent connector or contract observer, readiness is a metadata
 observation. It does not mean KHoist queried the service successfully.

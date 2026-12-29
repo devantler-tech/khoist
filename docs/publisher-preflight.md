@@ -153,8 +153,8 @@ operational requirements and a static dependency plan. The default remains v1.
 
 ```bash
 PUBLISHER_PREFLIGHT_ENABLED=true go run ./cmd/product-check \
-  --file producer.yaml --file consumer.yaml --report-version v2 --format json \
-  > report.json
+  --file docs/examples/composition.yaml --file docs/examples/composed-product.yaml \
+  --report-version v2 --format json > report.json
 go run docs/examples/preflight-client/main.go report.json
 ```
 

@@ -12,7 +12,9 @@ host port. This exercises the chart's external-source CIDR rule.
 CIDR matches by default. The suite uses that default.
 
 Run it on a machine with Docker (including Buildx), KSail 7.182.6, kubectl,
-Helm 3.13 or newer within major version 3, Cosign, GNU timeout, jq, yq, and OpenSSL:
+Helm 3.13 or newer within major version 3, Cosign, GNU timeout, jq, yq and OpenSSL.
+The full run and the lifecycle suite also need curl, tar, sha256sum and Go.
+Use the version in [go.mod](../go.mod).
 
 ```bash
 bash tests/source/run.sh

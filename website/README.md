@@ -5,7 +5,7 @@ Pages live in `src/content/docs/`; downloadable examples live in `public/example
 
 ## Preview and validate
 
-Use Node.js 24 or newer:
+From the repository root, use Node.js 24 or newer and the Go version in [go.mod](../go.mod).
 
 ```bash
 npm ci --prefix website
@@ -29,7 +29,7 @@ PUBLISHER_PREFLIGHT_ENABLED=true go run ./cmd/product-check \
   --file website/public/examples/harbour-product.yaml
 ```
 
-Run the repository's link checker after building:
+Install [lychee](https://lychee.cli.rs/installation/) to check links. After building, run
 
 ```bash
 bash scripts/documentation-links.sh website/src/content/docs website/public/robots.txt

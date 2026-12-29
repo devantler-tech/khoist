@@ -60,7 +60,8 @@ driver out of the controller and every other package. The hosted job has an abso
 33-minute assertion budget and a separate three-minute cleanup allowance, within a 40-minute limit.
 It removes only its own disposable cluster and does not upload database records or credentials.
 
-Run with Docker, verified KSail, Cosign, kubectl, Helm, yq, jq, OpenSSL and Go available:
+Install Docker, verified KSail, Cosign, kubectl, Helm, yq, jq, curl, sha256sum, GNU timeout,
+OpenSSL and Go.
 
 ```bash
 bash tests/provider/postgres.sh

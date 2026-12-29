@@ -65,8 +65,8 @@ go test -race -count=1 ./...
 go vet ./...
 ```
 
-Cluster execution requires amd64, Docker, KSail, kubectl, Helm, jq, yq, OpenSSL, GNU timeout, curl
-and Cosign. The local unit suite does not establish operator behavior. Current-head hosted
+Cluster execution requires amd64, Docker, KSail, kubectl, Helm, jq, yq, OpenSSL, GNU timeout,
+curl, sha256sum and Cosign. The local unit suite does not establish operator behavior. Current-head hosted
 acceptance must pass before merge. Single mode has no high availability; Kind development
 evidence does not certify a production distribution, backup policy or Community license use.
 Production rollout remains tracked separately in

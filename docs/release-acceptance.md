@@ -14,16 +14,20 @@ A failed verification never retries another profile. Choose the profile of the t
 release, rather than inferring it from the repository's current name or a redirect.
 Tags up to v6.0.1 were published with the `data-product-controller` profile; v6.0.2, the first
 release after the rename, and later tags use `khoist`.
-The shared image publisher commit remains independently supplied.
 
-The publisher catalogue is independent of that artifact profile. Omit
-`--publisher-repository` (or select `devantler-tech/actions`) for historical
-publications. For a tag signed by the maintained catalogue, explicitly supply
-`--publisher-repository devantler-tech/.github` and its reviewed full
-`--publisher-sha`. Unknown, empty or repeated repository selections fail before
-external access, and verification never falls back to the other signer. Maintained
-receipts also record `publisherRepository`; the default historical receipt shape
-is unchanged. Never infer the publisher from the current repository name.
+Check the `publish` job in `.github/workflows/cd.yaml` **at the release tag**.
+
+- If it signs directly in KHoist, use `--profile khoist` and
+  `--publisher-repository devantler-tech/khoist`. Set `--publisher-sha` and
+  `--source-sha` to the same full release commit. The action revision is a different value.
+- If it calls a shared `publish-app.yaml` workflow, set `--publisher-sha` to the
+  full workflow commit after `@`. Use `--publisher-repository devantler-tech/.github`
+  or `--publisher-repository devantler-tech/actions` to match that workflow.
+
+The verifier defaults to `devantler-tech/actions`, as in the historical example below.
+It rejects unknown, empty or repeated publisher selections before external access.
+It never retries a different signer. Receipts for the other two publishers also
+record `publisherRepository`.
 
 ```bash
 bash scripts/verify-release-artifacts.sh \

@@ -42,21 +42,22 @@ kubectl --namespace data-product-system port-forward \
 
 Open `http://127.0.0.1:8081`. A successful port-forward and page response establish
 that you can reach the registry; they do not establish the health of any product API.
-Stop the port-forward with `Ctrl+C`.
+Keep this terminal open while you add the product.
 
 ## Add a first product
 
-The registry starts empty. In a second terminal, add an example product, then select **Refresh products**:
+In a second terminal, run `kubectl create namespace products` if the namespace
+does not exist. Then add the example product.
 
 ```bash
-kubectl create namespace products
 kubectl apply -f https://khoist.devantler.tech/examples/harbour-product.yaml
 ```
 
-*Harbour observations* now appears with its owner, version and API links. Those links are placeholders
-and do not open. Remove the example with
-`kubectl --namespace products delete dataproduct harbour-observations`, then
-[publish your own API](/guides/publish-an-api/).
+Select **Refresh products** in the registry. *Harbour observations* appears with
+its owner, version and API links. The links are placeholders.
+Remove the example with `kubectl --namespace products delete dataproduct harbour-observations`.
+Stop the port-forward with `Ctrl+C` in the first terminal.
+You can now [publish your own API](/guides/publish-an-api/).
 
 ## Choose and verify a release
 
