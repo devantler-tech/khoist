@@ -151,6 +151,19 @@ func (r *DataProductReconciler) Reconcile(
 	}
 	previousStatus := product.DeepCopy().Status
 	result := ctrl.Result{}
+	if !product.DeletionTimestamp.IsZero() {
+		// A finalizer can keep this object visible. Withdraw our previous
+		// observations without touching its independently owned resources.
+		product.Status.Inputs = nil
+		for _, kind := range []string{
+			datav1alpha1.ConditionSourceReady, datav1alpha1.ConditionConnectorReady,
+			datav1alpha1.ConditionContractsReady, datav1alpha1.ConditionCompositionReady,
+		} {
+			meta.RemoveStatusCondition(&product.Status.Conditions, kind)
+		}
+		setReadiness(product, metav1.ConditionFalse, "ProductDeleting", "This product is being deleted.")
+		return result, r.updateStatusIfChanged(ctx, product, previousStatus)
+	}
 	r.observeConnector(ctx, product)
 	r.observeContracts(ctx, product)
 	sourceObservation := r.observeSource(ctx, product)
@@ -394,7 +407,7 @@ func (r *DataProductReconciler) updateStatusIfChanged(
 		return nil
 	}
 
-	return r.Status().Update(ctx, product)
+	return client.IgnoreNotFound(r.Status().Update(ctx, product))
 }
 
 func hasOutput(product *datav1alpha1.DataProduct, outputName string) bool {
