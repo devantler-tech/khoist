@@ -77,7 +77,7 @@ func NewHandlerWithOptions(reader client.Reader, options HandlerOptions) http.Ha
 	mux.HandleFunc("GET /", server.registryUI)
 	mux.HandleFunc("GET /assets/{asset}", server.registryAsset)
 
-	return compressRegistry(mux)
+	return compressRegistry(mux, options.DiscoveryEnabled)
 }
 
 // workspaceConfig advertises metadata capabilities, never product presentation grants.

@@ -2,6 +2,7 @@ package registry
 
 import (
 	"compress/gzip"
+	"context"
 	"io"
 	"net/http"
 	"strconv"
@@ -11,12 +12,17 @@ import (
 
 // The registry serves bounded, pre-validated documents. Negotiate compression
 // after those bounds are checked and leave small replies and failures alone.
-func compressRegistry(next http.Handler) http.HandlerFunc {
+// It belongs to discovery: with that gate off, every reply is as before.
+func compressRegistry(next http.Handler, enabled func(context.Context) bool) http.HandlerFunc {
 	writers := &sync.Pool{New: func() any {
 		w, _ := gzip.NewWriterLevel(io.Discard, gzip.BestSpeed)
 		return w
 	}}
 	return func(w http.ResponseWriter, r *http.Request) {
+		if enabled == nil || !enabled(r.Context()) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		w.Header().Add("Vary", "Accept-Encoding")
 		if r.Method != http.MethodGet || !acceptsGzip(r.Header.Values("Accept-Encoding")) {
 			next.ServeHTTP(w, r)
