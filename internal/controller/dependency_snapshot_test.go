@@ -17,7 +17,7 @@ import (
 func TestProducerSnapshotBoundaries(t *testing.T) {
 	t.Parallel()
 	for _, graph := range []bool{false, true} {
-		for _, fault := range []string{"late response"} {
+		for _, fault := range []string{"wrong name", "wrong namespace", "late response"} {
 			t.Run(
 				map[bool]string{false: "plain", true: "composition"}[graph]+"/"+fault,
 				func(t *testing.T) {
