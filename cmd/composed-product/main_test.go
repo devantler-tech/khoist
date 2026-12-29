@@ -1,9 +1,17 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
+
+func TestMainReturnsAfterHelp(t *testing.T) {
+	args := os.Args
+	t.Cleanup(func() { os.Args = args })
+	os.Args = []string{"composed-product", "-h"}
+	main()
+}
 
 // TestRefusesToStartWithoutItsConfiguration reports a broken deployment at start instead of on first use.
 func TestRefusesToStartWithoutItsConfiguration(t *testing.T) {

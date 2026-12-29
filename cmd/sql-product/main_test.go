@@ -19,6 +19,14 @@ import (
 	"time"
 )
 
+func TestMainReturnsAfterHelp(t *testing.T) {
+	originalArgs := os.Args
+	t.Cleanup(func() { os.Args = originalArgs })
+	os.Args = []string{"sql-product", "-h"}
+
+	main()
+}
+
 // certificate writes a self-signed pair and returns a pool that trusts only it.
 func certificate(t *testing.T, directory string, serial int64) *x509.CertPool {
 	t.Helper()
