@@ -132,15 +132,15 @@ When readiness fails, check `http_source_requests_total` for `operation="query"`
 `operation="probe"`. Each source attempt increments one result. A scrape shows the
 count, readiness and observation time together.
 
-| Result | What to check |
-|---|---|
-| `success` | The latest access returned complete JSON. |
-| `disabled` | Check the release flag. |
-| `configuration_error` | Check the mounted file, endpoint and token format. |
-| `upstream_error` | Check TLS, source permissions, response status and interrupted or slow transfers. |
-| `invalid_response` | Check the response headers, JSON and size limit. |
-| `busy` | Reduce concurrency or wait for a free slot. |
-| `cancelled` | Check the caller's deadline. |
+| Result                | What to check                                                                     |
+|-----------------------|-----------------------------------------------------------------------------------|
+| `success`             | The latest access returned complete JSON.                                         |
+| `disabled`            | Check the release flag.                                                           |
+| `configuration_error` | Check the mounted file, endpoint and token format.                                |
+| `upstream_error`      | Check TLS, source permissions, response status and interrupted or slow transfers. |
+| `invalid_response`    | Check the response headers, JSON and size limit.                                  |
+| `busy`                | Reduce concurrency or wait for a free slot.                                       |
+| `cancelled`           | Check the caller's deadline.                                                      |
 
 `http_source_ready` is zero before the first observation and otherwise reflects the most recently
 completed access or configuration check. Saturation and caller cancellation preserve that

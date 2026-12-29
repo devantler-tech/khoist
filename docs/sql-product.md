@@ -29,16 +29,16 @@ than GET gives `405`. Check the workload log for a fixed reason. It includes a c
 recognized PostgreSQL failures and omits the server message. An unknown code gives
 `PostgreSQL rejected the read`.
 
-| Reason or code | What to check |
-|---|---|
-| Credentials or CA unavailable | Check that each mounted path resolves to a readable, regular file. |
-| Connection failed, `57P01` or `57P03` | Check the database, network and certificate. Wait for startup to finish. |
-| `28P01` or `28000` | Check the reader role and rotate the mounted password to match it. |
-| `42501` | Restore read access to the schema and table. |
-| `3D000`, `42P01`, `42703` or `42883` | Check the database name, table, column names and text types. |
-| `53100` or `53300` | Restore free disk space or connection capacity. |
-| Timeout or `57014` | Check locks and query duration. PostgreSQL can cancel a statement after four seconds. |
-| `25006` | Check whether a view requires writes. A read-only database can serve the fixed SELECT. |
+| Reason or code                        | What to check                                                                          |
+|---------------------------------------|----------------------------------------------------------------------------------------|
+| Credentials or CA unavailable         | Check that each mounted path resolves to a readable, regular file.                     |
+| Connection failed, `57P01` or `57P03` | Check the database, network and certificate. Wait for startup to finish.               |
+| `28P01` or `28000`                    | Check the reader role and rotate the mounted password to match it.                     |
+| `42501`                               | Restore read access to the schema and table.                                           |
+| `3D000`, `42P01`, `42703` or `42883`  | Check the database name, table, column names and text types.                           |
+| `53100` or `53300`                    | Restore free disk space or connection capacity.                                        |
+| Timeout or `57014`                    | Check locks and query duration. PostgreSQL can cancel a statement after four seconds.  |
+| `25006`                               | Check whether a view requires writes. A read-only database can serve the fixed SELECT. |
 
 Each request has five seconds, including the wait for one of four read slots.
 The next request reads the files again and starts a fresh connection. There is no
