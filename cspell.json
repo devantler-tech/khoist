@@ -330,6 +330,7 @@
     "pids",
     "pipefail",
     "piprate",
+    "plpgsql",
     "pmezard",
     "pquerna",
     "printcolumn",

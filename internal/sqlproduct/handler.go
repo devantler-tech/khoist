@@ -122,7 +122,7 @@ func reason(err error) string {
 	var connection *pgconn.ConnectError
 	switch {
 	case errors.As(err, &failure):
-		return "PostgreSQL rejected the read with code " + failure.Code
+		return databaseReason(failure.Code)
 	case errors.Is(err, context.DeadlineExceeded):
 		return "the read timed out"
 	case errors.Is(err, context.Canceled):
@@ -131,6 +131,41 @@ func reason(err error) string {
 		return "the database connection failed"
 	default:
 		return "the rows could not be read; check that the table and its columns match the contract"
+	}
+}
+
+// Only known SQLSTATEs have a public diagnostic. Even a server's code field
+// can contain arbitrary text, so never copy it into a log.
+func databaseReason(code string) string {
+	switch code {
+	case "28P01":
+		return "PostgreSQL rejected the password (28P01)"
+	case "28000":
+		return "PostgreSQL refused the login (28000)"
+	case "3D000":
+		return "the database does not exist (3D000)"
+	case "42501":
+		return "the reader lacks permission (42501)"
+	case "42P01":
+		return "the published table is missing (42P01)"
+	case "42703":
+		return "a published column is missing (42703)"
+	case "42883":
+		return "check the published column types (42883)"
+	case "25006":
+		return "the query needs an operation forbidden in a read-only transaction (25006)"
+	case "53100":
+		return "PostgreSQL reports a disk full error (53100)"
+	case "53300":
+		return "PostgreSQL has too many connections (53300)"
+	case "57014":
+		return "PostgreSQL cancelled the query (57014)"
+	case "57P01":
+		return "PostgreSQL is shutting down (57P01)"
+	case "57P03":
+		return "PostgreSQL is not accepting connections (57P03)"
+	default:
+		return "PostgreSQL rejected the read"
 	}
 }
 

@@ -25,8 +25,24 @@ those limits gives `503`, never a shortened answer. To publish another table, cr
 name and these columns.
 
 Every failed read gives callers the same `503` text. Query parameters give `400`, and any method other
-than GET gives `405`. The workload's log states the reason, such as a
-PostgreSQL error code, without rows, user names or host names.
+than GET gives `405`. Check the workload log for a fixed reason. It includes a code for
+recognized PostgreSQL failures and omits the server message. An unknown code gives
+`PostgreSQL rejected the read`.
+
+| Reason or code | What to check |
+|---|---|
+| Credentials or CA unavailable | Check that the projected files are present and readable. |
+| Connection failed, `57P01` or `57P03` | Check the database, network and certificate. Wait for startup to finish. |
+| `28P01` or `28000` | Check the reader role and rotate the mounted password to match it. |
+| `42501` | Restore read access to the schema and table. |
+| `3D000`, `42P01`, `42703` or `42883` | Check the database name, table, column names and text types. |
+| `53100` or `53300` | Restore free disk space or connection capacity. |
+| Timeout or `57014` | Check locks and query duration. PostgreSQL can cancel a statement after four seconds. |
+| `25006` | Check whether a view requires writes. A read-only database can serve the fixed SELECT. |
+
+Each request has five seconds, including the wait for one of four read slots.
+The next request reads the files again and starts a fresh connection. There is no
+application retry loop. A healthy `/healthz` does not prove that the table can be read.
 
 ## What you provide
 
@@ -64,3 +80,16 @@ one: set `url` to `https://<release>-sql-product.<namespace>.svc.cluster.local/a
 
 A changed password or a renewed certificate takes effect when Kubernetes updates the mounted files,
 without a restart. To stop publishing, set `sqlProduct.enabled=false`; the database is not touched.
+
+## Check recovery locally
+
+Run as a non-root user with `initdb`, `pg_ctl`, PostgreSQL and OpenSSL on your path.
+Keep port 5432 free on loopback.
+
+```bash
+KHOIST_TEST_POSTGRES=1 go test -count=1 -run TestLocalPostgresRecovery ./internal/sqlproduct
+```
+
+The test starts a temporary database with fictional records and a local TLS certificate.
+It exercises credential rotation, permission changes, lock waits, schema changes and a restart.
+The server raises the disk-full code without filling your disk.
