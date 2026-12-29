@@ -28,7 +28,7 @@ func TestRefusesToStartWithoutItsConfiguration(t *testing.T) {
 		want      string
 	}{
 		"no producers":   {nil, "both producers need an HTTPS address"},
-		"extra argument": {append(append([]string{}, producers...), "extra"), `unexpected argument "extra"; use --listen-address`},
+		"extra argument": {append(append([]string{}, producers...), "extra"), "unexpected argument; use --listen-address"},
 		"no certificate": {append(append([]string{}, producers...), "--tls-cert", "/missing"), "certificate is unavailable"},
 	} {
 		if err := run(
