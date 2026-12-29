@@ -21,8 +21,9 @@ failing input and a reason, without addresses or data.
 
 For `input=rows` or `input=export`, check that producer's availability and response.
 It must send one `Content-Type: application/json`, no `Content-Encoding` and no
-`Content-Range`, even with status 200. For `input=both`, check the shared CA and the
-request deadline. Each request has five seconds for both reads, including the wait for
+`Content-Range`, even with status 200. For `input=both`, check the deadline and make sure
+the shared CA path resolves to a readable, regular file if configured.
+Each request has five seconds for both reads, including the wait for
 one of four slots. A failed read cancels the other. The next request tries both again.
 The health endpoint checks the process only.
 

@@ -6,10 +6,12 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -74,7 +76,7 @@ func (s *Source) config() (*pgx.ConnConfig, error) {
 	if err != nil {
 		return nil, err
 	}
-	authority, err := os.ReadFile(s.authority)
+	authority, err := readProjection(s.authority)
 	if err != nil {
 		return nil, errTrust
 	}
@@ -112,10 +114,25 @@ func (s *Source) config() (*pgx.ConnConfig, error) {
 	return config, nil
 }
 
+// readProjection follows Secret rotation symlinks. Check the opened file, so
+// a broken projection cannot hold a read slot waiting for a pipe writer.
+func readProjection(path string) ([]byte, error) {
+	// #nosec G304 -- The path is operator-supplied process configuration, never an HTTP input.
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, os.ErrInvalid
+	}
+	return io.ReadAll(file)
+}
+
 // credential reads one projected Secret key.
 func (s *Source) credential(key string) (string, error) {
-	// #nosec G304 -- The path is operator-supplied process configuration, never an HTTP input.
-	content, err := os.ReadFile(filepath.Join(s.credentials, key))
+	content, err := readProjection(filepath.Join(s.credentials, key))
 	if err != nil || len(content) == 0 || len(content) > 4096 ||
 		bytes.IndexByte(content, 0) >= 0 || strings.TrimSpace(string(content)) == "" {
 		return "", errCredentials

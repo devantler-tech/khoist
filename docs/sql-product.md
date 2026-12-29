@@ -31,7 +31,7 @@ recognized PostgreSQL failures and omits the server message. An unknown code giv
 
 | Reason or code | What to check |
 |---|---|
-| Credentials or CA unavailable | Check that the projected files are present and readable. |
+| Credentials or CA unavailable | Check that each mounted path resolves to a readable, regular file. |
 | Connection failed, `57P01` or `57P03` | Check the database, network and certificate. Wait for startup to finish. |
 | `28P01` or `28000` | Check the reader role and rotate the mounted password to match it. |
 | `42501` | Restore read access to the schema and table. |

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -119,7 +120,17 @@ func named(input string, err error) error {
 func (p *Producers) client() (*http.Client, error) {
 	var roots *x509.CertPool
 	if p.authority != "" {
-		content, err := os.ReadFile(p.authority)
+		// Follow Secret rotation symlinks, but never wait for a pipe writer.
+		file, err := os.OpenFile(p.authority, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+		if err != nil {
+			return nil, errTrust
+		}
+		defer func() { _ = file.Close() }()
+		info, err := file.Stat()
+		if err != nil || !info.Mode().IsRegular() {
+			return nil, errTrust
+		}
+		content, err := io.ReadAll(file)
 		if err != nil {
 			return nil, errTrust
 		}
