@@ -1,6 +1,7 @@
 # KHoist
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/khoist)](https://artifacthub.io/packages/search?repo=khoist)
 
 **Describe your team's data products as Kubernetes resources, and give everyone one place to find
 them.**
