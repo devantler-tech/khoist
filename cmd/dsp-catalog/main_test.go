@@ -82,16 +82,16 @@ func TestCommandHelpAndFlagHandling(t *testing.T) {
 		}
 	}
 	const usage = "usage: dsp-catalog --catalog FILE --bindings FILE"
-	const unknown = "flag provided but not defined: -catlog\n" + usage
+	const unknown = "flag provided but not defined: -catalog-path\n" + usage
 	missing := filepath.Join(t.TempDir(), "missing.json")
 	for _, setting := range []string{"", "false", "true", "invalid"} {
 		for _, tc := range []struct {
 			args []string
 			want string
 		}{
-			{args: []string{"--catlog", "catalog.json"}, want: unknown},
-			{args: []string{"--catalog", missing, "--bindings", missing, "--catlog=PRIVATE_VALUE"}, want: unknown},
-			{args: []string{"---catlog=PRIVATE_VALUE"}, want: usage},
+			{args: []string{"--catalog-path", "catalog.json"}, want: unknown},
+			{args: []string{"--catalog", missing, "--bindings", missing, "--catalog-path=PRIVATE_VALUE"}, want: unknown},
+			{args: []string{"---catalog-path=PRIVATE_VALUE"}, want: usage},
 		} {
 			var out bytes.Buffer
 			err := run(tc.args, setting, &out)
