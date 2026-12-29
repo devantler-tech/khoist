@@ -44,16 +44,16 @@ and transformers on Jersey. The fixture drives the local EDC processors one
 step at a time. Each arrow below is an HTTPS request to the other container.
 The two acknowledgments also carry process IDs.
 
-| Sender | Message | Receiver |
-| --- | --- | --- |
-| Consumer | Catalog request | Provider returns the export |
-| Consumer | Contract request | Provider acknowledges the negotiation |
-| Provider | Agreement | Consumer |
-| Consumer | Verification | Provider |
-| Provider | Finalization | Consumer |
-| Consumer | Transfer request | Provider acknowledges the transfer |
-| Provider | Start with the file address | Consumer |
-| Consumer | Completion after checking the file | Provider |
+| Sender   | Message                            | Receiver                              |
+|----------|------------------------------------|---------------------------------------|
+| Consumer | Catalog request                    | Provider returns the export           |
+| Consumer | Contract request                   | Provider acknowledges the negotiation |
+| Provider | Agreement                          | Consumer                              |
+| Consumer | Verification                       | Provider                              |
+| Provider | Finalization                       | Consumer                              |
+| Consumer | Transfer request                   | Provider acknowledges the transfer    |
+| Provider | Start with the file address        | Consumer                              |
+| Consumer | Completion after checking the file | Provider                              |
 
 EDC drops all three distribution IDs when it serializes the imported catalog.
 It omits the inline service URLs, adds an EDC context and shortens three ODRL

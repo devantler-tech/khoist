@@ -10,17 +10,17 @@ the [Apache License, Version 2.0](../../../../internal/dataspace/testdata/dsp-20
 The checker reads these entries from the DSP TCK 1.0.3 runtime JARs on Maven
 Central. The links point to the exact archives.
 
-| JAR | SHA-256 |
-| --- | --- |
-| [dsp-catalog-1.0.3.jar](https://repo.maven.apache.org/maven2/org/eclipse/dataspacetck/dsp/dsp-catalog/1.0.3/dsp-catalog-1.0.3.jar) | `b65a0c2c3ce65eba1d9b9aa23e17278c52101078eaf06070419a645c5d1faecb` |
+| JAR                                                                                                                                                                       | SHA-256                                                            |
+|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------|
+| [dsp-catalog-1.0.3.jar](https://repo.maven.apache.org/maven2/org/eclipse/dataspacetck/dsp/dsp-catalog/1.0.3/dsp-catalog-1.0.3.jar)                                        | `b65a0c2c3ce65eba1d9b9aa23e17278c52101078eaf06070419a645c5d1faecb` |
 | [dsp-contract-negotiation-1.0.3.jar](https://repo.maven.apache.org/maven2/org/eclipse/dataspacetck/dsp/dsp-contract-negotiation/1.0.3/dsp-contract-negotiation-1.0.3.jar) | `0bc20d8fdbc94eb31c6f8982f8682a4cd870bf01d2d0f195b636e8c2f771eb4e` |
-| [dsp-transfer-process-1.0.3.jar](https://repo.maven.apache.org/maven2/org/eclipse/dataspacetck/dsp/dsp-transfer-process/1.0.3/dsp-transfer-process-1.0.3.jar) | `5615c8d3411bb562ed43c29255185e04da5bc7e057c62284ea6d059fa2ce5fac` |
+| [dsp-transfer-process-1.0.3.jar](https://repo.maven.apache.org/maven2/org/eclipse/dataspacetck/dsp/dsp-transfer-process/1.0.3/dsp-transfer-process-1.0.3.jar)             | `5615c8d3411bb562ed43c29255185e04da5bc7e057c62284ea6d059fa2ce5fac` |
 
-| JAR | Entries used |
-| --- | --- |
-| `dsp-catalog` | `catalog/catalog-request-message-schema.json` |
+| JAR                        | Entries used                                                                                                                                                                                                                                                                              |
+|----------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `dsp-catalog`              | `catalog/catalog-request-message-schema.json`                                                                                                                                                                                                                                             |
 | `dsp-contract-negotiation` | `negotiation/contract-request-message-schema.json`, `negotiation/contract-negotiation-schema.json`, `negotiation/contract-agreement-message-schema.json`, `negotiation/contract-agreement-verification-message-schema.json`, `negotiation/contract-negotiation-event-message-schema.json` |
-| `dsp-transfer-process` | `transfer/transfer-request-message-schema.json`, `transfer/transfer-process-schema.json`, `transfer/transfer-start-message-schema.json`, `transfer/data-address-schema.json` |
+| `dsp-transfer-process`     | `transfer/transfer-request-message-schema.json`, `transfer/transfer-process-schema.json`, `transfer/transfer-start-message-schema.json`, `transfer/data-address-schema.json`                                                                                                              |
 
 The exchange omits dataset requests, counteroffers, negotiation errors and
 termination. The checker skips the corresponding schemas in the JARs.
