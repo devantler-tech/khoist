@@ -33,18 +33,10 @@ The first blocker sets aggregate `Ready`. Read all applicable conditions because
 more than one dependency can fail. The controller refreshes these observations
 independently, then publishes them in one status update.
 
-1. Check `SourceReady` for [typed engines](engine-providers.md). Check
-   [Crossplane](provisioned-sources.md) on aggregate `Ready` by default.
-   Enabling diagnostics also reports its independent condition. Restore the
-   resource and its publication through their owners. A metadata check cannot
-   authenticate to a database or confirm a table exists.
-2. Check [inputs and lineage](composition.md). With composition off, plain
-   inputs use aggregate readiness. With it on, inspect `CompositionReady` and
-   each entry in `status.inputs`. Resolve missing or stale producers first.
-3. Check [ConnectorReady](connector-readiness.md). Inspect the selected
-   Deployment's current generation and full rollout.
-4. Check [ContractsReady](contract-readiness.md). Repair the first failing
-   output and its probe, then check the next observation for other failures.
+1. Check `SourceReady` for [typed engines](engine-providers.md). Check [Crossplane](provisioned-sources.md) on aggregate `Ready` by default. Enabling diagnostics also reports its independent condition. Restore the resource and its publication through their owners. A metadata check cannot authenticate to a database or confirm a table exists.
+2. Check [inputs and lineage](composition.md). With composition off, plain inputs use aggregate readiness. With it on, inspect `CompositionReady` and each entry in `status.inputs`. Resolve missing or stale producers first.
+3. Check [ConnectorReady](connector-readiness.md). Inspect the selected Deployment's current generation and full rollout.
+4. Check [ContractsReady](contract-readiness.md). Repair the first failing output and its probe, then check the next observation for other failures.
 
 Removing a declaration removes its condition on the next successful update.
 It does not delete the external resource. Never put passwords, signed URLs,

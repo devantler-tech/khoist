@@ -42,19 +42,14 @@ func TestSharedProbeRollout(t *testing.T) {
 	r, store := connectorReconciler(t, product, probe)
 	r.ContractsEnabled = func(context.Context) bool { return true }
 	reads := 0
-	r.ConnectorReader = interceptor.NewClient(store, interceptor.Funcs{
-		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-			if err := c.Get(ctx, key, obj, opts...); err != nil {
-				return err
-			}
-			reads++
-			if d, ok := obj.(*appsv1.Deployment); ok && reads == 2 {
-				d.Generation++
-				d.Status.ObservedGeneration++
-				d.Spec.Template.Spec.Containers[0].Env[0].Value = second.ContractURL
-			}
-			return nil
-		},
+	r.ConnectorReader = afterRead(store, func(obj client.Object) error {
+		reads++
+		if d, ok := obj.(*appsv1.Deployment); ok && reads == 2 {
+			d.Generation++
+			d.Status.ObservedGeneration++
+			d.Spec.Template.Spec.Containers[0].Env[0].Value = second.ContractURL
+		}
+		return nil
 	})
 	for _, state := range []struct {
 		target string
@@ -368,4 +363,16 @@ func verifyOutputObservation(
 			)
 		}
 	}
+}
+
+// afterRead lets a test change or refuse an object right after a successful read.
+func afterRead(store client.WithWatch, change func(client.Object) error) client.WithWatch {
+	return interceptor.NewClient(store, interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if err := c.Get(ctx, key, obj, opts...); err != nil {
+				return err
+			}
+			return change(obj)
+		},
+	})
 }

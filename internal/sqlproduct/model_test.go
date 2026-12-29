@@ -6,11 +6,11 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/devantler-tech/khoist/internal/replay"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -18,13 +18,9 @@ import (
 // can land during an outage. Recovery must expose that revision, with neither
 // the earlier answer nor the prefix a failed driver read managed to return.
 func TestSQLRecoveryModel(t *testing.T) {
-	seed := uint64(918)
-	if value := os.Getenv("KHOIST_MODEL_SEED"); value != "" {
-		parsed, err := strconv.ParseUint(value, 10, 64)
-		if err != nil {
-			t.Fatal(err)
-		}
-		seed = parsed
+	seed, err := replay.Seed()
+	if err != nil {
+		t.Fatal(err)
 	}
 	const sequences = 10_000
 	t.Logf("KHOIST_MODEL_SEED=%d sequences=%d", seed, sequences)

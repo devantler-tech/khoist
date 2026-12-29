@@ -19,7 +19,6 @@ import (
 	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
 // TestSourceDiagnostics sends real provider results through the enabled
@@ -90,17 +89,12 @@ func TestSourceDiagnostics(t *testing.T) {
 				{"stale", "SourceNotReady", "ConnectionOwnerMismatch"},
 			} {
 				for publication, reason := range []string{fault.source, fault.publication} {
-					r.SourceReader = interceptor.NewClient(watch, interceptor.Funcs{
-						Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-							if err := c.Get(ctx, key, obj, opts...); err != nil {
-								return err
-							}
-							_, metadata := obj.(*metav1.PartialObjectMetadata)
-							if metadata != (publication == 1) {
-								return nil
-							}
-							return failSourceRead(t, obj, fault.name)
-						},
+					r.SourceReader = afterRead(watch, func(obj client.Object) error {
+						_, metadata := obj.(*metav1.PartialObjectMetadata)
+						if metadata != (publication == 1) {
+							return nil
+						}
+						return failSourceRead(t, obj, fault.name)
 					})
 					poll(reason)
 					r.SourceReader = store
