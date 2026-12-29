@@ -90,14 +90,14 @@ func TestCatalogSearch(t *testing.T) {
 		t.Fatal("keyword search did not reach the registry")
 	}
 	page.MustEval(`() => {
-        for (const [id, value] of Object.entries({
-            "product-search":"tide","owner-filter":"Sea & Co","kind-filter":"GraphQL","readiness-filter":"unready"
-        })) {
-            const field = document.getElementById(id);
-            field.value = value;
-            field.dispatchEvent(new Event(field.tagName === "SELECT" ? "change" : "input"));
-        }
-    }`)
+		for (const [id, value] of Object.entries({
+			"product-search":"tide","owner-filter":"Sea & Co","kind-filter":"GraphQL","readiness-filter":"unready"
+		})) {
+			const field = document.getElementById(id);
+			field.value = value;
+			field.dispatchEvent(new Event(field.tagName === "SELECT" ? "change" : "input"));
+		}
+	}`)
 	page.MustElement(`.product-card[data-key="products/distant"]`).MustWaitVisible()
 	select {
 	case <-canceled:

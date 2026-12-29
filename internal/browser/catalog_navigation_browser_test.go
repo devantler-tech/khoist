@@ -69,9 +69,9 @@ func TestCatalogKeyboardReturn(t *testing.T) {
 			page.Keyboard.MustType(input.Enter)
 			page.MustWait(`()=>document.activeElement.id==="interaction-title"`)
 			if !page.MustEval(`()=> {
-                const rect=document.activeElement.getBoundingClientRect();
-                return rect.top>=0 && rect.bottom<innerHeight && document.documentElement.scrollWidth<=innerWidth;
-            }`).Bool() {
+				const rect=document.activeElement.getBoundingClientRect();
+				return rect.top>=0 && rect.bottom<innerHeight && document.documentElement.scrollWidth<=innerWidth;
+			}`).Bool() {
 				t.Error("focused details are off screen")
 			}
 			if !page.MustHas("#back-to-products") {
@@ -88,10 +88,10 @@ func TestCatalogKeyboardReturn(t *testing.T) {
 			checkPosition := func() {
 				t.Helper()
 				if !page.MustEval(`top=>Math.abs(scrollY-top)<2 && !location.search &&
-                    document.querySelector("#product-search").value==="public" &&
-                    document.querySelector("#owner-filter").value==="Harbour" &&
-                    document.querySelector("#kind-filter").value==="OpenAPI" &&
-                    !document.querySelector('.product-card[aria-pressed="true"]')`, origin).Bool() {
+					document.querySelector("#product-search").value==="public" &&
+					document.querySelector("#owner-filter").value==="Harbour" &&
+					document.querySelector("#kind-filter").value==="OpenAPI" &&
+					!document.querySelector('.product-card[aria-pressed="true"]')`, origin).Bool() {
 					t.Fatal("lost the original search, filter, scroll or selection state")
 				}
 			}

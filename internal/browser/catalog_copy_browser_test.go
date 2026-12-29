@@ -19,10 +19,10 @@ func TestCatalogCopyAPIOnly(t *testing.T) {
 		MustNavigate(server.URL).
 		MustWaitLoad()
 	page.MustEval(`() => {
-        Object.defineProperty(navigator, "clipboard", {value: {
-            writeText: async url => { window.copiedURL = url }
-        }});
-    }`)
+		Object.defineProperty(navigator, "clipboard", {value: {
+			writeText: async url => { window.copiedURL = url }
+		}});
+	}`)
 	page.MustElement(".product-card").MustFocus().MustType(input.Enter)
 	page.MustElement("#product-metadata").MustWaitVisible()
 	if !page.MustHas(".copy-api") {
@@ -30,9 +30,9 @@ func TestCatalogCopyAPIOnly(t *testing.T) {
 	}
 	const url = "https://example.test/query"
 	if !page.MustEval(`() => !window.copiedURL &&
-        document.querySelector("#readiness-detail").innerText.includes("Current generation has not been observed.") &&
-        [...document.querySelectorAll("#product-interfaces a, .copy-api")].every(el =>
-            el.getAttribute("aria-label")?.includes("observations"))`).Bool() {
+		document.querySelector("#readiness-detail").innerText.includes("Current generation has not been observed.") &&
+		[...document.querySelectorAll("#product-interfaces a, .copy-api")].every(el =>
+			el.getAttribute("aria-label")?.includes("observations"))`).Bool() {
 		t.Fatal(
 			"selection copied data or failed to identify the readiness cause and output actions",
 		)

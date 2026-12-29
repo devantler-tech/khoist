@@ -356,16 +356,16 @@ down and 750 kilobits per second up. The Go server and Chromium shared a single 
 `GOMAXPROCS=2` for Go. Other jobs shared the machine quota. Use the byte
 and request counts for regression tests. Times vary with host load.
 
-| Products | Build | Screen ms | Body B | JS KiB | Server MiB | Word ms | Unready ms | Open ms | Last ms | Owner ms | Kind ms |
-| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10 | before | 3800 | 95731 | 779.2 | 28.5 | 61.6 | 45.4 | 343.3 | 55.4 | — | — |
-| 10 | after | 4261 | 29851 | 789.8 | 29.6 | 66.3 | 59 | 345.6 | 81.1 | 71.3 | 61.8 |
-| 100 | before | 5151 | 102991 | 789.5 | 29.9 | 65.2 | 59.6 | 342.5 | — | — | — |
-| 100 | after | 2643 | 30086 | 802.2 | 31.1 | 637.9 | 258 | 357.6 | 461.7 | 476.1 | 573.1 |
-| 1000 | before | 5523 | 102991 | 789.6 | 34.9 | 77.2 | 74.2 | 394.5 | — | — | — |
-| 1000 | after | 3894 | 30086 | 802.2 | 39.5 | 615.5 | 393.3 | 293.7 | 542.5 | 538.7 | 335.3 |
-| 5000 | before | 4398 | 102991 | 789.5 | 42.8 | 79.5 | 79.8 | 492.5 | — | — | — |
-| 5000 | after | 3573 | 30086 | 802.2 | 62.4 | 817.5 | 290.9 | 343.5 | 473.5 | 452.7 | 382 |
+| Products | Build  | Screen ms | Body B | JS KiB | Server MiB | Word ms | Unready ms | Open ms | Last ms | Owner ms | Kind ms |
+|---------:|--------|----------:|-------:|-------:|-----------:|--------:|-----------:|--------:|--------:|---------:|--------:|
+|       10 | before |      3800 |  95731 |  779.2 |       28.5 |    61.6 |       45.4 |   343.3 |    55.4 |        — |       — |
+|       10 | after  |      4261 |  29851 |  789.8 |       29.6 |    66.3 |         59 |   345.6 |    81.1 |     71.3 |    61.8 |
+|      100 | before |      5151 | 102991 |  789.5 |       29.9 |    65.2 |       59.6 |   342.5 |       — |        — |       — |
+|      100 | after  |      2643 |  30086 |  802.2 |       31.1 |   637.9 |        258 |   357.6 |   461.7 |    476.1 |   573.1 |
+|     1000 | before |      5523 | 102991 |  789.6 |       34.9 |    77.2 |       74.2 |   394.5 |       — |        — |       — |
+|     1000 | after  |      3894 |  30086 |  802.2 |       39.5 |   615.5 |      393.3 |   293.7 |   542.5 |    538.7 |   335.3 |
+|     5000 | before |      4398 | 102991 |  789.5 |       42.8 |    79.5 |       79.8 |   492.5 |       — |        — |       — |
+|     5000 | after  |      3573 |  30086 |  802.2 |       62.4 |   817.5 |      290.9 |   343.5 |   473.5 |    452.7 |     382 |
 
 Screen time starts at navigation and ends two animation frames after the
 first cards appear. Body bytes include HTML, scripts, styles, settings,
@@ -388,16 +388,16 @@ to combine keystrokes. Selections go immediately. A search returns at most
 48 cards. Loading the next 32 after the first page now inserts 32 cards
 instead of 80.
 
-| Products | Build | First UI page B | API pages | Full list B | Full list ms | Exact B | Exact ms | Legacy HTTP | Legacy B |
-| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10 | before | 12085 | 1 | 12085 | 9.2 | 1268 | 2.7 | 200 | 5081 |
-| 10 | after | 1110 | 1 | 1110 | 5.6 | 489 | 4.7 | 200 | 847 |
-| 100 | before | 19345 | 1 | 119794 | 19.9 | 1268 | 7.1 | 200 | 50431 |
-| 100 | after | 1345 | 1 | 4121 | 25.4 | 489 | 9.9 | 200 | 2996 |
-| 1000 | before | 19345 | 10 | 1197988 | 138.6 | 1268 | 1.3 | 413 | 114 |
-| 1000 | after | 1345 | 10 | 40936 | 171.7 | 489 | 5.1 | 413 | 114 |
-| 5000 | before | 19345 | 50 | 5990256 | 677.5 | 1268 | 1.9 | 413 | 114 |
-| 5000 | after | 1345 | 50 | 204501 | 372.6 | 489 | 2.3 | 413 | 114 |
+| Products | Build  | First UI page B | API pages | Full list B | Full list ms | Exact B | Exact ms | Legacy HTTP | Legacy B |
+|---------:|--------|----------------:|----------:|------------:|-------------:|--------:|---------:|------------:|---------:|
+|       10 | before |           12085 |         1 |       12085 |          9.2 |    1268 |      2.7 |         200 |     5081 |
+|       10 | after  |            1110 |         1 |        1110 |          5.6 |     489 |      4.7 |         200 |      847 |
+|      100 | before |           19345 |         1 |      119794 |         19.9 |    1268 |      7.1 |         200 |    50431 |
+|      100 | after  |            1345 |         1 |        4121 |         25.4 |     489 |      9.9 |         200 |     2996 |
+|     1000 | before |           19345 |        10 |     1197988 |        138.6 |    1268 |      1.3 |         413 |      114 |
+|     1000 | after  |            1345 |        10 |       40936 |        171.7 |     489 |      5.1 |         413 |      114 |
+|     5000 | before |           19345 |        50 |     5990256 |        677.5 |    1268 |      1.9 |         413 |      114 |
+|     5000 | after  |            1345 |        50 |      204501 |        372.6 |     489 |      2.3 |         413 |      114 |
 
 The UI page contains at most 16 products. The full list follows native
 100-product pages over loopback. Full list time includes HTTP, decompression
