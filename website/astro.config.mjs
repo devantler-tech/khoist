@@ -10,6 +10,10 @@ export default defineConfig({
       description:
         "Publish, discover and compose data products on Kubernetes through standard APIs.",
       favicon: "/brand/khoist-mark.svg",
+      components: {
+        // Adds the privacy page and the question about visitor statistics to every page.
+        Footer: "./src/components/Footer.astro",
+      },
       logo: {
         src: "./src/assets/khoist-mark.svg",
         replacesTitle: false,
