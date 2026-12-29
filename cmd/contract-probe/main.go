@@ -18,14 +18,17 @@ import (
 
 // main exposes only private management endpoints and reports process failures without contract contents.
 func main() {
-	if err := run(); err != nil {
+	if err := run(os.Args[1:]); err != nil {
 		slog.Error("run contract probe", "error", err)
 		os.Exit(1)
 	}
 }
 
 // run configures the default-off release flag and cancels active probes during shutdown.
-func run() error {
+func run(args []string) error {
+	if len(args) > 0 {
+		return errors.New("contract-probe takes no arguments")
+	}
 	enabled, err := config.ContractReadinessEnabled(os.Getenv("CONTRACT_READINESS_ENABLED"))
 	if err != nil {
 		return errors.New("CONTRACT_READINESS_ENABLED must be a boolean")
