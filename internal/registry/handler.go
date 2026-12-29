@@ -68,10 +68,13 @@ func NewHandlerWithOptions(reader client.Reader, options HandlerOptions) http.Ha
 	mux.HandleFunc("GET /api/v2/products/{namespace}/{name}/lineage", server.productLineage)
 	mux.HandleFunc("GET /api/v2/schema", server.discoverySchema)
 	mux.HandleFunc("GET /api/v2/", http.NotFound)
+	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("GET /", server.registryUI)
 	mux.HandleFunc("GET /assets/{asset}", server.registryAsset)
 
-	return mux
+	return compressRegistry(mux)
 }
 
 // workspaceConfig advertises metadata capabilities, never product presentation grants.
