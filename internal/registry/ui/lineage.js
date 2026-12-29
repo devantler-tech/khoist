@@ -5,7 +5,7 @@ window.DataProductLineage = (() => {
     unobserved: "Unobserved", disabled: "Disabled", deleting: "Deleting",
     missing: "Missing product", unavailable: "Unavailable", invalid: "Invalid public metadata",
     "identity-mismatch": "Unexpected product", timeout: "Timed out",
-    "metadata-limit": "Metadata limit", "product-limit": "Product limit",
+    "metadata-limit": "Metadata limit", "product-limit": "Reached the 256-product lookup limit. Trace a smaller branch.",
     "depth-limit": "Depth limit", "edge-limit": "Input limit",
     "cross-namespace": "Namespace boundary", cycle: "Circular dependency", resolved: "Inspected",
   };

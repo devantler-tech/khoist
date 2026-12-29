@@ -65,10 +65,14 @@ func (s sourceCatalog) index() (map[string]sourceDataset, map[string]bool, error
 	) ||
 		s.Type != "dcat:Catalog" ||
 		s.Datasets == nil ||
-		s.Services == nil ||
-		len(s.Datasets) > maxDatasets ||
-		len(s.Services) > maxDistributions {
+		s.Services == nil {
 		return fail()
+	}
+	if len(s.Datasets) > maxDatasets {
+		return nil, nil, errors.New("source catalog exceeds the 256-dataset limit")
+	}
+	if len(s.Services) > maxDistributions {
+		return nil, nil, errors.New("source catalog exceeds the 1,024-service limit")
 	}
 	ids := map[string]bool{}
 	if err := claim(ids, s.ID); err != nil {
@@ -106,7 +110,7 @@ func (s sourceCatalog) index() (map[string]sourceDataset, map[string]bool, error
 		}
 		outputs += len(d.Distributions)
 		if outputs > maxDistributions {
-			return fail()
+			return nil, nil, errors.New("source catalog exceeds the 1,024-distribution limit")
 		}
 		for _, v := range d.Distributions {
 			service, ok := services[v.AccessService.ID]

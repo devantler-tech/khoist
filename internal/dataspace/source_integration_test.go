@@ -156,8 +156,8 @@ func TestAggregateLimitsAndLateFailure(t *testing.T) {
 		if count == 256 && err != nil {
 			t.Fatal(err)
 		}
-		if count == 257 && (err == nil || len(b) != 0) {
-			t.Fatal("dataset budget did not reject full snapshot")
+		if count == 257 && (err == nil || len(b) != 0 || !strings.Contains(err.Error(), "256")) {
+			t.Fatalf("expected a 256-dataset limit and no partial output, got %v", err)
 		}
 		if count == 256 {
 			// The last offer fails only after all earlier datasets were processed.

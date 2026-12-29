@@ -68,8 +68,18 @@ func TestDistributionBudget(t *testing.T) {
 		if n == 1024 && err != nil {
 			t.Fatal(err)
 		}
-		if n == 1025 && (err == nil || len(b) > 0) {
-			t.Fatal("exceeded distribution budget")
+		if n == 1025 {
+			if err == nil || len(b) > 0 || !strings.Contains(err.Error(), "1,024-service") {
+				t.Fatalf("expected a 1,024-service limit and no partial output, got %v", err)
+			}
+			// Isolate the distribution limit from the service count.
+			source["dcat:service"] = services[:1024]
+			b, err = dataspace.Export(
+				bytes.NewReader(encode(t, source)), bytes.NewReader(encode(t, bindings)),
+			)
+			if err == nil || len(b) > 0 || !strings.Contains(err.Error(), "1,024-distribution") {
+				t.Fatalf("expected a 1,024-distribution limit and no partial output, got %v", err)
+			}
 		}
 	}
 }
