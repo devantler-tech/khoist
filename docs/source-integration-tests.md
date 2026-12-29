@@ -49,7 +49,7 @@ image inventory also checks that the retired executable is absent.
 
 The lifecycle job's catalog phase also installs two synthetic products, captures the
 actual enabled controller catalog through its explicit disposable context, and
-feeds a signed-release export into the independent offline EDC 0.18.1 importer.
+feeds a signed-release export into the independent offline EDC 1.0.0 importer.
 The bounded runner separates networked dependency resolution, offline compilation
 and offline import using one immutable official toolchain. An independent oracle
 and corruption controls measure the typed distribution identity loss without

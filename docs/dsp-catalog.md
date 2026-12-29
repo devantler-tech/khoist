@@ -139,7 +139,7 @@ pinned publisher and this repository's exact release tag and commit, checks the
 image's source revision, and runs the same smoke test against its immutable digest.
 
 The lifecycle job additionally captures its enabled controller catalog and feeds
-an unchanged export from signed v4.0.0 into Eclipse EDC Connector 0.18.1's real
+an unchanged export from signed v4.0.0 into Eclipse EDC Connector 1.0.0's real
 JSON-LD and DSP/ODRL transformers. An independent oracle compares identities,
 policies, metadata, formats and service links. Its receipt explicitly records
 `typed-distribution-id` loss: EDC's typed distribution model cannot retain output

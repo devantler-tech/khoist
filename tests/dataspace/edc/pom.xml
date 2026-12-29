@@ -8,9 +8,10 @@
   <version>1.0.0</version>
   <description>Independent offline Eclipse EDC catalog import acceptance only.</description>
   <properties>
-    <edc.version>0.18.1</edc.version>
-    <jackson.version>2.21.7</jackson.version>
-    <opentelemetry.version>1.67.0</opentelemetry.version>
+    <edc.version>1.0.0</edc.version>
+    <jackson.version>3.3.1</jackson.version>
+    <jackson2.version>2.21.7</jackson2.version>
+    <opentelemetry.version>1.68.0</opentelemetry.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
   <dependencyManagement>
@@ -19,12 +20,12 @@
            rate-limits a BOM fetch, osv-scanner falls back to EDC's older transitive versions and
            reports advisories this graph does not resolve to; direct entries need no fetch. -->
       <dependency>
-        <groupId>com.fasterxml.jackson.core</groupId>
+        <groupId>tools.jackson.core</groupId>
         <artifactId>jackson-core</artifactId>
         <version>${jackson.version}</version>
       </dependency>
       <dependency>
-        <groupId>com.fasterxml.jackson.core</groupId>
+        <groupId>tools.jackson.core</groupId>
         <artifactId>jackson-databind</artifactId>
         <version>${jackson.version}</version>
       </dependency>
@@ -34,7 +35,7 @@
         <version>${opentelemetry.version}</version>
       </dependency>
       <dependency>
-        <groupId>com.fasterxml.jackson</groupId>
+        <groupId>tools.jackson</groupId>
         <artifactId>jackson-bom</artifactId>
         <version>${jackson.version}</version>
         <type>pom</type>
@@ -47,22 +48,30 @@
         <type>pom</type>
         <scope>import</scope>
       </dependency>
+      <!-- The OpenAPI libraries still depend on Jackson 2. Keep the existing overrides. -->
+      <dependency>
+        <groupId>com.fasterxml.jackson.core</groupId>
+        <artifactId>jackson-core</artifactId>
+        <version>${jackson2.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.fasterxml.jackson.core</groupId>
+        <artifactId>jackson-databind</artifactId>
+        <version>${jackson2.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.fasterxml.jackson</groupId>
+        <artifactId>jackson-bom</artifactId>
+        <version>${jackson2.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
     </dependencies>
   </dependencyManagement>
   <dependencies>
     <dependency>
       <groupId>org.eclipse.edc</groupId>
-      <artifactId>json-ld-lib</artifactId>
-      <version>${edc.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>org.eclipse.edc</groupId>
-      <artifactId>json-lib</artifactId>
-      <version>${edc.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>org.eclipse.edc</groupId>
-      <artifactId>transform-lib</artifactId>
+      <artifactId>core-lib</artifactId>
       <version>${edc.version}</version>
     </dependency>
     <dependency>
@@ -72,7 +81,7 @@
     </dependency>
     <dependency>
       <groupId>org.eclipse.edc</groupId>
-      <artifactId>dsp-catalog-transform-lib</artifactId>
+      <artifactId>dsp-lib</artifactId>
       <version>${edc.version}</version>
     </dependency>
     <dependency>
@@ -83,7 +92,7 @@
     <dependency>
       <groupId>org.eclipse.parsson</groupId>
       <artifactId>parsson</artifactId>
-      <version>1.1.8</version>
+      <version>1.1.9</version>
       <scope>runtime</scope>
     </dependency>
   </dependencies>

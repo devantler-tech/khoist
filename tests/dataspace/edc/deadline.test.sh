@@ -20,6 +20,8 @@ bounded bash "$fixture/receipt.sh" "$scratch" "$fixture" synthetic-toolchain syn
 jq -e '.version=="edc-import/v1" and (.importer.compiledClassManifestSha256|length)==64' \
 	"$scratch/receipt-positive.json" >/dev/null
 [[ $(jq -r '.importer.settingsSha256' "$scratch/receipt-positive.json") == $(sha256sum "$scratch/settings.xml" | cut -d ' ' -f 1) ]]
+[[ $(jq -r '.importer.downloadLockSha256' "$scratch/receipt-positive.json") == $(sha256sum "$fixture/downloads/checksums.sha256" | cut -d ' ' -f 1) ]]
+jq -e '.importer.version=="1.0.0"' "$scratch/receipt-positive.json" >/dev/null
 cat >"$scratch/bin/sha256sum" <<'EOF'
 #!/usr/bin/env bash
 sleep 3

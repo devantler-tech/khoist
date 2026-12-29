@@ -1,12 +1,17 @@
 # Independent EDC import acceptance
 
-This test uses Eclipse EDC Connector **0.18.1**, source
-`3a22ff4aa90213a564309b5a05851e6d7f27f9ff`, to import an unchanged DSP export.
-It runs real Titanium JSON-LD expansion and the DSP 2025 catalog and ODRL
+This test uses Eclipse EDC Connector **1.0.0**, source
+`acd13ac728412b89f34f823893f151f7cb7b124d`, to import an unchanged DSP export.
+The `json-lib`, `json-ld-lib` and `transform-lib` classes now ship in `core-lib`.
+The shared catalog transformers moved from `dsp-catalog-transform-lib` to `dsp-lib`.
+The versioned catalog and ODRL transformers still ship in `dsp-catalog-transform-2025`
+and `control-plane-transform`.
+The importer runs real Titanium JSON-LD expansion and the DSP 2025 catalog and ODRL
 transformers. It does not boot a Connector or implement IAM, negotiation or transfer.
-The tested dependency profile applies the Jackson 2.21.7 and OpenTelemetry 1.67.0
-security BOMs to EDC's transitive dependencies. Results describe this locked
-combination, not the unmodified upstream dependency graph.
+EDC uses Jackson 3.3.1. The oracle and OpenAPI libraries still use Jackson 2.21.7.
+The POM pins both versions and OpenTelemetry 1.68.0.
+EDC 1.0.0 removed the policy extension getter. Both old extension maps were empty.
+The importer still rejects extra policy fields before transformation.
 
 The independently authored `expected.json` compares catalog, participant,
 dataset, offer and assigner identities; metadata; every supported rule category;
@@ -38,14 +43,15 @@ When Maven Central refuses the download or takes longer than 90 seconds, it star
 again from Google's public copy (`settings-fallback.xml`).
 Before Maven uses any downloaded file, its own plugins included, it compares the file
 with `downloads/checksums.sha256`. A changed or unlisted file stops the download.
-The complete set and bytes of 55 runtime JARs must match `dependencies.sha256`.
+The complete set and bytes of 80 runtime JARs must match `dependencies.sha256`.
 Compilation then runs without networking, with the locked JARs read-only and
 only its output directory writable. The importer runs offline with both JARs
 and compiled classes read-only. No custom image or scanner exception is needed,
 and no Java dependency is added to the controller image or its runtime.
 
+The catalog source hash comes from the published [Gradle metadata](https://repo.maven.apache.org/maven2/org/eclipse/edc/dsp-catalog-transform-2025/1.0.0/dsp-catalog-transform-2025-1.0.0.module) for the 1.0.0 source JAR.
 The final receipt binds the toolchain reference and observed image ID, importer
-source, POM, the settings used, dependency lock and complete compiled-class manifest.
+source, POM, the settings used, both checksum lists and complete compiled-class manifest.
 Artifact fault tests reject missing, changed, extra and special files and
 incomplete hash reads before accepting that evidence. The classes and JARs
 are checked again after import controls.

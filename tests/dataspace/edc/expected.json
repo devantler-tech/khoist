@@ -23,7 +23,6 @@
           "target": null,
           "profiles": [],
           "inheritsFrom": null,
-          "extensions": {},
           "permission": [
             {
               "action": "http://www.w3.org/ns/odrl/2/use",
@@ -60,7 +59,6 @@
           "target": null,
           "profiles": [],
           "inheritsFrom": null,
-          "extensions": {},
           "permission": [
             {
               "action": "http://www.w3.org/ns/odrl/2/use",

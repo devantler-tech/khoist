@@ -45,6 +45,7 @@ done
 
 # Reject ambiguity before EDC's first-value selection or offer map can conceal it.
 for change in \
+	'.dataset[1].hasPolicy[0].extensions={"unexpected":"value"}' \
 	'.participantId=[.participantId,"urn:example:unexpected-participant"]' \
 	'.service[0].endpointURL=[.service[0].endpointURL,"https://connector.example/unexpected"]' \
 	'.dataset[0].hasPolicy |= [(.[0] | .permission=[]), .[0]]' \

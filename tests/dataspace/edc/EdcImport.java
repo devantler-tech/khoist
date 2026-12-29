@@ -23,7 +23,7 @@ import org.eclipse.edc.connector.controlplane.transform.odrl.OdrlTransformersFac
 import org.eclipse.edc.json.JacksonTypeManager;
 import org.eclipse.edc.jsonld.JsonLdConfiguration;
 import org.eclipse.edc.jsonld.TitaniumJsonLd;
-import org.eclipse.edc.jsonld.util.JacksonJsonLd;
+import org.eclipse.edc.json.JsonMapperFactory;
 import org.eclipse.edc.policy.model.AtomicConstraint;
 import org.eclipse.edc.policy.model.LiteralExpression;
 import org.eclipse.edc.policy.model.Policy;
@@ -97,7 +97,7 @@ public final class EdcImport {
             jsonLd.registerCachedDocument(CONTEXT, dspContext.toUri());
             jsonLd.registerCachedDocument(ODRL, odrlContext.toUri());
             var types = new JacksonTypeManager();
-            types.registerContext(CoreConstants.JSON_LD, JacksonJsonLd.createObjectMapper());
+            types.registerContext(CoreConstants.JSON_LD, JsonMapperFactory.defaultJsonMapper());
             var registry = new TypeTransformerRegistryImpl(monitor);
             registry.register(new JsonValueToGenericTypeTransformer(types, CoreConstants.JSON_LD));
             ParticipantIdMapper identity = new ParticipantIdMapper() {
@@ -317,7 +317,6 @@ public final class EdcImport {
         result.put("target", policy.getTarget());
         result.put("profiles", policy.getProfiles());
         result.put("inheritsFrom", policy.getInheritsFrom());
-        result.put("extensions", policy.getExtensibleProperties());
         result.put("permission", rules(policy.getPermissions()));
         result.put("prohibition", rules(policy.getProhibitions()));
         result.put("obligation", rules(policy.getObligations()));

@@ -11,15 +11,18 @@ source_hash=$(sha256sum "$edc_fixture/EdcImport.java" | cut -d ' ' -f 1)
 pom_hash=$(sha256sum "$edc_fixture/pom.xml" | cut -d ' ' -f 1)
 settings_hash=$(sha256sum "$edc_work/settings.xml" | cut -d ' ' -f 1)
 lock_hash=$(sha256sum "$edc_fixture/dependencies.sha256" | cut -d ' ' -f 1)
+downloads_hash=$(sha256sum "$edc_fixture/downloads/checksums.sha256" | cut -d ' ' -f 1)
 classes_hash=$(sha256sum "$edc_work/classes.sha256" | cut -d ' ' -f 1)
 jq -n --slurpfile observed "$edc_work/receipt.json" --slurpfile release "$edc_work/release/release.json" \
 	--arg snapshot "$snapshot_hash" --arg bindings "$bindings_hash" \
 	--arg toolchain "$toolchain" --arg image "$toolchain_id" --arg source "$source_hash" \
-	--arg pom "$pom_hash" --arg settings "$settings_hash" --arg lock "$lock_hash" --arg classes "$classes_hash" '
+	--arg downloads "$downloads_hash" --arg pom "$pom_hash" --arg settings "$settings_hash" --arg lock "$lock_hash" --arg classes "$classes_hash" '
   {version:"edc-import/v1",result:"observed-incompatibility",
    suppliedSnapshotSha256:$snapshot,publicBindingsSha256:$bindings,
    releasedExporter:$release[0],
-   importer:{version:"0.18.1",source:"3a22ff4aa90213a564309b5a05851e6d7f27f9ff",
+   importer:{version:"1.0.0",source:"acd13ac728412b89f34f823893f151f7cb7b124d",
+     catalogSourcesSha256:"6e2cbb2a3f0aceaec598167de566c79623886d3faaab1ed1e9c7f065ab31cf8e",
+     downloadLockSha256:$downloads,
      dependencyProfile:"pinned-security-overrides",
      toolchainRef:$toolchain,toolchainImageId:$image,javaSourceSha256:$source,
      pomSha256:$pom,settingsSha256:$settings,dependencyLockSha256:$lock,
