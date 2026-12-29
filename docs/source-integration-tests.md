@@ -51,10 +51,10 @@ The lifecycle job's catalog phase also installs two synthetic products, captures
 actual enabled controller catalog through its explicit disposable context, and
 feeds a signed-release export into the independent offline EDC 1.0.0 importer.
 The bounded runner separates networked dependency resolution, offline compilation
-and offline import using one immutable official toolchain. An independent oracle
-and corruption controls measure the typed distribution identity loss without
-claiming full interoperability. See the [consumer fixture](../tests/dataspace/edc/README.md)
-for the artifact hashes, isolation and limits retained in its receipt.
+and offline import using one immutable official toolchain. The oracle checks
+the loss of typed distribution identity. Two EDC participants negotiate the Buoy
+offer, verify a reference transfer and check access denials. See the
+[consumer fixture](../tests/dataspace/edc/README.md) for what the receipt proves.
 
 The harness does not use KSail's `--ttl`: that mode keeps the create command in the
 foreground until automatic destruction, which would prevent the assertions from

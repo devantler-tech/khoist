@@ -6,7 +6,7 @@
   <groupId>tech.devantler.khoist.acceptance</groupId>
   <artifactId>edc-import</artifactId>
   <version>1.0.0</version>
-  <description>Independent offline Eclipse EDC catalog import acceptance only.</description>
+  <description>Independent Eclipse EDC import and reference transfer acceptance.</description>
   <properties>
     <edc.version>1.0.0</edc.version>
     <jackson.version>3.3.1</jackson.version>
@@ -94,6 +94,21 @@
       <artifactId>parsson</artifactId>
       <version>1.1.9</version>
       <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.edc</groupId>
+      <artifactId>control-plane-core</artifactId>
+      <version>${edc.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.edc</groupId>
+      <artifactId>connector-core</artifactId>
+      <version>${edc.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.nimbusds</groupId>
+      <artifactId>nimbus-jose-jwt</artifactId>
+      <version>10.11.1</version>
     </dependency>
   </dependencies>
 </project>

@@ -8,11 +8,15 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 mkdir "$scratch/classes" "$scratch/bin" "$scratch/release"
 printf '%s' 'compiled fixture class' >"$scratch/classes/EdcImport.class"
+for class in EdcProof Negotiation Transfer ProofIdentity; do
+	printf '%s' "$class" >"$scratch/classes/$class.class"
+done
 bounded bash "$fixture/artifacts.sh" classes "$scratch/classes" >"$scratch/classes.sha256"
 [[ -s $scratch/classes.sha256 ]]
 printf '{}\n' >"$scratch/catalog.json"
 cp "$scratch/catalog.json" "$scratch/bindings.json"
 cp "$scratch/catalog.json" "$scratch/receipt.json"
+cp "$scratch/catalog.json" "$scratch/transfer.json"
 cp "$scratch/catalog.json" "$scratch/release/release.json"
 cp "$fixture/settings-fallback.xml" "$scratch/settings.xml"
 bounded bash "$fixture/receipt.sh" "$scratch" "$fixture" synthetic-toolchain synthetic-image \
@@ -21,7 +25,7 @@ jq -e '.version=="edc-import/v1" and (.importer.compiledClassManifestSha256|leng
 	"$scratch/receipt-positive.json" >/dev/null
 [[ $(jq -r '.importer.settingsSha256' "$scratch/receipt-positive.json") == $(sha256sum "$scratch/settings.xml" | cut -d ' ' -f 1) ]]
 [[ $(jq -r '.importer.downloadLockSha256' "$scratch/receipt-positive.json") == $(sha256sum "$fixture/downloads/checksums.sha256" | cut -d ' ' -f 1) ]]
-jq -e '.importer.version=="1.0.0"' "$scratch/receipt-positive.json" >/dev/null
+jq -e '.importer.version=="1.0.0" and .referenceTransfer=={} and (.participantSourcesSha256|length)==64' "$scratch/receipt-positive.json" >/dev/null
 cat >"$scratch/bin/sha256sum" <<'EOF'
 #!/usr/bin/env bash
 sleep 3

@@ -34,14 +34,17 @@ edc_class_manifest() (
 	shopt -s nullglob dotglob
 	local directory=$1 artifact_scratch path name
 	local -a files
-	[[ -d $directory && ! -L $directory && -f $directory/EdcImport.class ]] || exit 1
+	[[ -d $directory && ! -L $directory ]] || exit 1
+	for name in EdcImport EdcProof Negotiation Transfer ProofIdentity; do
+		[[ -f $directory/$name.class ]] || exit 1
+	done
 	files=("$directory"/*)
 	((${#files[@]} > 0 && ${#files[@]} <= 128)) || exit 1
 	artifact_scratch=$(mktemp -d) || exit 1
 	trap 'rm -rf "$artifact_scratch"' EXIT
 	for path in "${files[@]}"; do
 		name=${path##*/}
-		[[ $name =~ ^EdcImport[A-Za-z0-9_\$]*\.class$ && -f $path && ! -L $path ]] || exit 1
+		[[ $name =~ ^(EdcImport|EdcProof|Negotiation|Transfer|ProofIdentity)(\$[A-Za-z0-9_\$]+)?\.class$ && -f $path && ! -L $path ]] || exit 1
 		(cd "$directory" && sha256sum "$name") >>"$artifact_scratch/hashes" || exit 1
 	done
 	LC_ALL=C sort -k 2 "$artifact_scratch/hashes" >"$artifact_scratch/manifest" || exit 1

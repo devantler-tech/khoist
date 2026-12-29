@@ -62,12 +62,24 @@ public final class EdcImport {
 
     /** Emit one receipt only after expansion, typed import and the independent oracle agree. */
     public static void main(String[] args) {
-        String stage = "input";
+        var output = System.out;
+        System.setOut(System.err);
         try {
             if (args.length != 3) {
                 throw new IllegalArgumentException("expected export, context directory and oracle");
             }
             byte[] input = boundedFile(Path.of(args[0]), 2 * 1024 * 1024);
+            verify(input, Path.of(args[1]), Path.of(args[2]), output);
+        } catch (Exception e) {
+            System.err.println(e instanceof IllegalStateException ? e.getMessage() : "EDC import rejected (input)");
+            System.exit(1);
+        }
+    }
+
+    /** The independent consumer verifies the exact bytes it received over HTTPS. */
+    static Catalog verify(byte[] input, Path contextDir, Path oracleFile, java.io.PrintStream output) {
+        String stage = "input";
+        try {
             if (!JSON.readTree(input).isObject()) {
                 throw new IllegalArgumentException("expected one complete JSON object");
             }
@@ -82,15 +94,11 @@ public final class EdcImport {
             contexts(document, 0);
             stage = "profile";
             profile(document);
-            Path contextDir = Path.of(args[1]);
             Path dspContext = pinnedContext(contextDir, "context.jsonld",
                     "4c09141559c51331c8cb6946c93040d799c39f269afde5d76d79076b9645e1ea");
             Path odrlContext = pinnedContext(contextDir, "odrl-profile.jsonld",
                     "65b96c89a93830c6d8c1b7bba93f4ce64411fe9bb942b445a6d27862511bbb9d");
 
-            // EDC's console monitor uses stdout; reserve stdout for one complete receipt.
-            var output = System.out;
-            System.setOut(System.err);
             var monitor = new ConsoleMonitor();
             var jsonLd = new TitaniumJsonLd(monitor, JsonLdConfiguration.Builder.newInstance()
                     .httpEnabled(false).httpsEnabled(false).build());
@@ -132,7 +140,7 @@ public final class EdcImport {
             try (var reader = Json.createReader(new ByteArrayInputStream(JSON.writeValueAsBytes(receipt)))) {
                 observed = reader.readObject();
             }
-            byte[] oracle = boundedFile(Path.of(args[2]), 2 * 1024 * 1024);
+            byte[] oracle = boundedFile(oracleFile, 2 * 1024 * 1024);
             if (!JSON.readTree(oracle).isObject()) {
                 throw new IllegalArgumentException("expected one complete oracle");
             }
@@ -151,9 +159,9 @@ public final class EdcImport {
             if (output.checkError()) {
                 throw new java.io.IOException("receipt output failed");
             }
+            return catalog;
         } catch (Exception | StackOverflowError e) {
-            System.err.println("EDC import rejected (" + stage + "): " + e.getClass().getSimpleName());
-            System.exit(1);
+            throw new IllegalStateException("EDC import rejected (" + stage + "): " + e.getClass().getSimpleName());
         }
     }
 
@@ -235,7 +243,7 @@ public final class EdcImport {
     }
 
     /** Read only a bounded regular file; fixture inputs do not need symlink support. */
-    private static byte[] boundedFile(Path path, int limit) throws Exception {
+    static byte[] boundedFile(Path path, int limit) throws Exception {
         if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.size(path) > limit) {
             throw new IllegalArgumentException("input unavailable or exceeds bound");
         }
@@ -258,7 +266,7 @@ public final class EdcImport {
     }
 
     /** Hash the exact bytes consumed, including their original trailing newline. */
-    private static String sha256(byte[] value) throws Exception {
+    static String sha256(byte[] value) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value));
     }
 
