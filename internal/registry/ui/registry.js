@@ -67,6 +67,8 @@ const more = document.querySelector("#load-more");
 const scope = document.querySelector("#discovery-scope");
 const namespace = document.querySelector("#namespace-filter");
 const selectionStatus = document.querySelector("#selection-status");
+const back = document.querySelector("#back-to-products");
+let catalogPosition = null;
 const copyStatus = document.querySelector("#copy-status");
 const manualAPI = document.querySelector("#manual-api");
 let copyRequest = 0;
@@ -225,6 +227,7 @@ function routeKey() {
 
 /** Cancel outstanding reads and withdraw descriptors before navigation or refresh. */
 function clearSelection() {
+  back.hidden = true;
   resetCopy();
   document.querySelector("#product-interfaces").replaceChildren();
   selectedRead?.abort();
@@ -241,6 +244,51 @@ function clearSelection() {
   interactionDescription.textContent = "Inspect ownership, readiness and published APIs.";
 }
 
+/** Retain only the originating card's identity and position within this document. */
+function openCard(product, button) {
+  const key = button.dataset.key;
+  catalogPosition = {key, top: button.getBoundingClientRect().top};
+  history.scrollRestoration = "manual";
+  if (discoveryEnabled) {
+    navigateProduct(key, true);
+    return;
+  }
+  // Legacy products have no exact-link route. Only revisit them from this loaded inventory.
+  if (history.state?.localProduct !== key)
+    history.pushState({localProduct: key, fromCatalog: !history.state?.localProduct}, "");
+  selectProduct(product);
+}
+
+function restoreCatalog() {
+  clearSelection();
+  const card = [...grid.children].find(button => button.dataset.key === catalogPosition?.key);
+  if (!card) {
+    search.focus();
+    return;
+  }
+  card.focus({preventScroll: true});
+  scrollBy(0, card.getBoundingClientRect().top - catalogPosition.top);
+  card.scrollIntoView({block: "nearest"});
+}
+
+function backToProducts() {
+  if (history.state?.fromCatalog) {
+    history.back();
+    return;
+  }
+  // A direct link has no earlier catalog entry. Stay in the registry.
+  const url = new URL(location.href);
+  if (discoveryEnabled) url.searchParams.delete("product");
+  history.replaceState(null, "", url);
+  restoreCatalog();
+}
+
+function showSelectionError(message) {
+  selectionStatus.textContent = message;
+  selectionStatus.hidden = false;
+  selectionStatus.focus();
+}
+
 /** Re-read a linked product; cached cards never establish its current observations. */
 async function navigateProduct(key, push = false) {
   if (!documentActive) return;
@@ -249,12 +297,13 @@ async function navigateProduct(key, push = false) {
   if (push && key) {
     const [namespace, name] = key.split("/");
     const url = productURL({namespace, name});
-    if (url.href !== location.href) history.pushState(null, "", url);
+    if (url.href !== location.href) history.pushState({fromCatalog: routeKey() === null}, "", url);
   }
   if (key === null) return;
+  back.hidden = false;
   selectionStatus.hidden = false;
   if (key === false) {
-    selectionStatus.textContent = "This product link is invalid. Select a product from the catalog.";
+    showSelectionError("This product link is invalid. Select a product from the catalog.");
     return;
   }
   selectionStatus.textContent = "Loading selected product…";
@@ -278,8 +327,7 @@ async function navigateProduct(key, push = false) {
     await selectProduct(product);
   } catch (error) {
     if (selected !== selection) return;
-    selectionStatus.hidden = false;
-    selectionStatus.textContent = error.message;
+    showSelectionError(error.message);
   }
 }
 
@@ -348,12 +396,12 @@ function selectProduct(product) {
   });
 
   interactionTitle.textContent = product.displayName;
+  back.hidden = false;
   showDetails(product);
   showLineage(product);
   interactionDescription.textContent = product.description;
   interactionTitle.focus({ preventScroll: true });
-  if (matchMedia("(max-width: 52rem)").matches)
-    interactionTitle.scrollIntoView({ block: "start" });
+  interactionTitle.scrollIntoView({ block: "start" });
 }
 
 /** Build a selectable metadata card; selection grants no publisher execution or data access. */
@@ -388,9 +436,8 @@ function productCard(product) {
   summary.append(owner, readiness);
 
   button.append(copy, summary);
-  button.addEventListener("click", () => discoveryEnabled
-    ? navigateProduct(button.dataset.key, true)
-    : selectProduct(product));
+  button.setAttribute("aria-label", `${product.displayName}, ${button.dataset.key}, ${product.owner.name}, ${readiness.textContent}`);
+  button.addEventListener("click", () => openCard(product, button));
   return button;
 }
 
@@ -563,6 +610,7 @@ async function boundedJSON(response, maximum) {
 async function loadProducts() {
   if (!documentActive) return;
   clearTimeout(searchTimer);
+  catalogPosition = null;
   inventoryRead?.abort();
   inventoryRead = new AbortController();
   const signal = milliseconds => AbortSignal.any([inventoryRead.signal, AbortSignal.timeout(milliseconds)]);
@@ -729,11 +777,23 @@ document.querySelector("#catalog-scope").addEventListener("submit", event => {
   }
   loadProducts();
 });
-addEventListener("popstate", () => { if (discoveryEnabled) navigateProduct(routeKey()); });
+back.addEventListener("click", backToProducts);
+addEventListener("popstate", () => {
+  if (!documentActive) return;
+  if (discoveryEnabled) {
+    const key = routeKey();
+    if (key !== null) return navigateProduct(key);
+  } else if (inventoryLoaded && history.state?.localProduct) {
+    const product = products.find(item => `${item.namespace}/${item.name}` === history.state.localProduct);
+    if (product) return selectProduct(product);
+  }
+  restoreCatalog();
+});
 /** A persisted history entry cannot retain an observed product, trace, cursor or pending read. */
 addEventListener("pagehide", () => {
   documentActive = false;
   clearTimeout(searchTimer);
+  catalogPosition = null;
   inventoryRead?.abort();
   inventoryRead = null;
   ++inventoryRequest;

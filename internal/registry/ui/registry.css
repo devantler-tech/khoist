@@ -282,6 +282,10 @@ select {
   overflow-wrap: anywhere;
 }
 
+#interaction-title {
+  scroll-margin-top: 1.5rem;
+}
+
 #interaction-description {
   max-width: 70ch;
   margin-top: 0.6rem;

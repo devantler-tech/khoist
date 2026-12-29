@@ -7,13 +7,24 @@ Products publish named API endpoints and standard contracts. Consuming applicati
 own their UIs; the registry does not embed product pages, execute publisher code or
 query published endpoints automatically. See [the architecture decision](adr/0023-api-only-product-integration.md).
 
-Search products by name, description, owner or namespace, and filter by controller-reported
-readiness. Select a product to inspect its owner, version, published data interfaces and input
-lineage. **Open API** and **View contract** open the publisher's HTTPS endpoints in a separate
-tab. A readiness indication describes the controller's observation; it does not grant data access
-or promise that an endpoint is reachable. **Refresh products** withdraws the old
-descriptor and reloads the inventory. With discovery enabled, an explicit product
-link is reread before its current metadata is shown.
+Enable [paged discovery](registry-discovery.md) for inventories larger than
+100 products. Search for a word or part of an owner name. Use **Output kind**
+to find products that publish a particular protocol. Choose **Not ready** to
+include stale and unobserved products. Check the scope note when browsing an
+older registry. It may search only the loaded pages. Apply a namespace to
+narrow the inventory. **Clear filters** keeps that namespace.
+
+Press Tab to reach a product and Enter to inspect it. Check the readiness
+explanation and individual checks. **Copy API URL** copies the published
+address. If the browser blocks copying, use the selected text. **Open API**
+and **View contract** open the publisher's HTTPS endpoints in a separate tab.
+A readiness observation grants no access and cannot guarantee reachability.
+
+Use **Back to products** to resume at the same card and filters. At most
+48 cards appear together. **Previous products** and **Next products** revisit
+loaded results. **Load more products** requests another page. **Refresh
+products** withdraws the old descriptor and reloads the inventory. With
+discovery enabled, selecting a product reads its current metadata again.
 
 The Harbour API serves fixed synthetic observations with station, UTC observation time, temperature
 and salinity. Consumers can select a station with the `station` query parameter. Use the workspace's

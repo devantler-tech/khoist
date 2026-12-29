@@ -336,3 +336,108 @@ DSP preserves policy rule order.
 GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkProductExports$' \
   -benchmem -benchtime=1x -count=3 ./internal/dataspace
 ```
+
+### Registry on a slow phone
+
+Enable [paged discovery](registry-discovery.md) before publishing more than
+100 products. An HTTP 413 from the old inventory requires a client that
+uses pages. Start with 16 products per page and request gzip. Follow the
+returned continuation without changing filters. For a consistent inventory,
+use `/api/v2/products`. Interactive search uses validated public metadata
+from the existing watch. It can lag. Opening a result always reads its
+descriptor again.
+
+The table compares the original registry after the controller index with
+the revised registry. Each row is the median of three fresh browser and
+server processes. We alternated build order. The Linux host above ran
+Chromium 156 and Node 24. Chromium emulated a 390 by 844 touch screen at
+double pixel density, fourfold CPU slowdown, 150 ms latency, 1.6 megabits per second
+down and 750 kilobits per second up. The Go server and Chromium shared a single CPU (CPU 3) with
+`GOMAXPROCS=2` for Go. Other jobs shared the machine quota. Use the byte
+and request counts for regression tests. Times vary with host load.
+
+| Products | Build | Screen ms | Body B | JS KiB | Server MiB | Word ms | Unready ms | Open ms | Last ms | Owner ms | Kind ms |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | before | 3800 | 95731 | 779.2 | 28.5 | 61.6 | 45.4 | 343.3 | 55.4 | — | — |
+| 10 | after | 4261 | 29851 | 789.8 | 29.6 | 66.3 | 59 | 345.6 | 81.1 | 71.3 | 61.8 |
+| 100 | before | 5151 | 102991 | 789.5 | 29.9 | 65.2 | 59.6 | 342.5 | — | — | — |
+| 100 | after | 2643 | 30086 | 802.2 | 31.1 | 637.9 | 258 | 357.6 | 461.7 | 476.1 | 573.1 |
+| 1000 | before | 5523 | 102991 | 789.6 | 34.9 | 77.2 | 74.2 | 394.5 | — | — | — |
+| 1000 | after | 3894 | 30086 | 802.2 | 39.5 | 615.5 | 393.3 | 293.7 | 542.5 | 538.7 | 335.3 |
+| 5000 | before | 4398 | 102991 | 789.5 | 42.8 | 79.5 | 79.8 | 492.5 | — | — | — |
+| 5000 | after | 3573 | 30086 | 802.2 | 62.4 | 817.5 | 290.9 | 343.5 | 473.5 | 452.7 | 382 |
+
+Screen time starts at navigation and ends two animation frames after the
+first cards appear. Body bytes include HTML, scripts, styles, settings,
+the first discovery page and any icon response observed then. JS is the
+live V8 heap after garbage collection at the first screen. It excludes
+native browser memory. Server memory is peak RSS through the browser and
+API runs, including the test executable and the fictional inventory. The
+registry shares the controller process in production. Do not add these two
+independent peaks as a prediction of pod usage.
+
+We searched for Harbour, filtered to unready products and opened the first
+result. Last is the time to find Estuary, the last entry in the inventory,
+after loading up to 48 products. A dash means no result or no such control.
+Owner and kind are separate searches for Tidal research and GraphQL.
+The old local filter could answer quickly but missed the last entry above
+48 products. The new page filters a complete first page locally. Larger
+inventories use the server. Word and owner typing include a 200 ms delay
+to combine keystrokes. Selections go immediately. A search returns at most
+16 entries and makes no live Kubernetes reads. The browser mounts up to
+48 cards. Loading the next 32 after the first page now inserts 32 cards
+instead of 80.
+
+| Products | Build | First UI page B | API pages | Full list B | Full list ms | Exact B | Exact ms | Legacy HTTP | Legacy B |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | before | 12085 | 1 | 12085 | 9.2 | 1268 | 2.7 | 200 | 5081 |
+| 10 | after | 1110 | 1 | 1110 | 5.6 | 489 | 4.7 | 200 | 847 |
+| 100 | before | 19345 | 1 | 119794 | 19.9 | 1268 | 7.1 | 200 | 50431 |
+| 100 | after | 1345 | 1 | 4121 | 25.4 | 489 | 9.9 | 200 | 2996 |
+| 1000 | before | 19345 | 10 | 1197988 | 138.6 | 1268 | 1.3 | 413 | 114 |
+| 1000 | after | 1345 | 10 | 40936 | 171.7 | 489 | 5.1 | 413 | 114 |
+| 5000 | before | 19345 | 50 | 5990256 | 677.5 | 1268 | 1.9 | 413 | 114 |
+| 5000 | after | 1345 | 50 | 204501 | 372.6 | 489 | 2.3 | 413 | 114 |
+
+The UI page contains at most 16 products. The full list follows native
+100-product pages over loopback. Full list time includes HTTP, decompression
+and JSON parsing. The exact request reads a single unready product. The
+legacy column includes error bodies. These API requests use the same local
+server without phone throttling. Its local reader models Kubernetes paging
+and exact reads. The real registry validates and encodes the public responses.
+Products cycle through the five output protocols. Every seventh product
+has an unavailable connector. No publisher endpoints or databases are used.
+
+At 1,000 products, the median initial transfer fell by 71% and a complete
+API inventory used 97% fewer bytes. Word search now finds the final product
+without paging through the inventory. It takes longer than filtering the
+loaded cards. The server used about 4.6 MiB more at peak. On this shared
+host, the 10-product screen and the 1,000-product loopback scan were slower.
+Test with your own connection and object sizes.
+
+Watch the compressed and decoded sizes separately. Watch process memory
+after enabling discovery. It retains a validated projection and searchable
+text per product. Keep metadata short. Test your own descriptors near
+the [response limits](registry-discovery.md) before increasing the page size.
+
+Run the following on Linux with Node 22 or newer and local Chromium.
+Set `CHROMIUM` to its executable if necessary. Choose new output directories.
+The browser test uses a disposable profile. The keyboard check copies one
+fictional URL in that browser and verifies the returned value.
+
+```sh
+go test -count=1 -run 'Test(Search|RegistryTransfer|SharedAPIBackoff|ExportCountsAndOrder)' \
+  ./internal/registry ./internal/controller ./internal/dataspace
+node scripts/measure-registry.mjs /tmp/khoist-budgets check
+node scripts/measure-registry.mjs /tmp/khoist-keys keyboard
+node scripts/measure-registry.mjs /tmp/khoist-phone measure
+```
+
+The check counts requests, body bytes and mounted rows. It has no performance
+deadline. The measurement writes JSON for each run and captures both themes.
+For a paired comparison, set `KHOIST_REGISTRY_BASELINE` to a test executable
+built from the old registry and use `compare` in place of `measure`. Copy
+`internal/registry/registry_scale_test.go` to the old checkout, omit the
+`options.Search` assignment and its population loop, and run
+`go test -c -buildvcs=false -tags=scale -o /tmp/old.test ./internal/registry`
+there. Keep the fixture and query sizes identical.
