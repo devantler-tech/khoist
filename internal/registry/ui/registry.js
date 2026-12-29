@@ -67,6 +67,9 @@ const more = document.querySelector("#load-more");
 const scope = document.querySelector("#discovery-scope");
 const namespace = document.querySelector("#namespace-filter");
 const selectionStatus = document.querySelector("#selection-status");
+const copyStatus = document.querySelector("#copy-status");
+const manualAPI = document.querySelector("#manual-api");
+let copyRequest = 0;
 applyAppearance();
 systemAppearance.addEventListener("change", applyAppearance);
 appearance.addEventListener("change", () => {
@@ -81,17 +84,39 @@ appearance.addEventListener("change", () => {
 /** Links are publisher metadata: expose only absolute, credential-free HTTPS destinations. */
 function publicURL(value) {
   try {
-    const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password
-      ? url.href
-      : null;
+    return DataProductMetadata.validateURL(value).href;
   } catch {
     return null;
   }
 }
 
+function resetCopy() {
+  ++copyRequest;
+  copyStatus.textContent = "";
+  manualAPI.hidden = true;
+  manualAPI.value = "";
+}
+
+/** Copy only the explicit public destination. If browser policy denies access, select it for manual copying. */
+async function copyAPI(url) {
+  resetCopy();
+  const request = copyRequest;
+  try {
+    await navigator.clipboard.writeText(url);
+    if (request === copyRequest) copyStatus.textContent = "API URL copied.";
+  } catch {
+    if (request !== copyRequest) return;
+    copyStatus.textContent = "Clipboard unavailable. Copy the selected API URL manually.";
+    manualAPI.value = url;
+    manualAPI.hidden = false;
+    manualAPI.focus();
+    manualAPI.select();
+  }
+}
+
 /** Render ownership and published interfaces without interpreting descriptor text as markup. */
 function showDetails(product) {
+  resetCopy();
   document.querySelector("#product-metadata").hidden = false;
   document.querySelector("#product-owner").textContent = product.owner.name;
   document.querySelector("#product-version").textContent = product.version;
@@ -128,11 +153,21 @@ function showDetails(product) {
       if (!url) continue;
       const link = document.createElement("a");
       link.textContent = label;
+      link.setAttribute("aria-label", `${label} for ${output.name} (opens in a new tab)`);
       link.href = url;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       link.dataset.kind = kind;
       item.append(link);
+      if (kind === "api") {
+        const copy = document.createElement("button");
+        copy.type = "button";
+        copy.className = "text-button copy-api";
+        copy.textContent = "Copy API URL";
+        copy.setAttribute("aria-label", `Copy API URL for ${output.name}`);
+        copy.addEventListener("click", () => copyAPI(url));
+        item.append(copy);
+      }
     }
     list.append(item);
   }
@@ -190,6 +225,8 @@ function routeKey() {
 
 /** Cancel outstanding reads and withdraw descriptors before navigation or refresh. */
 function clearSelection() {
+  resetCopy();
+  document.querySelector("#product-interfaces").replaceChildren();
   selectedRead?.abort();
   selectedRead = null;
   dependencyTrace.reset();

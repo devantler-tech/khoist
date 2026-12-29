@@ -334,6 +334,16 @@ dd {
   padding: 0.35rem 0;
 }
 
+#product-interfaces a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+#copy-status:empty {
+  margin: 0;
+}
+
 .interface-meta {
   color: var(--muted);
   font-size: 0.85rem;
