@@ -40,6 +40,8 @@
     "automount",
     "basebackup",
     "behaviour",
+    "benchmem",
+    "benchtime",
     "beorn",
     "blackfriday",
     "blang",

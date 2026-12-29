@@ -291,3 +291,43 @@ GOMAXPROCS=4 go test -c -buildvcs=false -tags=scale -o "$out/outage.test" ./inte
   go tool pprof -top -cum ./outage.test refusal.pprof
 )
 ```
+
+### Export capacity
+
+The DCAT endpoint scans the entire product inventory, even products without
+the publication annotation. A 1,000-product cluster therefore exceeds its
+256-product limit. Removing annotations will not help. Use paged discovery
+for a large inventory. The DSP exporter accepts a bounded offline file.
+A trace can succeed on a large cluster when its reachable branch fits.
+
+These are medians of three independent local processes. The first three
+rows attempt one export. The other rows total four sequential exports from
+**four separate inventories** with 250 distinct products each. These are
+separate files, not pages of a single catalogue.
+
+| Products | Export | Result | Reads | Body B | Time ms | Allocated B | Peak KiB |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | DCAT | HTTP 413, error only | 17 | 75 | 4.293 | 788,776 | 29,616 |
+| 1,000 | DSP | Limit error | 0 | 0 | 43.289 | 13,358,520 | 41,100 |
+| 1,000 | Lineage | Incomplete | 256 | 236,676 | 16.641 | 3,843,040 | 33,192 |
+| 4 × 250 | DCAT | Complete | 64 | 1,133,166 | 36.563 | 13,357,384 | 36,528 |
+| 4 × 250 | DSP | Complete | 0 | 531,522 | 64.738 | 17,238,176 | 38,592 |
+| 4 × 250 | Lineage | Complete | 1,000 | 921,128 | 73.661 | 14,927,768 | 37,196 |
+
+DCAT reads pages of 16, then checks one extra product for overflow. We
+combined four valid graphs to test a 1,000-dataset DSP input. Reduce the
+source to at most 256 datasets before selecting bindings. For lineage,
+look for `complete: false` and `product-limit`. Trace a smaller branch.
+HTTP 200 alone does not establish completeness.
+
+These are uncompressed response bodies from the actual handlers with a
+local reader or the offline DSP encoder. The fictional input tree branches
+four ways. Time and cumulative allocations exclude setup and validation.
+Peak resident memory includes both. Each process used one CPU. Reversing
+products, inputs, outputs and DSP selections produced byte-identical results.
+DSP preserves policy rule order.
+
+```sh
+GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkProductExports$' \
+  -benchmem -benchtime=1x -count=3 ./internal/dataspace
+```

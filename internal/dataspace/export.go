@@ -75,6 +75,12 @@ func Export(catalog, bindings io.Reader) ([]byte, error) {
 	var datasets []any
 	selected := map[string]bool{}
 	total := 0
+	// Provider resources are identified by ID. Emit them in a stable order
+	// without reordering the rules or constraints inside an offer.
+	slices.SortFunc(
+		binding.Datasets,
+		func(a, b datasetBinding) int { return strings.Compare(a.ID, b.ID) },
+	)
 	for _, b := range binding.Datasets {
 		src, ok := index[b.ID]
 		if !ok || selected[b.ID] {
@@ -88,6 +94,7 @@ func Export(catalog, bindings io.Reader) ([]byte, error) {
 		if len(b.Offers) == 0 || len(b.Offers) > 16 {
 			return nil, errors.New("each dataset requires 1 to 16 provider offers")
 		}
+		slices.SortFunc(b.Offers, func(a, b offer) int { return strings.Compare(a.ID, b.ID) })
 		for _, offer := range b.Offers {
 			if err := claim(ids, offer.ID); err != nil {
 				return nil, err
@@ -101,6 +108,10 @@ func Export(catalog, bindings io.Reader) ([]byte, error) {
 			outputs[d.ID] = true
 		}
 		var distributions []any
+		slices.SortFunc(
+			b.Distributions,
+			func(a, b distributionBinding) int { return strings.Compare(a.ID, b.ID) },
+		)
 		for _, d := range b.Distributions {
 			if !outputs[d.SourceID] {
 				return nil, errors.New("binding selects a missing or repeated source distribution")

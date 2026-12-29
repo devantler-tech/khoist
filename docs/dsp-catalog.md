@@ -120,6 +120,11 @@ different exporter or wait for a separately reviewed profile extension.
 | JSON            | 16 KiB per decoded string; 32 nesting levels; one value; no duplicate keys, case aliases, nulls or lossy Unicode. |
 | Encoded result  | 2 MiB including trailing newline.                                                                                 |
 
+Check the source first if an export hits a limit. Fewer bindings cannot
+shrink an oversized source catalog. A failed export writes no partial
+catalog. For repeatable comparisons, the exporter sorts datasets, distributions
+and offers by ID. Rules and constraints keep their declared order.
+
 Offline tests validate exports against the unmodified official schemas and use
 an independent JSON-LD processor with pinned contexts to check RDF relationships.
 The producer-to-exporter integration tests use the actual DCAT handler. A
