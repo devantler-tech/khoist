@@ -3,8 +3,8 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
+	"fmt"
 
 	"github.com/devantler-tech/khoist/internal/composedproduct"
 	"github.com/devantler-tech/khoist/internal/httpserver"
@@ -38,7 +38,10 @@ func run(ctx context.Context, arguments []string) error {
 		return err
 	}
 	if flags.NArg() != 0 {
-		return errors.New("unsupported composed product arguments")
+		return fmt.Errorf(
+			"unexpected argument %q; use --listen-address to choose the address",
+			flags.Arg(0),
+		)
 	}
 	producers, err := composedproduct.NewProducers(*rows, *export, *authority)
 	if err != nil {
