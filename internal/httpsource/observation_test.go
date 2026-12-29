@@ -177,6 +177,18 @@ func (g *orderedObservationGauge) Collect(ch chan<- prometheus.Metric) {
 
 func (g *orderedObservationGauge) SetToCurrentTime() { g.Set(100) }
 
+// Collect the counters after readiness has been serialized. A result recorded
+// during the pause belongs to the next scrape, together with its health sample.
+type orderedRequests struct {
+	prometheus.Collector
+	resume <-chan struct{}
+}
+
+func (c orderedRequests) Collect(ch chan<- prometheus.Metric) {
+	<-c.resume
+	c.Collector.Collect(ch)
+}
+
 func TestMetricsSerializationRetainsOneCompletedSample(t *testing.T) {
 	t.Parallel()
 	service := NewService("", func(context.Context) bool { return true })
@@ -199,7 +211,11 @@ func TestMetricsSerializationRetainsOneCompletedSample(t *testing.T) {
 	// Pause the real registry after it has serialized readiness. Updating a
 	// mutable metric after Collect returns must not alter this scrape's timestamp.
 	service.metrics = prometheus.NewRegistry()
-	service.metrics.MustRegister(service.requests, gauge, observedGauge)
+	service.metrics.MustRegister(
+		orderedRequests{service.requests, gauge.release},
+		gauge,
+		observedGauge,
+	)
 	scraped := make(chan *httptest.ResponseRecorder, 1)
 	go func() { scraped <- request(service.ManagementHandler(), http.MethodGet, "/metrics", "") }()
 	<-gauge.entered
@@ -210,12 +226,23 @@ func TestMetricsSerializationRetainsOneCompletedSample(t *testing.T) {
 	case <-time.After(500 * time.Millisecond):
 	}
 	release()
-	ready, observed := responseHealthSample(t, <-scraped)
+	first := <-scraped
+	ready, observed := responseHealthSample(t, first)
+	if strings.Contains(first.Body.String(), "http_source_requests_total{") {
+		t.Error("old readiness was paired with a newer request result")
+	}
 	if ready != 0 || observed != 50 {
 		t.Errorf("serialization mixed completed samples: (%v,%v), want (0,50)", ready, observed)
 	}
 	<-done
-	ready, observed = publicHealthSample(t, service.ManagementHandler())
+	next := request(service.ManagementHandler(), http.MethodGet, "/metrics", "")
+	ready, observed = responseHealthSample(t, next)
+	if !strings.Contains(
+		next.Body.String(),
+		`http_source_requests_total{operation="query",result="success"} 1`,
+	) {
+		t.Error("new readiness did not include its request result")
+	}
 	if ready != 1 || observed != 100 {
 		t.Fatalf("new completed sample missing: (%v,%v)", ready, observed)
 	}

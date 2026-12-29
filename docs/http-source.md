@@ -129,7 +129,8 @@ credentials fail closed; the next successful access restores observed readiness.
 controls how long old credentials remain valid during rotation.
 
 When readiness fails, check `http_source_requests_total` for `operation="query"` or
-`operation="probe"`. Each request increments one result.
+`operation="probe"`. Each source attempt increments one result. A scrape shows the
+count, readiness and observation time together.
 
 | Result | What to check |
 |---|---|

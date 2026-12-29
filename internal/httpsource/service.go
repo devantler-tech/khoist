@@ -234,12 +234,12 @@ func (s *Service) fetch(ctx context.Context, slots chan struct{}) (body []byte, 
 
 // record counts all attempts; saturation and caller cancellation are not source health observations.
 func (s *Service) record(operation, result string) {
+	s.observationMu.Lock()
+	defer s.observationMu.Unlock()
 	s.requests.WithLabelValues(operation, result).Inc()
 	if result == "busy" || result == "cancelled" {
 		return
 	}
-	s.observationMu.Lock()
-	defer s.observationMu.Unlock()
 	s.observed.SetToCurrentTime()
 	if result == "success" {
 		s.ready.Set(1)
@@ -249,7 +249,7 @@ func (s *Service) record(operation, result string) {
 }
 
 // Gather holds the observation boundary through metric serialization, so a
-// scrape cannot pair one completed observation's readiness with another's time.
+// scrape sees the result counter, readiness and time for the same completed observation.
 func (s *Service) Gather() ([]*dto.MetricFamily, error) {
 	s.observationMu.Lock()
 	defer s.observationMu.Unlock()
