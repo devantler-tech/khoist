@@ -75,7 +75,8 @@ func (r *DataProductReconciler) requestsForDependency(
 
 	products := &datav1alpha1.DataProductList{}
 	if err := r.List(ctx, products); err != nil {
-		logf.FromContext(ctx).Error(safeAPIError{cause: err}, "list data products while mapping dependency event")
+		logf.FromContext(ctx).
+			Error(safeAPIError{cause: err}, "list data products while mapping dependency event")
 
 		return nil
 	}
@@ -173,7 +174,12 @@ func (r *DataProductReconciler) reconcile(
 		} {
 			meta.RemoveStatusCondition(&product.Status.Conditions, kind)
 		}
-		setReadiness(product, metav1.ConditionFalse, "ProductDeleting", "This product is being deleted.")
+		setReadiness(
+			product,
+			metav1.ConditionFalse,
+			"ProductDeleting",
+			"This product is being deleted.",
+		)
 		return result, r.updateStatusIfChanged(ctx, product, previousStatus)
 	}
 	r.observeConnector(ctx, product)
@@ -263,7 +269,10 @@ func (r *DataProductReconciler) reconcile(
 					"DependencyUnavailable",
 					fmt.Sprintf("Input %q: %s", input.Name, apiFailureMessage(err)),
 				)
-				return result, errors.Join(err, r.updateStatusIfChanged(ctx, product, previousStatus))
+				return result, errors.Join(
+					err,
+					r.updateStatusIfChanged(ctx, product, previousStatus),
+				)
 			}
 			producers[dependencyKey] = dependency
 		}
