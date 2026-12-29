@@ -247,9 +247,19 @@ func main() {
 		os.Exit(1)
 	}
 
+	var productSearch *registry.SearchIndex
+	if featureflag.Enabled(ctx, flagClient, registryDiscoveryFlag) {
+		productSearch, err = registry.WatchSearch(ctx, controllerManager.GetCache())
+		if err != nil {
+			setupLog.Error(err, "enable registry search")
+			os.Exit(1)
+		}
+	}
+
 	registryHandler := registry.NewHandlerWithOptions(
 		controllerManager.GetAPIReader(),
 		registry.HandlerOptions{
+			Search:             productSearch,
 			InputCompatibility: productcontroller.DeclaredInputCompatibility,
 			LineageEnabled: func(ctx context.Context) bool {
 				return featureflag.Enabled(ctx, flagClient, registryLineageFlag)

@@ -147,6 +147,9 @@ func (s *server) discoveryProducts(writer http.ResponseWriter, request *http.Req
 		descriptorFailure(writer, errDescriptorTooLarge)
 		return
 	}
+	if s.search != nil {
+		writer.Header().Set("X-Khoist-Search", "v1")
+	}
 	writeDiscoveryJSON(writer, data)
 }
 

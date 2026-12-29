@@ -21,6 +21,7 @@ var uiFiles embed.FS
 
 // HandlerOptions controls registry discovery and declared input compatibility.
 type HandlerOptions struct {
+	Search             *SearchIndex
 	DiscoveryEnabled   func(context.Context) bool
 	LineageEnabled     func(context.Context) bool
 	InputCompatibility func(datav1alpha1.InputPort, *datav1alpha1.DataProduct) string
@@ -54,6 +55,7 @@ func NewHandlerWithOptions(reader client.Reader, options HandlerOptions) http.Ha
 		},
 	)
 	server := &server{
+		search: options.Search,
 		reader: reader, bundle: bundle, bundleErr: bundleErr,
 		discoveryEnabled: options.DiscoveryEnabled,
 		lineageEnabled:   options.LineageEnabled, inputCompatibility: options.InputCompatibility,
@@ -64,6 +66,7 @@ func NewHandlerWithOptions(reader client.Reader, options HandlerOptions) http.Ha
 	mux.HandleFunc("GET /api/v1/workspace-config", server.workspaceConfig)
 	mux.HandleFunc("GET /api/v1/", http.NotFound)
 	mux.HandleFunc("GET /api/v2/products", server.discoveryProducts)
+	mux.HandleFunc("GET /api/v2/search", server.searchProducts)
 	mux.HandleFunc("GET /api/v2/products/{namespace}/{name}", server.discoveryProduct)
 	mux.HandleFunc("GET /api/v2/products/{namespace}/{name}/lineage", server.productLineage)
 	mux.HandleFunc("GET /api/v2/schema", server.discoverySchema)
@@ -124,6 +127,7 @@ func setUISecurityHeaders(writer http.ResponseWriter) {
 }
 
 type server struct {
+	search             *SearchIndex
 	bundle             *uibundle.Bundle
 	bundleErr          error
 	reader             client.Reader

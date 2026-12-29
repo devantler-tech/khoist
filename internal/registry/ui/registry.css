@@ -174,16 +174,30 @@ select {
 
 .filters {
   display: grid;
-  gap: 0.4rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.filters > div {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+#catalog-scope {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 0.65rem;
+}
+
+#catalog-scope label {
+  grid-column: 1 / -1;
 }
 
 .filters label {
   font-size: 0.85rem;
   font-weight: 600;
-}
-
-.filters label:not(:first-child) {
-  margin-top: 0.5rem;
 }
 
 .status {
@@ -353,32 +367,6 @@ dd {
 
   .section-heading {
     margin-bottom: 0.75rem;
-  }
-
-  .filters {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr);
-  }
-
-  .filters label {
-    margin: 0 !important;
-  }
-
-  .filters label[for="product-search"] {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
-  .filters label[for="readiness-filter"] {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .filters input {
-    grid-column: 1;
-  }
-
-  .filters select {
-    grid-column: 2;
   }
 
   .interaction-panel {

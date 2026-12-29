@@ -39,19 +39,33 @@
             <input id="namespace-filter" type="text" placeholder="All namespaces" maxlength="63" autocomplete="off" />
             <button type="submit" class="text-button">Apply namespace</button>
           </form>
-          <label for="product-search">Search products</label>
-          <input
-            id="product-search"
-            type="search"
-            placeholder="Name, owner or keyword"
-            autocomplete="off"
-          />
-          <label for="readiness-filter">Readiness</label>
-          <select id="readiness-filter">
-            <option value="all">All products</option>
-            <option value="ready">Ready</option>
-            <option value="unready">Not ready</option>
-          </select>
+          <div>
+            <label for="product-search">Search products</label>
+            <input id="product-search" type="search" placeholder="Name or keyword" maxlength="256" autocomplete="off" />
+          </div>
+          <div>
+            <label for="owner-filter">Owner</label>
+            <input id="owner-filter" type="search" placeholder="All owners" maxlength="256" autocomplete="off" />
+          </div>
+          <div>
+            <label for="kind-filter">Output kind</label>
+            <select id="kind-filter">
+              <option value="">All kinds</option>
+              <option>OpenAPI</option>
+              <option>AsyncAPI</option>
+              <option>GraphQL</option>
+              <option>DCAT</option>
+              <option>ArrowFlight</option>
+            </select>
+          </div>
+          <div>
+            <label for="readiness-filter">Readiness</label>
+            <select id="readiness-filter">
+              <option value="all">All products</option>
+              <option value="ready">Ready</option>
+              <option value="unready">Not ready</option>
+            </select>
+          </div>
         </div>
         <p id="registry-status" class="status" role="status">
           Loading products…
@@ -62,7 +76,9 @@
         <button id="clear-filters" class="text-button" type="button" hidden>
           Clear filters
         </button>
+        <button id="previous-products" class="text-button" type="button" hidden>Previous products</button>
         <div id="data-product-grid" class="product-grid"></div>
+        <button id="next-products" class="text-button" type="button" hidden>Next products</button>
         <p id="discovery-scope" class="status" hidden></p>
         <button id="load-more" class="text-button" type="button" hidden>Load more products</button>
         <noscript

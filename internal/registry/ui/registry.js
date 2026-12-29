@@ -26,9 +26,19 @@ const interactionDescription = document.querySelector(
   "#interaction-description",
 );
 const search = document.querySelector("#product-search");
+const ownerFilter = document.querySelector("#owner-filter");
+const kindFilter = document.querySelector("#kind-filter");
 const readinessFilter = document.querySelector("#readiness-filter");
 const refresh = document.querySelector("#refresh-products");
 const clearFilters = document.querySelector("#clear-filters");
+const previous = document.querySelector("#previous-products");
+const next = document.querySelector("#next-products");
+const cardLimit = 48;
+const cardProducts = new WeakMap();
+let firstCard = 0;
+let remoteSearch = false;
+let searchQuery = "";
+let searchTimer;
 let products = [];
 let inventoryLoaded = false;
 let documentActive = true;
@@ -314,6 +324,7 @@ function productCard(product) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "product-card";
+  cardProducts.set(button, product);
   button.setAttribute(
     "aria-pressed",
     String(selectedKey === `${product.namespace}/${product.name}`),
@@ -346,11 +357,20 @@ function productCard(product) {
   return button;
 }
 
-/** Filter the fetched inventory locally; searching never queries product data. */
-function filterProducts() {
-  if (!inventoryLoaded) return;
-  const term = search.value.trim().toLocaleLowerCase();
-  const filtered = products.filter((product) => {
+/** Only registries advertising search can apply these filters beyond the loaded pages. */
+function filters() {
+  const query = new URLSearchParams();
+  if (search.value.trim()) query.set("q", search.value.trim());
+  if (ownerFilter.value.trim()) query.set("owner", ownerFilter.value.trim());
+  if (kindFilter.value) query.set("kind", kindFilter.value);
+  if (readinessFilter.value !== "all") query.set("readiness", readinessFilter.value);
+  return query.toString();
+}
+
+function localMatches() {
+  const term = search.value.trim().toLowerCase();
+  const owner = ownerFilter.value.trim().toLowerCase();
+  return products.filter((product) => {
     const text = [
       product.displayName,
       product.description,
@@ -361,36 +381,105 @@ function filterProducts() {
       product.id,
     ]
       .join(" ")
-      .toLocaleLowerCase();
+      .toLowerCase();
     return (
       text.includes(term) &&
+      (!owner || product.owner.name.toLowerCase().includes(owner)) &&
+      (!kindFilter.value || product.outputs?.some(output => output.protocol === kindFilter.value)) &&
       (readinessFilter.value === "all" ||
         product.ready === (readinessFilter.value === "ready"))
     );
   });
-  grid.replaceChildren(...filtered.map(productCard));
+}
+
+/** Keep an expired cursor or partial local search distinct from a complete result. */
+function scopeMessage() {
+  if (!inventoryComplete && !continuation)
+    return "Discovery is incomplete. Refresh products to restart.";
+  if (searchQuery)
+    return continuation ? "More matches are available." : "Search finished in this namespace scope.";
+  if (inventoryComplete)
+    return rejectedProducts ? "Discovery finished for this namespace scope." : "All products in this namespace scope are loaded.";
+  if (remoteSearch) return "More products are available. Filters search the entire namespace scope.";
+  return `Search covers ${products.length} loaded ${products.length === 1 ? "product" : "products"}. More products are available.`;
+}
+
+function emptyMessage() {
+  if (searchQuery || products.length) {
+    if (inventoryComplete) return "No products match these filters. Clear filters to see all products.";
+    return continuation
+      ? "No products match among loaded products. Load more or clear filters."
+      : "Search is incomplete. Refresh products to restart.";
+  }
+  if (!inventoryComplete) return "No products on this page. Discovery is incomplete.";
+  return rejectedProducts ? "No valid product descriptors are available in this scope." : "No products have been published in this scope.";
+}
+
+/** Mount at most three discovery pages. Keep earlier matches reachable without another request. */
+function filterProducts() {
+  const active = filters();
+  const filtered = remoteSearch || !active ? products : localMatches();
+  if (firstCard >= filtered.length) firstCard = Math.max(0, firstCard - cardLimit);
+  const end = Math.min(firstCard + cardLimit, filtered.length);
+  // Appending a page must not remount earlier cards. A repeated key with new metadata still replaces its card.
+  const rows = filtered.slice(firstCard, end);
+  while (grid.childElementCount > rows.length) grid.lastElementChild.remove();
+  rows.forEach((product, index) => {
+    const card = grid.children[index];
+    if (!card) grid.append(productCard(product));
+    else if (cardProducts.get(card) !== product) card.replaceWith(productCard(product));
+  });
+  previous.hidden = firstCard === 0;
+  next.hidden = end === filtered.length;
+  more.hidden = !continuation || !next.hidden;
   const total = `${products.length} ${products.length === 1 ? "product" : "products"}`;
   count.textContent =
     filtered.length === products.length
       ? total
       : `${filtered.length} of ${total}`;
-  clearFilters.hidden = !term && readinessFilter.value === "all";
+  if (filtered.length > cardLimit)
+    count.textContent = `${firstCard + 1}–${end} of ${filtered.length} products`;
+  clearFilters.hidden = !active;
   scope.hidden = !discoveryEnabled;
-  scope.textContent = !inventoryComplete
-    ? `Search covers ${products.length} loaded ${products.length === 1 ? "product" : "products"}. ${continuation ? "More products are available." : "Discovery is incomplete. Refresh products to restart."}`
-    : rejectedProducts ? "Discovery finished for this namespace scope." : "All products in this namespace scope are loaded.";
+  scope.textContent = scopeMessage();
   if (rejectedProducts)
     scope.textContent += ` ${rejectedProducts} ${rejectedProducts === 1 ? "product omitted" : "products omitted"}: public metadata is invalid or too large. Ask the publisher to correct it.`;
-  status.textContent = !products.length
-    ? !inventoryComplete ? "No products on this page. Discovery is incomplete." : rejectedProducts ? "No valid product descriptors are available in this scope." : "No products have been published in this scope."
-    : !filtered.length
-      ? !inventoryComplete
-        ? "No products match among loaded products. Load more or clear filters."
-        : "No products match these filters. Clear filters to see all products."
-      : pageFailure;
-  publishGuide.hidden = Boolean(catalogNamespace || products.length || !inventoryComplete || rejectedProducts || pageFailure);
-  if (pageFailure && !status.textContent.includes(pageFailure))
-    status.textContent += ` ${pageFailure}`;
+  status.textContent = [filtered.length ? "" : emptyMessage(), pageFailure].filter(Boolean).join(" ");
+  publishGuide.hidden = Boolean(active || catalogNamespace || products.length || !inventoryComplete || rejectedProducts || pageFailure);
+}
+
+function moveCards(direction) {
+  firstCard += direction * cardLimit;
+  filterProducts();
+  grid.firstElementChild?.focus();
+}
+
+/** Cancel obsolete searches immediately, including a continuation from the previous filters. */
+function changeFilters(event) {
+  if (!documentActive || !inventoryLoaded) return;
+  const query = filters();
+  if (remoteSearch && query === searchQuery) return;
+  firstCard = 0;
+  if (!remoteSearch) {
+    filterProducts();
+    return;
+  }
+  clearTimeout(searchTimer);
+  inventoryRead?.abort();
+  ++inventoryRequest;
+  inventoryRead = new AbortController();
+  searchQuery = query;
+  products = [];
+  continuation = pageFailure = "";
+  inventoryComplete = false;
+  rejectedProducts = 0;
+  grid.replaceChildren();
+  more.disabled = false;
+  more.hidden = previous.hidden = next.hidden = scope.hidden = publishGuide.hidden = true;
+  clearFilters.hidden = !query;
+  count.textContent = "Loading…";
+  status.textContent = query ? "Searching products…" : "Loading products…";
+  searchTimer = setTimeout(() => loadPage(true), query && event?.type === "input" ? 200 : 0);
 }
 
 /** Validate the page's bounded omission indicator before committing inventory state. */
@@ -436,6 +525,7 @@ async function boundedJSON(response, maximum) {
 /** Refresh withdraws selected metadata before re-reading observations; failures remain retryable. */
 async function loadProducts() {
   if (!documentActive) return;
+  clearTimeout(searchTimer);
   inventoryRead?.abort();
   inventoryRead = new AbortController();
   const signal = milliseconds => AbortSignal.any([inventoryRead.signal, AbortSignal.timeout(milliseconds)]);
@@ -446,6 +536,10 @@ async function loadProducts() {
   inventoryComplete = false;
   discoveryEnabled = false;
   lineageEnabled = false;
+  firstCard = 0;
+  searchQuery = "";
+  remoteSearch = false;
+  previous.hidden = next.hidden = true;
   document.querySelector("#catalog-scope").hidden = true;
   scope.hidden = true;
   scope.textContent = "";
@@ -480,6 +574,12 @@ async function loadProducts() {
       cache: "no-store",
       signal: signal(10000),
     });
+    if (request !== inventoryRequest) return;
+    if (!discoveryEnabled && response.status === 413) {
+      count.textContent = "Unavailable";
+      status.textContent = "This catalog is too large for legacy browsing. Ask the operator to enable paged discovery.";
+      return;
+    }
     if (!response.ok) {
       throw new Error(`registry returned ${response.status}`);
     }
@@ -495,7 +595,10 @@ async function loadProducts() {
     inventoryComplete = !continuation;
     more.hidden = !continuation;
     inventoryLoaded = true;
-    filterProducts();
+    remoteSearch = !inventoryComplete && discoveryEnabled && response.headers.get("X-Khoist-Search") === "v1";
+    refresh.disabled = false;
+    if (remoteSearch && filters()) changeFilters();
+    else filterProducts();
   } catch (error) {
     if (request !== inventoryRequest) return;
     count.textContent = "Unavailable";
@@ -508,16 +611,18 @@ async function loadProducts() {
   }
 }
 
-/** Load one explicit page; a failed page retains its cursor and all already loaded cards. */
-async function loadMore() {
+/** Continue the matching catalog only. On failure keep the current results and retry cursor. */
+async function loadPage(first = false) {
   if (!documentActive) return;
-  if (!continuation || more.disabled) return;
+  if ((!first && !continuation) || more.disabled) return;
   const request = inventoryRequest;
-  const query = new URLSearchParams({limit: "16", continue: continuation});
+  const query = new URLSearchParams(searchQuery || "limit=16");
+  if (continuation) query.set("continue", continuation);
   if (catalogNamespace) query.set("namespace", catalogNamespace);
+  const endpoint = searchQuery ? "/api/v2/search" : "/api/v2/products";
   more.disabled = true;
   try {
-    const response = await fetch(`/api/v2/products?${query}`, {
+    const response = await fetch(`${endpoint}?${query}`, {
       cache: "no-store", signal: AbortSignal.any([inventoryRead.signal, AbortSignal.timeout(10000)]),
     });
     if (request !== inventoryRequest) return;
@@ -531,17 +636,25 @@ async function loadMore() {
     }
     const collection = await boundedJSON(response, 2 * 1024 * 1024);
     if (request !== inventoryRequest) return;
-    if (!validDiscoveryPage(collection))
+    if (!validDiscoveryPage(collection) || (searchQuery && collection.products.length > 16))
       throw new Error("The registry returned an invalid catalog page. Use Refresh products to restart.");
+    const previousCount = grid.childElementCount;
     products = [...new Map([...products, ...collection.products].map(product => [`${product.namespace}/${product.name}`, product])).values()];
     rejectedProducts += collection.rejected;
     continuation = collection.continue || "";
     inventoryComplete = !continuation;
     pageFailure = "";
-    more.hidden = !continuation;
+    if (previousCount === cardLimit) firstCard += cardLimit;
     filterProducts();
+    if (!first && (document.activeElement === document.body || document.activeElement === more))
+      grid.children[previousCount % cardLimit]?.focus();
   } catch (error) {
     if (request === inventoryRequest) {
+      if (first) {
+        count.textContent = "Unavailable";
+        status.textContent = "Could not load products. Change the filters or use Refresh products to retry.";
+        return;
+      }
       pageFailure = error.message;
       filterProducts();
     }
@@ -561,10 +674,14 @@ function saveDescriptor() {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-search.addEventListener("input", filterProducts);
-readinessFilter.addEventListener("change", filterProducts);
+search.addEventListener("input", changeFilters);
+ownerFilter.addEventListener("input", changeFilters);
+kindFilter.addEventListener("change", changeFilters);
+readinessFilter.addEventListener("change", changeFilters);
+previous.addEventListener("click", () => moveCards(-1));
+next.addEventListener("click", () => moveCards(1));
 refresh.addEventListener("click", loadProducts);
-more.addEventListener("click", loadMore);
+more.addEventListener("click", () => loadPage());
 document.querySelector("#export-descriptor").addEventListener("click", saveDescriptor);
 document.querySelector("#catalog-scope").addEventListener("submit", event => {
   event.preventDefault();
@@ -579,15 +696,17 @@ addEventListener("popstate", () => { if (discoveryEnabled) navigateProduct(route
 /** A persisted history entry cannot retain an observed product, trace, cursor or pending read. */
 addEventListener("pagehide", () => {
   documentActive = false;
+  clearTimeout(searchTimer);
   inventoryRead?.abort();
   inventoryRead = null;
   ++inventoryRequest;
   clearSelection();
   products = [];
   inventoryLoaded = inventoryComplete = false;
+  searchQuery = "";
   continuation = "";
   grid.replaceChildren();
-  more.hidden = scope.hidden = true;
+  previous.hidden = next.hidden = more.hidden = scope.hidden = true;
   refresh.disabled = false;
   count.textContent = "Unavailable";
   status.textContent = "Refresh products to read the current catalog.";
@@ -599,8 +718,9 @@ addEventListener("pageshow", event => {
 });
 clearFilters.addEventListener("click", () => {
   search.value = "";
+  ownerFilter.value = kindFilter.value = "";
   readinessFilter.value = "all";
-  filterProducts();
+  changeFilters();
   search.focus();
 });
 loadProducts();

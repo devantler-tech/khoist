@@ -204,8 +204,38 @@ and page envelope inside the response bound. Metadata validation permits valid u
 products and products without a UI to be inspected. The independent publisher application
 inspects bounded descriptors without a presentation runtime, product frames or session grants.
 Offline readiness is an observation, not a
-fresh controller read. Search includes canonical name, namespace/name,
-public product ID, display name, owner, description and namespace among loaded products.
+fresh controller read.
+
+## Search across pages
+
+When a page advertises `X-Khoist-Search: v1`, the registry also accepts
+`GET /api/v2/search` under the discovery gate. For example, try
+`/api/v2/search?owner=marine&kind=GraphQL&readiness=unready`. Use each
+parameter at most once. Supply only the filters you need.
+
+- `q` matches part of a name, namespace, namespace/name, description,
+  display name, owner name or public product ID. `owner` matches part of
+  the owner name. Both ignore case and accept up to 1,024 UTF-8 bytes.
+- `namespace` restricts the search to one namespace. `kind` matches an
+  output protocol exactly. Use `OpenAPI`, `GraphQL`, `DCAT`, `AsyncAPI` or
+  `ArrowFlight`. Set `readiness` to `all`, `ready` or `unready`. Unready
+  includes products with no current proof of readiness.
+- Keep the filters unchanged and pass back `continue` until it is empty.
+  A page has up to 16 results including omissions. The search examines
+  up to 5,000 keys per page. Follow a continuation even on an empty page.
+  Invalid descriptors count as omissions in scope without testing their
+  contents against your filters.
+
+Search uses public metadata from the existing product watch. It returns
+namespace/name order. Changes between pages can affect later results.
+A disconnected watch can lag. Open a product for a fresh read. Use the
+native paged list for a consistent snapshot. A `503` with `search-starting`
+means the initial watch is catching up. Retry later. For `search-unavailable`,
+narrow the search and retry. A registry without this header supports search
+only within loaded pages in the browser.
+
+Clients that accept gzip can request `Accept-Encoding: gzip`. Limits apply
+to the decoded response. The registry varies cache entries by encoding.
 
 The old `/api/v1/products` retains its response shape and readiness projection for
 inventories that fit one bounded 100-product read and the 2-MiB response cap. It returns
