@@ -15,9 +15,14 @@ RUN apt-get update \
 
 COPY age-release-key.asc age-release.asc /verification/
 WORKDIR /src
-RUN /usr/lib/apt/apt-helper -o Acquire::https::Timeout=90 -o Acquire::Retries=3 download-file \
-        https://archive.apache.org/dist/age/PG17/1.7.0/apache-age-1.7.0-src.tar.gz /src/age.tar.gz \
-        SHA512:301f02088f6828adb8cfa70e7701d9fb541ee9212de97a99f2cf9106e0b0d8bce82f95c20579302bdac5efc3d5ffe35732755b1d093526cec4beba9f30ec82f0 \
+# The project's GitHub release and the Apache archive hold the same file. The archive does not always
+# answer, so it comes second. The checksum and the signature hold for either source.
+ARG AGE_ARCHIVE=apache-age-1.7.0-src.tar.gz
+ARG AGE_SHA512=301f02088f6828adb8cfa70e7701d9fb541ee9212de97a99f2cf9106e0b0d8bce82f95c20579302bdac5efc3d5ffe35732755b1d093526cec4beba9f30ec82f0
+RUN download() { /usr/lib/apt/apt-helper -o Acquire::https::Timeout=90 -o Acquire::Retries=3 \
+        download-file "$1" /src/age.tar.gz "SHA512:$AGE_SHA512"; } \
+    && { download "https://github.com/apache/age/releases/download/PG17/v1.7.0-rc0/$AGE_ARCHIVE" \
+        || download "https://archive.apache.org/dist/age/PG17/1.7.0/$AGE_ARCHIVE"; } \
     && mkdir -m 700 /verification/gnupg \
     && gpg --batch --homedir /verification/gnupg --import /verification/age-release-key.asc \
     && gpg --batch --homedir /verification/gnupg --verify /verification/age-release.asc /src/age.tar.gz \
