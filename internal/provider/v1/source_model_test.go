@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/devantler-tech/khoist/internal/replay"
+	"github.com/devantler-tech/khoist/internal/testutils"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -20,12 +20,8 @@ import (
 // A failed read lasts one poll and must never hide a later state transition.
 func TestSourceRecoveryModel(t *testing.T) {
 	t.Parallel()
-	seed, err := replay.Seed()
-	if err != nil {
-		t.Fatal(err)
-	}
 	const sequences = 10_000
-	t.Logf("KHOIST_MODEL_SEED=%d sequences=%d", seed, sequences)
+	seed := testutils.RecoveryModelSeed(t, sequences)
 	profiles := sourceProfiles()
 	actions := []string{
 		"denied",

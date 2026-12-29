@@ -12,7 +12,7 @@ import (
 	"time"
 
 	data "github.com/devantler-tech/khoist/api/v1alpha1"
-	"github.com/devantler-tech/khoist/internal/replay"
+	"github.com/devantler-tech/khoist/internal/testutils"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -294,11 +294,8 @@ func (s *productAPI) checkMetric() error {
 
 func TestRecoveryModel(t *testing.T) {
 	t.Parallel()
-	seed, err := replay.Seed()
-	if err != nil {
-		t.Fatal(err)
-	}
 	const sequences = 10_000
+	seed := testutils.RecoveryModelSeed(t, sequences)
 	actions := []string{
 		"source",
 		"graph",
@@ -319,7 +316,6 @@ func TestRecoveryModel(t *testing.T) {
 		"DependenciesReady",
 		"poll",
 	}
-	t.Logf("KHOIST_MODEL_SEED=%d sequences=%d", seed, sequences)
 	producer, consumer := readyCompositionPair(t)
 	consumer.Spec.Inputs[0].Contract = nil
 	declareSQLSource(t, consumer)

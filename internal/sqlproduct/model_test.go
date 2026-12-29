@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/devantler-tech/khoist/internal/replay"
+	"github.com/devantler-tech/khoist/internal/testutils"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -18,12 +18,8 @@ import (
 // can land during an outage. Recovery must expose that revision, with neither
 // the earlier answer nor the prefix a failed driver read managed to return.
 func TestSQLRecoveryModel(t *testing.T) {
-	seed, err := replay.Seed()
-	if err != nil {
-		t.Fatal(err)
-	}
 	const sequences = 10_000
-	t.Logf("KHOIST_MODEL_SEED=%d sequences=%d", seed, sequences)
+	seed := testutils.RecoveryModelSeed(t, sequences)
 	type fault struct{ code, reason string }
 	failures := []fault{
 		{"28P01", "password"},
