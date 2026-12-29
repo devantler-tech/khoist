@@ -177,13 +177,6 @@ func (r *DataProductReconciler) Reconcile(
 	if len(product.Spec.Inputs) != 0 {
 		result.RequeueAfter = r.observationInterval()
 	}
-	if compositionError != nil {
-		setReadiness(product, metav1.ConditionFalse, composition.Reason, composition.Message)
-		return result, errors.Join(
-			compositionError,
-			r.updateStatusIfChanged(ctx, product, previousStatus),
-		)
-	}
 	if product.Spec.Connector != nil || len(product.Spec.ContractChecks) != 0 {
 		result.RequeueAfter = r.observationInterval()
 	}
@@ -196,7 +189,9 @@ func (r *DataProductReconciler) Reconcile(
 				sourceObservation.Reason,
 				sourceObservation.Message,
 			)
-			return result, r.updateStatusIfChanged(ctx, product, previousStatus)
+			return result, errors.Join(
+				compositionError, r.updateStatusIfChanged(ctx, product, previousStatus),
+			)
 		}
 	}
 
@@ -204,7 +199,9 @@ func (r *DataProductReconciler) Reconcile(
 	if composition != nil {
 		if composition.Status != metav1.ConditionTrue {
 			setReadiness(product, metav1.ConditionFalse, composition.Reason, composition.Message)
-			return result, r.updateStatusIfChanged(ctx, product, previousStatus)
+			return result, errors.Join(
+				compositionError, r.updateStatusIfChanged(ctx, product, previousStatus),
+			)
 		}
 		inputs = nil
 	}
