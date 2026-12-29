@@ -40,7 +40,7 @@ implement the actual composition and their own authentication and access policy.
 [`composed-product` workload](composed-product.md) is one you can run or copy.
 An unversioned input still requires an existing named output on a current-generation Ready
 product that is not being deleted. A failed Kubernetes read withdraws consumer readiness
-and persists stale-lineage removal before retrying with the original API error.
+when the status update succeeds. The controller retries with a public error message.
 Every producer observed in the transitive traversal must satisfy that readiness
 requirement. A previously ready intermediate product cannot hide a leaf failure
 already observed by the consumer. Structural and contract failures keep precedence.
@@ -77,13 +77,18 @@ observations under **Inputs and lineage**, including requirements and failures.
 | `ContractIncompatible`           | Choose a compatible producer version and protocol, or deliberately update the consumer requirement.     |
 | `DependencyNotReady`             | Resolve producer readiness and wait for its current generation.                                         |
 | `DependencyUnavailable`          | Restore Kubernetes API availability or controller access.                                               |
+| `DependencyMetadataInvalid` | Use a public product ID and public HTTPS owner and output links without credentials, queries or fragments. The unsafe projection is withheld. |
+| `DependencyUnobserved` | Fix the earlier failure that stopped traversal. |
+| `InputReady` or `CompositionVerified` | The selected edge or whole graph passed. Check the other product conditions. |
 | `CompositionLimitExceeded`       | Split a graph exceeding 256 products, 1,024 inputs, or 64 levels.                                       |
 
 Checks share a five-second deadline. Recorded lineage is limited to 64 KiB of
 encoded JSON; excessive metadata reports `CompositionLimitExceeded` and clears
 lineage instead of attempting an oversized status write. Product changes enqueue transitive consumers;
-observed compositions also retry after 30 seconds. Unchanged observations do not
-write status. The controller requests no additional permissions, credentials or
+both plain inputs and compositions also poll every 30 seconds by default.
+The controller reads each producer once per pass so selected outputs share one revision.
+See [product status](product-status.md) for retries and diagnostics.
+Unchanged observations do not write status. The controller requests no additional permissions, credentials or
 network access. Source and connector lifecycle stays independent.
 
 Lineage is an eventually consistent observation, not record-level provenance or

@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"regexp"
 	"sort"
+	"strings"
 	"time"
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
@@ -118,6 +120,20 @@ func (r *DataProductReconciler) observeComposition(
 				status.Owner = &producer.Spec.Owner
 				status.Output = findOutput(producer, ref.Output)
 				status.Reason = inputCompatibility(input, producer)
+				if !publicLineage(status) {
+					status = datav1alpha1.InputStatus{
+						Name: input.Name, ProductRef: ref, Reason: "DependencyMetadataInvalid",
+					}
+					if observation.reason == "" {
+						observation = compositionObservation{
+							reason: status.Reason,
+							message: fmt.Sprintf(
+								"Input %q needs public identity, owner and output URLs without credentials, query strings or fragments.",
+								input.Name,
+							),
+						}
+					}
+				}
 				if status.Reason == "" && !producerReady(producer) {
 					status.Reason = "DependencyNotReady"
 				}
@@ -170,6 +186,26 @@ func (r *DataProductReconciler) observeComposition(
 	}
 	setCompositionCondition(product, observation)
 	return observation.err
+}
+
+// Lineage is copied to another object's public status. A URL may contain a
+// password or a signed query even when it passed the HTTPS admission rule.
+// Withhold the whole projection instead of manufacturing a different URL.
+func publicLineage(input datav1alpha1.InputStatus) bool {
+	if !strings.HasPrefix(input.ProductID, "urn:") && !publicLineageURL(input.ProductID) {
+		return false
+	}
+	if input.Owner != nil && input.Owner.URL != "" && !publicLineageURL(input.Owner.URL) {
+		return false
+	}
+	return input.Output == nil ||
+		publicLineageURL(input.Output.URL) && publicLineageURL(input.Output.ContractURL)
+}
+
+func publicLineageURL(value string) bool {
+	u, err := url.Parse(value)
+	return err == nil && u.Scheme == "https" && u.Hostname() != "" &&
+		u.User == nil && !strings.ContainsAny(value, "?#\\")
 }
 
 type compositionGraph struct {
