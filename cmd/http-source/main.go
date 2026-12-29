@@ -42,7 +42,10 @@ func run() error {
 	)
 	flag.Parse()
 	if flag.NArg() != 0 {
-		return errors.New("unsupported HTTP source arguments")
+		return fmt.Errorf(
+			"unexpected argument %q; use --listen-address to choose the address",
+			flag.Arg(0),
+		)
 	}
 	enabled := false
 	if raw := os.Getenv("HTTP_SOURCE_ENABLED"); raw != "" {
