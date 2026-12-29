@@ -112,7 +112,11 @@ representation, observation reports `SourceUnavailable` instead of requesting a 
 
 ## Readiness and lifecycle
 
-Crossplane failures appear on aggregate `Ready`. Read its reason and message first.
+By default, Crossplane failures appear on aggregate `Ready`. Read its reason and
+message first. Set `readinessDiagnostics.enabled=true`
+(`READINESS_DIAGNOSTICS_ENABLED=true`) for a separate `SourceReady` condition,
+product events and metrics. The `readiness-diagnostics` flag is off by default.
+See [Diagnose a data product](product-status.md).
 
 The controller checks the reference and discovers the resource scope before reading
 the source and then the connection Secret metadata. The reads share a five-second

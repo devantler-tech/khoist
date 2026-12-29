@@ -87,6 +87,7 @@ encoded JSON; excessive metadata reports `CompositionLimitExceeded` and clears
 lineage instead of attempting an oversized status write. Product changes enqueue transitive consumers;
 both plain inputs and compositions also poll every 30 seconds by default.
 The controller reads each producer once per pass so selected outputs share one revision.
+See [Diagnose a data product](product-status.md) for retries and what to check.
 Unchanged observations do not write status. The controller requests no additional permissions, credentials or
 network access. Source and connector lifecycle stays independent.
 

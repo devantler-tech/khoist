@@ -14,14 +14,14 @@ older spec cannot confirm the current spec. Transition time tells you when the
 condition changed state. It is not a heartbeat. Repeated polls can leave it
 unchanged and clocks can disagree.
 
-| Observation | Meaning and action |
-|---|---|
-| Object missing | Check the namespace and name. Confirm the publisher still intends to publish it. |
-| Deletion in progress or `ProductDeleting` | Stop using the product. A finalizer can retain the object. Check its owner if deletion stalls. |
-| Condition absent or `Unknown` | No conclusive observation. Check whether the capability applies, then check controller health and access. |
-| Generation mismatch | The result is stale. Wait for reconciliation. If it persists, check controller logs and status update permissions. |
-| Current `Ready=False` | Follow the failing condition below. A disabled check on a declared capability also blocks readiness. |
-| Current `Ready=True` with `DependenciesReady` | The declared dependencies passed their metadata checks. Test the actual query with your own approved client. |
+| Observation                                   | Meaning and action                                                                                                 |
+|-----------------------------------------------|--------------------------------------------------------------------------------------------------------------------|
+| Object missing                                | Check the namespace and name. Confirm the publisher still intends to publish it.                                   |
+| Deletion in progress or `ProductDeleting`     | Stop using the product. A finalizer can retain the object. Check its owner if deletion stalls.                     |
+| Condition absent or `Unknown`                 | No conclusive observation. Check whether the capability applies, then check controller health and access.          |
+| Generation mismatch                           | The result is stale. Wait for reconciliation. If it persists, check controller logs and status update permissions. |
+| Current `Ready=False`                         | Follow the failing condition below. A disabled check on a declared capability also blocks readiness.               |
+| Current `Ready=True` with `DependenciesReady` | The declared dependencies passed their metadata checks. Test the actual query with your own approved client.       |
 
 The portable descriptor uses `unobserved`, `stale`, `disabled`, `not-ready` and
 `ready`. An undeclared capability is `not-applicable`. Deletion overrides

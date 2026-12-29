@@ -38,6 +38,7 @@ independently; declaring output URLs does not create them. The optional
 ## Read source conditions
 
 For a typed engine, check `SourceReady` even when another dependency blocks `Ready`.
+[Diagnose a data product](product-status.md) covers the other conditions, events and metrics.
 Each poll validates the selection, reads the source, then reads the connection Secret's
 metadata only if the source passes its checks. The two reads share five seconds.
 A cancelled or late result cannot establish readiness. A response for another object
