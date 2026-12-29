@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -16,6 +17,8 @@ import (
 	"github.com/devantler-tech/khoist/internal/preflight"
 	"github.com/devantler-tech/khoist/pkg/featureflag"
 )
+
+var optionName = regexp.MustCompile(`^-[A-Za-z][A-Za-z0-9-]{0,62}$`)
 
 // main reports command errors to stderr and exits with the offline validation result.
 func main() {
@@ -67,9 +70,16 @@ func run(ctx context.Context, args []string, setting string, out io.Writer) (int
 	if parseErr != nil || len(files) == 0 || len(files) > 32 || flags.NArg() != 0 ||
 		(*format != "text" && *format != "json") || (*version != "v1" && *version != "v2") ||
 		(*profile != "compatibility" && *profile != "api-only") {
-		return 1, errors.New(
-			"usage: product-check --file FILE [--file FILE ...] [--namespace NAMESPACE] [--report-version v1|v2] [--profile compatibility|api-only] [--format text|json]",
-		)
+		const usage = "usage: product-check --file FILE [--file FILE ...] [--namespace NAMESPACE] " +
+			"[--report-version v1|v2] [--profile compatibility|api-only] [--format text|json]"
+		if parseErr != nil {
+			// Other parse errors can contain input values. Include only a plain option name.
+			name, unknown := strings.CutPrefix(parseErr.Error(), "flag provided but not defined: ")
+			if unknown && optionName.MatchString(name) {
+				return 1, fmt.Errorf("flag provided but not defined: %s\n%s", name, usage)
+			}
+		}
+		return 1, errors.New(usage)
 	}
 	inputs := make([]io.Reader, 0, len(files))
 	selected := make([]*selectedInput, 0, len(files))

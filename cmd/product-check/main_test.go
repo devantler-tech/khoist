@@ -48,10 +48,15 @@ func TestHelpFlagCanBeAFileValue(t *testing.T) {
 }
 
 func TestUnknownFlagFailsWithoutOutput(t *testing.T) {
-	var out bytes.Buffer
-	code, err := run(t.Context(), []string{"--unknown"}, "true", &out)
-	if code == 0 || err == nil || out.Len() != 0 {
-		t.Fatalf("unknown flag: code=%d error=%v output=%q", code, err, out.String())
+	const want = "flag provided but not defined: -fiel\n" +
+		"usage: product-check --file FILE [--file FILE ...] [--namespace NAMESPACE] " +
+		"[--report-version v1|v2] [--profile compatibility|api-only] [--format text|json]"
+	for _, args := range [][]string{{"--fiel", "product.yaml"}, {"--fiel=PRIVATE_VALUE"}} {
+		var out bytes.Buffer
+		code, err := run(t.Context(), args, "true", &out)
+		if code != 1 || err == nil || err.Error() != want || out.Len() != 0 {
+			t.Errorf("unknown flag %q: code=%d error=%v output=%q", args, code, err, out.String())
+		}
 	}
 }
 
@@ -168,7 +173,16 @@ func TestUnresolvedBundleHasDistinctExit(t *testing.T) {
 }
 
 func TestFileAndUsageErrorsAreBounded(t *testing.T) {
-	for _, args := range [][]string{nil, {"--file", t.TempDir()}, {"--file", "https://example.test/product"}, {"--file", "PRIVATE_PATH"}, {"--file", "missing", "--format", "bad"}, {"--unexpected", "PRIVATE_VALUE"}} {
+	for _, args := range [][]string{
+		nil,
+		{"--file", t.TempDir()},
+		{"--file", "https://example.test/product"},
+		{"--file", "PRIVATE_PATH"},
+		{"--file", "missing", "--format", "bad"},
+		{"--unexpected", "PRIVATE_VALUE"},
+		{"--/tmp/PRIVATE_PATH"},
+		{"--fiel\nPRIVATE_FLAG"},
+	} {
 		var out bytes.Buffer
 		code, err := run(context.Background(), args, "true", &out)
 		if err == nil || code != 1 || out.Len() != 0 || strings.Contains(err.Error(), "PRIVATE_") {
