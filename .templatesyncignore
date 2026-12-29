@@ -141,3 +141,4 @@ docs/SCHEDULED-JOBS.md
 docs/REGISTRATIONS.md
 docs/WEBSITE.md
 .jscpd.json
+scripts/propose-news.test.sh
