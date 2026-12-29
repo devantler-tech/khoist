@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/devantler-tech/khoist/internal/jsoninput"
+	strictjson "sigs.k8s.io/json"
 )
 
 const maxProducerBytes = 1 << 20
@@ -171,38 +172,28 @@ func fetch(ctx context.Context, client *http.Client, address string) ([]byte, er
 	return body, nil
 }
 
-// UnmarshalJSON requires the exact published field names. The default decoding ignores case, so a
-// new field named "ID" would silently replace "id".
-func (r *Row) UnmarshalJSON(body []byte) error {
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(body, &fields); err != nil {
-		return errContract
-	}
-	var id, value *string
-	if json.Unmarshal(fields["id"], &id) != nil || json.Unmarshal(fields["value"], &value) != nil ||
-		id == nil || value == nil {
-		return errContract
-	}
-	r.ID, r.Value = *id, *value
-	return nil
-}
-
-// decodeRows accepts added fields, a compatible change, and rejects missing or renamed ones.
+// decodeRows accepts added fields but requires each published name exactly once.
+// A later duplicate, even one written with escapes, must never replace a value.
 func decodeRows(body []byte) ([]Row, error) {
-	var answer map[string]json.RawMessage
-	if !jsoninput.ValidUnicodeEscapes(body) || json.Unmarshal(body, &answer) != nil {
+	if !jsoninput.ValidUnicodeEscapes(body) {
 		return nil, errContract
 	}
-	var published []*Row
-	if json.Unmarshal(answer["rows"], &published) != nil || published == nil {
+	var answer struct {
+		Rows []struct {
+			ID    *string `json:"id"`
+			Value *string `json:"value"`
+		} `json:"rows"`
+	}
+	issues, err := strictjson.UnmarshalStrict(body, &answer, strictjson.DisallowDuplicateFields)
+	if err != nil || len(issues) != 0 || answer.Rows == nil {
 		return nil, errContract
 	}
-	rows := make([]Row, 0, len(published))
-	for _, row := range published {
-		if row == nil {
+	rows := make([]Row, len(answer.Rows))
+	for i, row := range answer.Rows {
+		if row.ID == nil || row.Value == nil {
 			return nil, errContract
 		}
-		rows = append(rows, *row)
+		rows[i] = Row{ID: *row.ID, Value: *row.Value}
 	}
 	return rows, nil
 }

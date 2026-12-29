@@ -26,8 +26,9 @@ request deadline. Each request has five seconds for both reads, including the wa
 one of four slots. A failed read cancels the other. The next request tries both again.
 The health endpoint checks the process only.
 
-New fields in a producer's rows are ignored. Removed, renamed or retyped fields count as a breaking
-change, and so does a name that differs only in upper and lower case. Query parameters give `400`, and any method other than GET gives `405`.
+The rows producer must send `rows` once and each row must have exactly one `id` and
+one `value`. Check the spelling, case and types of these fields. Extra fields are ignored.
+Query parameters give `400`, and any method other than GET gives `405`.
 
 ## What you provide
 
