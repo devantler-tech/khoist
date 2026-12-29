@@ -43,25 +43,25 @@ metadata only if the source passes its checks. The two reads share five seconds.
 A cancelled or late result cannot establish readiness. A response for another object
 also fails the observation. By default, the controller checks again after 30 seconds.
 
-| Reason | What to check |
-| --- | --- |
-| `SourceFeatureDisabled` | Enable `provisioned-sources` before using any source. |
-| `EngineProviderFeatureDisabled` | Enable `engine-providers` for the selected engine. |
-| `EngineProviderUnsupported` | Match the engine type, provider, contract version and adapter in the selection table. |
-| `SourceInvalid` | Check the namespace, resource API, name, publication name and supported source configuration. |
-| `SourceNotFound` | Restore the named source in the product namespace or correct the reference. |
-| `SourceDeleting` | Wait for deletion to finish. Restore the source and republish for its new UID. |
-| `SourceAccessDenied` | Check the controller identity and grant `get` only for the named object indicated by the message. |
-| `SourceUnavailable` | Check the reader and API. The message distinguishes timeouts, cancellation, conflicts, rate limits, interrupted replies, format errors and unexpected objects. Restore access or wait for the next poll. |
-| `SourceVersionUnsupported` | Use the supported Percona version or ArangoDB image. |
-| `SourceProfileUnsupported` | Match the declared and running hybrid images. For Graph, check the AGE preload setting. |
-| `SourcePaused` | Resume the Percona source. |
-| `SourceFailed` | Inspect the external operator for a reported failure or an ArangoDB credential change. |
-| `SourceNotReady` | Check current operator status. Wait for healthy replicas, a settled primary or a successfully applied and bootstrapped deployment. |
-| `ConnectionNotPublished` | The Secret is missing or deleting. Have its publisher restore it. |
-| `ConnectionOwnerMismatch` | Have the publisher bind the Secret to the current source identity and UID. |
-| `ConnectionPublicationUnsupported` | Check the adapter's allowed credentials, reader roles and publication metadata. Renew hybrid grants after a generation change. |
-| `SourceReady` | The observed source and publication passed their checks. Check the other product conditions if `Ready` is false. |
+| Reason                             | What to check                                                                                                                                                                                            |
+|------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `SourceFeatureDisabled`            | Enable `provisioned-sources` before using any source.                                                                                                                                                    |
+| `EngineProviderFeatureDisabled`    | Enable `engine-providers` for the selected engine.                                                                                                                                                       |
+| `EngineProviderUnsupported`        | Match the engine type, provider, contract version and adapter in the selection table.                                                                                                                    |
+| `SourceInvalid`                    | Check the namespace, resource API, name, publication name and supported source configuration.                                                                                                            |
+| `SourceNotFound`                   | Restore the named source in the product namespace or correct the reference.                                                                                                                              |
+| `SourceDeleting`                   | Wait for deletion to finish. Restore the source and republish for its new UID.                                                                                                                           |
+| `SourceAccessDenied`               | Check the controller identity and grant `get` only for the named object indicated by the message.                                                                                                        |
+| `SourceUnavailable`                | Check the reader and API. The message distinguishes timeouts, cancellation, conflicts, rate limits, interrupted replies, format errors and unexpected objects. Restore access or wait for the next poll. |
+| `SourceVersionUnsupported`         | Use the supported Percona version or ArangoDB image.                                                                                                                                                     |
+| `SourceProfileUnsupported`         | Match the declared and running hybrid images. For Graph, check the AGE preload setting.                                                                                                                  |
+| `SourcePaused`                     | Resume the Percona source.                                                                                                                                                                               |
+| `SourceFailed`                     | Inspect the external operator for a reported failure or an ArangoDB credential change.                                                                                                                   |
+| `SourceNotReady`                   | Check current operator status. Wait for healthy replicas, a settled primary or a successfully applied and bootstrapped deployment.                                                                       |
+| `ConnectionNotPublished`           | The Secret is missing or deleting. Have its publisher restore it.                                                                                                                                        |
+| `ConnectionOwnerMismatch`          | Have the publisher bind the Secret to the current source identity and UID.                                                                                                                               |
+| `ConnectionPublicationUnsupported` | Check the adapter's allowed credentials, reader roles and publication metadata. Renew hybrid grants after a generation change.                                                                           |
+| `SourceReady`                      | The observed source and publication passed their checks. Check the other product conditions if `Ready` is false.                                                                                         |
 
 The source and its publication are read separately. A change between
 reads can surface on a later poll. A rotated password, dropped column or storage outage

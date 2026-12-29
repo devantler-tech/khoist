@@ -120,13 +120,13 @@ budget. Discovery itself is synchronous. If discovery returns late, the controll
 skips both reads. By default, it polls again after 30 seconds. A successful poll still requires
 other dependencies to be ready before the product becomes ready.
 
-| Crossplane reason | What to check |
-| --- | --- |
-| `SourceAPIUnavailable` | Install the referenced resource API and allow API discovery. |
-| `SourceScopeUnsupported` | Select a namespaced provisioner resource. |
-| `SourceNotReady` | Check for one current `Ready=True` and one current `Synced=True` on the resource. |
-| `ConnectionReferenceMismatch` | Match `writeConnectionSecretToRef` to the product's Secret name and namespace. |
-| `SourceReady` | The source and publication checks passed. Verify the application separately. |
+| Crossplane reason             | What to check                                                                     |
+|-------------------------------|-----------------------------------------------------------------------------------|
+| `SourceAPIUnavailable`        | Install the referenced resource API and allow API discovery.                      |
+| `SourceScopeUnsupported`      | Select a namespaced provisioner resource.                                         |
+| `SourceNotReady`              | Check for one current `Ready=True` and one current `Synced=True` on the resource. |
+| `ConnectionReferenceMismatch` | Match `writeConnectionSecretToRef` to the product's Secret name and namespace.    |
+| `SourceReady`                 | The source and publication checks passed. Verify the application separately.      |
 
 See [shared source reasons](engine-providers.md#read-source-conditions) for disabled,
 invalid, missing or deleting sources, denied or unavailable reads and publication issues.
