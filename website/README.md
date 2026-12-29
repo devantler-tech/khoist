@@ -29,7 +29,7 @@ PUBLISHER_PREFLIGHT_ENABLED=true go run ./cmd/product-check \
   --file website/public/examples/harbour-product.yaml
 ```
 
-Install [lychee](https://lychee.cli.rs/installation/) to check links. After building, run
+Install [lychee](https://lychee.cli.rs/guides/getting-started/) to check links. After building, run
 
 ```bash
 bash scripts/documentation-links.sh website/src/content/docs website/public/robots.txt
