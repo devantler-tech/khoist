@@ -63,7 +63,7 @@ func TestCommandErrorsWriteNoOutput(t *testing.T) {
 
 // TestCommandHelpAndFlagHandling verifies help works regardless of export opt-in while preserving errors.
 func TestCommandHelpAndFlagHandling(t *testing.T) {
-	for _, setting := range []string{"", "false", "true"} {
+	for _, setting := range []string{"", "false", "true", "invalid"} {
 		for _, flagArg := range []string{"-h", "--help"} {
 			var out bytes.Buffer
 			err := run([]string{flagArg}, setting, &out)
@@ -81,16 +81,23 @@ func TestCommandHelpAndFlagHandling(t *testing.T) {
 			}
 		}
 	}
-	for _, setting := range []string{"", "false", "true"} {
-		var out bytes.Buffer
-		err := run([]string{"--unknown"}, setting, &out)
-		if err == nil || out.Len() != 0 {
-			t.Fatalf(
-				"setting %q invalid flag did not fail cleanly: err=%v out=%q",
-				setting,
-				err,
-				&out,
-			)
+	const usage = "usage: dsp-catalog --catalog FILE --bindings FILE"
+	const unknown = "flag provided but not defined: -catlog\n" + usage
+	missing := filepath.Join(t.TempDir(), "missing.json")
+	for _, setting := range []string{"", "false", "true", "invalid"} {
+		for _, tc := range []struct {
+			args []string
+			want string
+		}{
+			{args: []string{"--catlog", "catalog.json"}, want: unknown},
+			{args: []string{"--catalog", missing, "--bindings", missing, "--catlog=PRIVATE_VALUE"}, want: unknown},
+			{args: []string{"---catlog=PRIVATE_VALUE"}, want: usage},
+		} {
+			var out bytes.Buffer
+			err := run(tc.args, setting, &out)
+			if err == nil || err.Error() != tc.want || out.Len() != 0 {
+				t.Errorf("setting %q args %q: err=%v out=%q", setting, tc.args, err, &out)
+			}
 		}
 	}
 	for _, setting := range []string{"", "false"} {

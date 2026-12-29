@@ -8,11 +8,15 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
+	"strings"
 	"syscall"
 
 	"github.com/devantler-tech/khoist/internal/dataspace"
 	"github.com/devantler-tech/khoist/pkg/featureflag"
 )
+
+var optionName = regexp.MustCompile(`^-[A-Za-z][A-Za-z0-9-]{0,62}$`)
 
 // main reports errors separately from catalog output and returns a failing exit status.
 func main() {
@@ -24,6 +28,7 @@ func main() {
 
 // run parses flags, evaluates the OpenFeature gate before opening inputs, and writes only a complete export.
 func run(args []string, setting string, out io.Writer) error {
+	const usage = "usage: dsp-catalog --catalog FILE --bindings FILE"
 	flags := flag.NewFlagSet("dsp-catalog", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	catalog := flags.String("catalog", "", "Local DCAT snapshot JSON file")
@@ -34,7 +39,12 @@ func run(args []string, setting string, out io.Writer) error {
 			flags.Usage()
 			return nil
 		}
-		return errors.New("usage: dsp-catalog --catalog FILE --bindings FILE")
+		// Other parse errors can contain input values. Include only a plain option name.
+		name, unknown := strings.CutPrefix(err.Error(), "flag provided but not defined: ")
+		if unknown && optionName.MatchString(name) {
+			return fmt.Errorf("%w\n%s", err, usage)
+		}
+		return errors.New(usage)
 	}
 	if setting != "" && setting != "false" && setting != "true" {
 		return errors.New("DSP_CATALOG_EXPORT_ENABLED must be true or false")
@@ -52,7 +62,7 @@ func run(args []string, setting string, out io.Writer) error {
 		)
 	}
 	if *catalog == "" || *bindings == "" || flags.NArg() != 0 {
-		return errors.New("usage: dsp-catalog --catalog FILE --bindings FILE")
+		return errors.New(usage)
 	}
 	source, err := openInput(*catalog)
 	if err != nil {
