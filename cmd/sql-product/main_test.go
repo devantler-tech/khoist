@@ -15,6 +15,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -25,6 +27,31 @@ func TestMainReturnsAfterHelp(t *testing.T) {
 	os.Args = []string{"sql-product", "-h"}
 
 	main()
+}
+
+// TestRejectsTrailingArgumentsBeforeConfiguration names the first unexpected word.
+func TestRejectsTrailingArgumentsBeforeConfiguration(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		arguments []string
+		word      string
+	}{
+		{[]string{":9090"}, ":9090"},
+		{[]string{"extra", "second"}, "extra"},
+		{[]string{"--", "--database-host"}, "--database-host"},
+	} {
+		t.Run(strings.Join(test.arguments, " "), func(t *testing.T) {
+			t.Parallel()
+
+			want := "unexpected argument " + strconv.Quote(test.word)
+			if err := run(t.Context(), test.arguments); err == nil ||
+				!strings.Contains(err.Error(), want) ||
+				!strings.Contains(err.Error(), "--listen-address") {
+				t.Fatalf("unexpected argument was not reported before configuration: %v", err)
+			}
+		})
+	}
 }
 
 // certificate writes a self-signed pair and returns a pool that trusts only it.
