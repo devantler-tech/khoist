@@ -2,11 +2,10 @@ package v1
 
 import (
 	"context"
-	"github.com/devantler-tech/khoist/internal/observed"
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
+	"github.com/devantler-tech/khoist/internal/observed"
 	provisionerv1 "github.com/devantler-tech/khoist/internal/provisioner/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -128,9 +127,8 @@ func readCNPGCluster(
 		schema.GroupVersionKind{Group: "postgresql.cnpg.io", Version: "v1", Kind: "Cluster"},
 	)
 	if err := observed.Get(ctx, reader, key, cluster); err != nil {
-		return nil, readFailure(
+		return nil, provisionerv1.SourceReadFailure(
 			err,
-			"SourceNotFound",
 			"Create the referenced CloudNativePG Cluster in this product's namespace.",
 		)
 	}
@@ -153,7 +151,7 @@ func readPublicationMetadata(
 	secret := &metav1.PartialObjectMetadata{}
 	secret.SetGroupVersionKind(schema.GroupVersionKind{Version: "v1", Kind: "Secret"})
 	if err := observed.Get(ctx, reader, key, secret); err != nil {
-		return nil, readFailure(err, "ConnectionNotPublished", missingMessage)
+		return nil, provisionerv1.PublicationReadFailure(err, missingMessage)
 	}
 	if secret.GetDeletionTimestamp() != nil {
 		return nil, unavailable(
@@ -162,23 +160,6 @@ func readPublicationMetadata(
 		)
 	}
 	return secret, provisionerv1.Observation{}
-}
-
-// readFailure maps API errors to stable public reasons without exposing provider error text.
-func readFailure(err error, missingReason, missingMessage string) provisionerv1.Observation {
-	if apierrors.IsNotFound(err) {
-		return unavailable(missingReason, missingMessage)
-	}
-	if apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err) {
-		return unavailable(
-			"SourceAccessDenied",
-			"Grant exact-name get access to the provider resource and its application Secret in this namespace.",
-		)
-	}
-	return unavailable(
-		"SourceUnavailable",
-		"The source could not be observed; check API availability and scoped controller access.",
-	)
 }
 
 // cnpgReady follows CNPG's optional condition generations and checks all published replica/primary facts.

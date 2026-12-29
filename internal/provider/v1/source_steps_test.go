@@ -146,7 +146,9 @@ func exerciseSource(
 		}
 		return got
 	}
-	initial := check(t.Context(), source, "SourceReady", steps)
+	// Healthy polls are independent of cancellation injected into the failed poll.
+	healthy := context.WithoutCancel(ctx)
+	initial := check(healthy, source, "SourceReady", steps)
 	broken := *source.DeepCopy()
 	if fault.change != nil {
 		fault.change(&broken)
@@ -157,8 +159,11 @@ func exerciseSource(
 		t.Fatalf("unregistered step %q", fault.step)
 	}
 	failed := check(ctx, broken, fault.reason, steps[:stop+1])
+	if fault.reason == "SourceReady" && failed != initial {
+		t.Fatal("metadata rotation changed the public observation")
+	}
 	trial.fault = sourceFault{}
-	if recovered := check(t.Context(), source, "SourceReady", steps); recovered != initial {
+	if recovered := check(healthy, source, "SourceReady", steps); recovered != initial {
 		t.Fatal("healthy observation changed after recovery")
 	}
 	return failed

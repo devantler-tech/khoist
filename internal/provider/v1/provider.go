@@ -3,11 +3,12 @@ package v1
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"github.com/devantler-tech/khoist/internal/observed"
 	"time"
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
+	"github.com/devantler-tech/khoist/internal/observed"
 	provisionerv1 "github.com/devantler-tech/khoist/internal/provisioner/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -86,8 +87,8 @@ func (r *Registry) Observe(
 ) provisionerv1.Observation {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if observed.Err(ctx) != nil {
-		return interrupted()
+	if err := observed.Err(ctx); err != nil {
+		return interrupted(err)
 	}
 	var selected Provider
 	switch {
@@ -116,8 +117,8 @@ func (r *Registry) Observe(
 		)
 	}
 	observation := selected.Observe(ctx, namespace, source)
-	if observed.Err(ctx) != nil {
-		return interrupted()
+	if err := observed.Err(ctx); err != nil {
+		return interrupted(err)
 	}
 	return observation
 }
@@ -127,9 +128,15 @@ func unavailable(reason, message string) provisionerv1.Observation {
 	return provisionerv1.Observation{Reason: reason, Message: message}
 }
 
-func interrupted() provisionerv1.Observation {
+func interrupted(err error) provisionerv1.Observation {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return unavailable(
+			"SourceUnavailable",
+			"The source observation timed out. Check Kubernetes API availability.",
+		)
+	}
 	return unavailable(
 		"SourceUnavailable",
-		"The source observation was cancelled or exceeded its deadline; retry when the Kubernetes API is available.",
+		"The source observation was cancelled. Wait for the next observation.",
 	)
 }

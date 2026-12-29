@@ -3,14 +3,13 @@ package v1
 
 import (
 	"context"
-	"github.com/devantler-tech/khoist/internal/observed"
 	"strings"
 	"time"
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
+	"github.com/devantler-tech/khoist/internal/observed"
 	"github.com/devantler-tech/khoist/internal/publicurl"
 	appsv1 "k8s.io/api/apps/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -95,28 +94,13 @@ func (d *Deployment) observe(
 	readContext, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	workload := &appsv1.Deployment{}
-	if err := observed.Get(
+	err := observed.Get(
 		readContext, d.Reader,
 		client.ObjectKey{Namespace: namespace, Name: ref.Name},
 		workload,
-	); err != nil {
-		switch {
-		case apierrors.IsNotFound(err):
-			return unavailable(
-				"ConnectorNotFound",
-				"Create the referenced connector Deployment in this product's namespace.",
-			)
-		case apierrors.IsForbidden(err), apierrors.IsUnauthorized(err):
-			return unavailable(
-				"ConnectorAccessDenied",
-				"Grant the controller get access to this named Deployment in the product namespace.",
-			)
-		default:
-			return unavailable(
-				"ConnectorUnavailable",
-				"The Deployment could not be observed; check API availability and controller access.",
-			)
-		}
+	)
+	if err != nil {
+		return deploymentReadFailure(err)
 	}
 	if workload.DeletionTimestamp != nil {
 		return unavailable(

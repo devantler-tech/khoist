@@ -2,9 +2,9 @@ package v1
 
 import (
 	"context"
-	"github.com/devantler-tech/khoist/internal/observed"
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
+	"github.com/devantler-tech/khoist/internal/observed"
 	provisionerv1 "github.com/devantler-tech/khoist/internal/provisioner/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -60,9 +60,8 @@ func (p *PerconaMongoDB) Observe(
 		client.ObjectKey{Namespace: namespace, Name: ref.Name},
 		cluster,
 	); err != nil {
-		return readFailure(
+		return provisionerv1.SourceReadFailure(
 			err,
-			"SourceNotFound",
 			"Install the supported Percona operator and create the referenced PerconaServerMongoDB in this product's namespace.",
 		)
 	}

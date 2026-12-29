@@ -3,10 +3,9 @@ package v1
 
 import (
 	"context"
-	"github.com/devantler-tech/khoist/internal/observed"
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"github.com/devantler-tech/khoist/internal/observed"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -79,13 +78,10 @@ func (c *Crossplane) Observe(
 		client.ObjectKey{Namespace: namespace, Name: source.ResourceRef.Name},
 		resource,
 	); err != nil {
-		if apierrors.IsNotFound(err) {
-			return unavailable(
-				"SourceNotFound",
-				"Create the referenced provisioner resource in this product's namespace.",
-			)
-		}
-		return readFailure(err)
+		return SourceReadFailure(
+			err,
+			"Create the referenced provisioner resource in this product's namespace.",
+		)
 	}
 	if resource.GetDeletionTimestamp() != nil {
 		return unavailable(
@@ -125,13 +121,10 @@ func (c *Crossplane) Observe(
 		client.ObjectKey{Namespace: namespace, Name: source.ConnectionSecretRef.Name},
 		secret,
 	); err != nil {
-		if apierrors.IsNotFound(err) {
-			return unavailable(
-				"ConnectionNotPublished",
-				"The provisioner must publish the referenced connection Secret in this product's namespace.",
-			)
-		}
-		return readFailure(err)
+		return PublicationReadFailure(
+			err,
+			"The provisioner must publish the referenced connection Secret in this product's namespace.",
+		)
 	}
 	if secret.GetDeletionTimestamp() != nil {
 		return unavailable(
@@ -169,20 +162,6 @@ func (c *Crossplane) Observe(
 // unavailable constructs an unready observation from a stable reason and public-safe next step.
 func unavailable(reason, message string) Observation {
 	return Observation{Reason: reason, Message: message}
-}
-
-// readFailure distinguishes denied access from API failures without exposing the underlying error text.
-func readFailure(err error) Observation {
-	if apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err) {
-		return unavailable(
-			"SourceAccessDenied",
-			"Grant the controller get access to the referenced resource and connection Secret in this namespace.",
-		)
-	}
-	return unavailable(
-		"SourceUnavailable",
-		"The source could not be observed; check API availability and controller access.",
-	)
 }
 
 // crossplaneReady requires one Ready=True and one Synced=True condition with current explicit

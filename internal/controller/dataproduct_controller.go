@@ -75,7 +75,7 @@ func (r *DataProductReconciler) requestsForDependency(
 
 	products := &datav1alpha1.DataProductList{}
 	if err := r.List(ctx, products); err != nil {
-		logf.FromContext(ctx).Error(err, "list data products while mapping dependency event")
+		logf.FromContext(ctx).Error(safeAPIError{cause: err}, "list data products while mapping dependency event")
 
 		return nil
 	}
@@ -138,6 +138,18 @@ func (r *DataProductReconciler) retryLimiter() workqueue.TypedRateLimiter[ctrl.R
 
 // Reconcile evaluates one DataProduct.
 func (r *DataProductReconciler) Reconcile(
+	ctx context.Context,
+	request ctrl.Request,
+) (ctrl.Result, error) {
+	result, err := r.reconcile(ctx, request)
+	if err != nil {
+		// controller-runtime logs this error and ignores a simultaneous poll.
+		return ctrl.Result{}, safeAPIError{cause: err}
+	}
+	return result, nil
+}
+
+func (r *DataProductReconciler) reconcile(
 	ctx context.Context,
 	request ctrl.Request,
 ) (ctrl.Result, error) {
@@ -245,7 +257,7 @@ func (r *DataProductReconciler) Reconcile(
 				product,
 				metav1.ConditionFalse,
 				"DependencyUnavailable",
-				"A referenced data product could not be observed; check Kubernetes API availability and controller access.",
+				fmt.Sprintf("Input %q: %s", input.Name, apiFailureMessage(err)),
 			)
 			return result, errors.Join(err, r.updateStatusIfChanged(ctx, product, previousStatus))
 		}
@@ -406,7 +418,9 @@ func (r *DataProductReconciler) updateStatusIfChanged(
 		return nil
 	}
 
-	return client.IgnoreNotFound(r.Status().Update(ctx, product))
+	writeCtx, cancel := context.WithTimeout(ctx, productReadTimeout)
+	defer cancel()
+	return client.IgnoreNotFound(r.Status().Update(writeCtx, product))
 }
 
 func hasOutput(product *datav1alpha1.DataProduct, outputName string) bool {

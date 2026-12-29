@@ -29,13 +29,16 @@ The [HTTP source guide](http-source.md) defines the export workload's own Secret
 
 ## Conditions and recovery
 
-The controller reads the current Deployment every 30 seconds with a five-second read deadline.
-The `OBSERVATION_INTERVAL` environment variable can shorten that interval, down to one second.
+The controller polls the Deployment every 30 seconds by default. Set
+`OBSERVATION_INTERVAL` to a duration from `1s` to `30s` to change this interval.
+The read deadline is five seconds.
 Its uncached reader uses a fixed apps/v1 Deployment mapping, so cold reads require
 no API discovery outside that deadline. The transport also has a five-second bound.
 A successful API return after cancellation or deadline expiry is unavailable; it
 cannot publish connector or contract-probe readiness.
-`ConnectorReady=True` requires a non-deleting workload, a positive desired replica count, and a
+`ConnectorReady=True` requires the response to match the requested name and namespace.
+A replacement with the same name must pass the checks again. The controller requires a
+non-deleting workload, a positive desired replica count, and a
 positive generation matched exactly by `status.observedGeneration`. An omitted desired count means
 one. Updated, total, ready, and available replicas must each equal the desired count, and
 unavailable replicas must be zero. This requires full capacity and completion of the current
@@ -43,6 +46,7 @@ rollout; minimum availability alone is insufficient.
 
 | Reason                     | Operator action                                                       |
 |----------------------------|-----------------------------------------------------------------------|
+| `ConnectorReady`           | All desired replicas passed the checks. No action is needed.          |
 | `ConnectorFeatureDisabled` | Enable the observation release flag.                                  |
 | `ConnectorInvalid`         | Use the supported adapter, API, kind, and same-namespace name.        |
 | `ConnectorNotFound`        | Create or correct the referenced Deployment.                          |
@@ -51,18 +55,20 @@ rollout; minimum availability alone is insufficient.
 | `ConnectorStatusStale`     | Wait for the Deployment controller to observe the current generation. |
 | `ConnectorNotReady`        | Inspect the rollout, replica availability, and probes.                |
 | `ConnectorAccessDenied`    | Grant exact-name Deployment get access in the product namespace.      |
-| `ConnectorUnavailable`     | Check Kubernetes API availability and controller configuration.       |
+| `ConnectorUnavailable`     | Check API availability, reader configuration and response identity.   |
 
-Aggregate `Ready` also requires every declared provisioned source and product input. Source and
+Aggregate `Ready` also requires every declared source, input and contract check. Source and
 input failures keep their aggregate reason precedence; `ConnectorReady` still refreshes
 independently. The registry's existing `ready` and `readiness` fields reflect aggregate readiness,
 including a connector failure when no earlier prerequisite blocks the product. Workload probes
 determine how source failures affect Deployment availability. Public contract reachability and
 source data correctness require separate evidence.
 
-When the controller and Kubernetes API are available, polling observes recovery on the next
-reconciliation. Kubernetes reconciliation, workqueue delays, and probe timing add latency. Status
-is the last observation, not a liveness lease: a stopped controller can leave it stale.
+After a failure, correct the cause and check the next reconciliation. A failed
+Deployment read schedules the usual poll. If the API refuses a status write,
+the last saved status can still show success. Check controller access to
+`dataproducts/status` and wait for a successful update. Kubernetes reconciliation,
+queue delays and probe timing add latency. A stopped controller can leave status stale.
 `lastTransitionTime` changes only with condition state and must not be treated as a last-check
 timestamp. Identical observations do not rewrite status.
 

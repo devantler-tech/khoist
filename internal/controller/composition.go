@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/devantler-tech/khoist/internal/observed"
 	"regexp"
 	"sort"
 	"time"
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
+	"github.com/devantler-tech/khoist/internal/observed"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -27,7 +27,12 @@ const (
 
 // readProduct binds every response to both the request and its time budget.
 // The caller's earlier deadline limits a whole input set, including graph reads.
-func readProduct(ctx context.Context, reader client.Reader, key client.ObjectKey, product *datav1alpha1.DataProduct) error {
+func readProduct(
+	ctx context.Context,
+	reader client.Reader,
+	key client.ObjectKey,
+	product *datav1alpha1.DataProduct,
+) error {
 	ctx, cancel := context.WithTimeout(ctx, productReadTimeout)
 	defer cancel()
 	return observed.Get(ctx, reader, key, product)
@@ -241,9 +246,14 @@ func (g *compositionGraph) visit(
 					}
 				}
 				return compositionObservation{
-					reason:  "DependencyUnavailable",
-					message: "A dependency could not be observed; check Kubernetes API availability and controller access.",
-					err:     err,
+					reason: "DependencyUnavailable",
+					message: fmt.Sprintf(
+						"Input %q on DataProduct %s: %s",
+						input.Name,
+						key,
+						apiFailureMessage(err),
+					),
+					err: err,
 				}
 			}
 			g.products[producerKey] = producer

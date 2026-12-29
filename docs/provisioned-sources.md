@@ -112,10 +112,28 @@ representation, observation reports `SourceUnavailable` instead of requesting a 
 
 ## Readiness and lifecycle
 
-Observation runs every 30 seconds. Missing APIs, denied reads, missing or deleting sources,
-unready conditions, absent Secrets, publication-reference mismatches, and stale Secret ownership
-produce unready conditions with a next step. Detailed provider errors stay on the provider resource.
-Ordinary product inputs must also be ready.
+By default, Crossplane failures appear on aggregate `Ready`. Enable
+`readinessDiagnostics.enabled=true` (`READINESS_DIAGNOSTICS_ENABLED=true`) for
+an independent `SourceReady` condition, product events and metrics. The
+`readiness-diagnostics` flag defaults off. See [product status](product-status.md).
+
+The controller checks the reference and discovers the resource scope before reading
+the source and then the connection Secret metadata. The reads share a five-second
+budget. Discovery itself is synchronous. If discovery returns late, the controller
+skips both reads. By default, it polls again after 30 seconds. A successful poll still requires
+other dependencies to be ready before the product becomes ready.
+
+| Crossplane reason | What to check |
+| --- | --- |
+| `SourceAPIUnavailable` | Install the referenced resource API and allow API discovery. |
+| `SourceScopeUnsupported` | Select a namespaced provisioner resource. |
+| `SourceNotReady` | Check for one current `Ready=True` and one current `Synced=True` on the resource. |
+| `ConnectionReferenceMismatch` | Match `writeConnectionSecretToRef` to the product's Secret name and namespace. |
+| `SourceReady` | The source and publication checks passed. Verify the application separately. |
+
+See [shared source reasons](engine-providers.md#read-source-conditions) for disabled,
+invalid, missing or deleting sources, denied or unavailable reads and publication issues.
+Detailed provider errors stay on the provider resource.
 
 Credential rotation at the same Secret name needs no product change. Secret contents are never
 inspected or copied into product status, so rotating them does not cause status updates. Recreating

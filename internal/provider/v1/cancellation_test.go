@@ -2,6 +2,7 @@ package v1
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -90,9 +91,16 @@ func TestProviderCompletionHonorsContext(t *testing.T) {
 						if step == dispatch {
 							_ = finish(ctx, nil)
 						}
-						exerciseSource(t, profile, ctx, sourceFault{
+						got := exerciseSource(t, profile, ctx, sourceFault{
 							step: step, reason: "SourceUnavailable", read: finish,
 						})
+						if (boundary == "cancelled") != strings.Contains(
+							got.Message,
+							"cancelled",
+						) ||
+							(boundary == "deadline") != strings.Contains(got.Message, "timed out") {
+							t.Fatal("cancellation and timeout guidance must be distinct")
+						}
 					})
 				})
 			}
