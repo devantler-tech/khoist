@@ -5,21 +5,31 @@ import (
 	"io"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 )
 
 // TestRejectsTrailingArgumentsBeforeConfiguration rejects options that Go would otherwise ignore.
 func TestRejectsTrailingArgumentsBeforeConfiguration(t *testing.T) {
-	for _, args := range [][]string{{"export", "--listen-address", "127.0.0.1:18080"}, {"--", "--source-config", "/unreadable/config"}} {
-		t.Run(strings.Join(args, " "), func(t *testing.T) {
+	for _, test := range []struct {
+		arguments []string
+		word      string
+	}{
+		{[]string{":9090"}, ":9090"},
+		{[]string{"export", "--listen-address", "127.0.0.1:18080"}, "export"},
+		{[]string{"--", "--source-config", "/unreadable/config"}, "--source-config"},
+	} {
+		t.Run(strings.Join(test.arguments, " "), func(t *testing.T) {
 			priorFlags, priorArgs := flag.CommandLine, os.Args
 			t.Cleanup(func() { flag.CommandLine = priorFlags; os.Args = priorArgs })
 			flag.CommandLine = flag.NewFlagSet("http-source", flag.ContinueOnError)
 			flag.CommandLine.SetOutput(io.Discard)
-			os.Args = append([]string{"http-source"}, args...)
+			os.Args = append([]string{"http-source"}, test.arguments...)
 			t.Setenv("HTTP_SOURCE_ENABLED", "invalid")
-			if err := run(); err == nil || !strings.Contains(err.Error(), "arguments") {
+			want := "unexpected argument " + strconv.Quote(test.word)
+			if err := run(); err == nil || !strings.Contains(err.Error(), want) ||
+				!strings.Contains(err.Error(), "--listen-address") {
 				t.Fatalf("ignored trailing arguments before reading configuration: %v", err)
 			}
 		})
