@@ -3,8 +3,8 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
+	"fmt"
 
 	"github.com/devantler-tech/khoist/internal/httpserver"
 	"github.com/devantler-tech/khoist/internal/sqlproduct"
@@ -33,7 +33,10 @@ func run(ctx context.Context, arguments []string) error {
 		return err
 	}
 	if flags.NArg() != 0 {
-		return errors.New("unsupported SQL product arguments")
+		return fmt.Errorf(
+			"unexpected argument %q; use --listen-address to choose the address",
+			flags.Arg(0),
+		)
 	}
 	source, err := sqlproduct.NewSource(*host, *database, *credentials, *authority)
 	if err != nil {
