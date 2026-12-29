@@ -66,8 +66,7 @@ also fails the observation. By default, the controller checks again after 30 sec
 The source and its publication are read separately. A change between
 reads can surface on a later poll. A rotated password, dropped column or storage outage
 may be invisible until the operator or a workload reports it. Check the data workload
-for query or authentication failures. See [product status](product-status.md) for
-aggregate readiness, events and metrics.
+for query or authentication failures.
 
 ## CloudNativePG observation contract
 

@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -64,57 +66,59 @@ func TestSourceReadFailures(t *testing.T) {
 // length, exercising client-go's wrapping of errors from the response body.
 func TestInterruptedSourceRead(t *testing.T) {
 	t.Parallel()
-	for _, step := range []string{sourceGET, publicationGET} {
-		t.Run(step, func(t *testing.T) {
-			t.Parallel()
-			resource, publication := cnpgFixture(t)
-			var cut atomic.Bool
-			server := httptest.NewServer(
-				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					var reply client.Object
-					var current string
-					switch r.URL.Path {
-					case "/apis/postgresql.cnpg.io/v1/namespaces/products/clusters/warehouse":
-						reply, current = resource, sourceGET
-					case "/api/v1/namespaces/products/secrets/warehouse-app":
-						if r.Header.Get("Accept") != metadataOnlyAccept {
-							t.Error("expected metadata only")
-						}
-						reply, current = publication, publicationGET
-					default:
-						t.Error("unexpected API request")
-						w.WriteHeader(http.StatusBadRequest)
-						return
+	eachCNPGRead(t, func(
+		t *testing.T,
+		step string,
+		resource *unstructured.Unstructured,
+		publication *metav1.PartialObjectMetadata,
+	) {
+		t.Helper()
+		var cut atomic.Bool
+		server := httptest.NewServer(
+			http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var reply client.Object
+				var current string
+				switch r.URL.Path {
+				case "/apis/postgresql.cnpg.io/v1/namespaces/products/clusters/warehouse":
+					reply, current = resource, sourceGET
+				case "/api/v1/namespaces/products/secrets/warehouse-app":
+					if r.Header.Get("Accept") != metadataOnlyAccept {
+						t.Error("expected metadata only")
 					}
-					body, err := json.Marshal(reply)
-					if err != nil {
-						t.Error(err)
-						return
-					}
-					w.Header().Set("Content-Type", "application/json")
-					w.Header().Set("Content-Length", strconv.Itoa(len(body)))
-					if current == step && cut.Load() {
-						body = body[:len(body)/2]
-					}
-					if _, err := w.Write(body); err != nil {
-						t.Error(err)
-					}
-				}),
-			)
-			t.Cleanup(server.Close)
-			registry := Registry{Reader: engineReader(t, server.URL)}
-			for _, interrupted := range []bool{false, true, false} {
-				cut.Store(interrupted)
-				got := registry.Observe(t.Context(), "products", cnpgSource())
-				if !interrupted {
-					requireObservation(t, got, "SourceReady", privateMarker)
-					continue
+					reply, current = publication, publicationGET
+				default:
+					t.Error("unexpected API request")
+					w.WriteHeader(http.StatusBadRequest)
+					return
 				}
-				requireObservation(t, got, "SourceUnavailable", privateMarker)
-				if !strings.Contains(got.Message, "interrupted") {
-					t.Fatal("lost the cause of the incomplete response")
+				body, err := json.Marshal(reply)
+				if err != nil {
+					t.Error(err)
+					return
 				}
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+				if current == step && cut.Load() {
+					body = body[:len(body)/2]
+				}
+				if _, err := w.Write(body); err != nil {
+					t.Error(err)
+				}
+			}),
+		)
+		t.Cleanup(server.Close)
+		registry := Registry{Reader: engineReader(t, server.URL)}
+		for _, interrupted := range []bool{false, true, false} {
+			cut.Store(interrupted)
+			got := registry.Observe(t.Context(), "products", cnpgSource())
+			if !interrupted {
+				requireObservation(t, got, "SourceReady", privateMarker)
+				continue
 			}
-		})
-	}
+			requireObservation(t, got, "SourceUnavailable", privateMarker)
+			if !strings.Contains(got.Message, "interrupted") {
+				t.Fatal("lost the cause of the incomplete response")
+			}
+		}
+	})
 }

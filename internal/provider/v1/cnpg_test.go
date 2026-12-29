@@ -163,6 +163,24 @@ func cnpgSource() datav1alpha1.ProvisionedSource {
 	}
 }
 
+// eachCNPGRead runs a check for each of the two reads, every time with its own valid pair of objects.
+func eachCNPGRead(t *testing.T, check func(
+	t *testing.T,
+	step string,
+	resource *unstructured.Unstructured,
+	publication *metav1.PartialObjectMetadata,
+),
+) {
+	t.Helper()
+	for _, step := range []string{sourceGET, publicationGET} {
+		t.Run(step, func(t *testing.T) {
+			t.Parallel()
+			resource, publication := cnpgFixture(t)
+			check(t, step, resource, publication)
+		})
+	}
+}
+
 // cnpgFixture models healthy operator status without inventing mandatory observed generations.
 func cnpgFixture(t *testing.T) (*unstructured.Unstructured, *metav1.PartialObjectMetadata) {
 	t.Helper()

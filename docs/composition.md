@@ -67,27 +67,26 @@ with a `lineage` array containing each direct input's observed producer identity
 namespace, generation, version, owner, output and readiness. The UI shows these
 observations under **Inputs and lineage**, including requirements and failures.
 
-| Reason                           | Action                                                                                                  |
-|----------------------------------|---------------------------------------------------------------------------------------------------------|
-| `CompositionFeatureDisabled`     | Enable observation before using required input contracts.                                               |
-| `CrossNamespaceDependencyDenied` | Publish producers in the consumer's namespace; cross-namespace producer authorization is not supported. |
-| `DependencyCycle`                | Remove the circular input reference named in the message.                                               |
-| `DependencyNotFound`             | Publish the referenced product or correct its namespace/name.                                           |
-| `OutputNotFound`                 | Select a published output on the producer.                                                              |
-| `ContractIncompatible`           | Choose a compatible producer version and protocol, or deliberately update the consumer requirement.     |
-| `DependencyNotReady`             | Resolve producer readiness and wait for its current generation.                                         |
-| `DependencyUnavailable`          | Restore Kubernetes API availability or controller access.                                               |
-| `DependencyMetadataInvalid` | Use a public product ID and public HTTPS owner and output links without credentials, queries or fragments. The unsafe projection is withheld. |
-| `DependencyUnobserved` | Fix the earlier failure that stopped traversal. |
-| `InputReady` or `CompositionVerified` | The selected edge or whole graph passed. Check the other product conditions. |
-| `CompositionLimitExceeded`       | Split a graph exceeding 256 products, 1,024 inputs, or 64 levels.                                       |
+| Reason                                | Action                                                                                                                                        |
+|---------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
+| `CompositionFeatureDisabled`          | Enable observation before using required input contracts.                                                                                     |
+| `CrossNamespaceDependencyDenied`      | Publish producers in the consumer's namespace; cross-namespace producer authorization is not supported.                                       |
+| `DependencyCycle`                     | Remove the circular input reference named in the message.                                                                                     |
+| `DependencyNotFound`                  | Publish the referenced product or correct its namespace/name.                                                                                 |
+| `OutputNotFound`                      | Select a published output on the producer.                                                                                                    |
+| `ContractIncompatible`                | Choose a compatible producer version and protocol, or deliberately update the consumer requirement.                                           |
+| `DependencyNotReady`                  | Resolve producer readiness and wait for its current generation.                                                                               |
+| `DependencyUnavailable`               | Restore Kubernetes API availability or controller access.                                                                                     |
+| `DependencyMetadataInvalid`           | Use a public product ID and public HTTPS owner and output links without credentials, queries or fragments. The unsafe projection is withheld. |
+| `DependencyUnobserved`                | Fix the earlier failure that stopped traversal.                                                                                               |
+| `InputReady` or `CompositionVerified` | The selected edge or whole graph passed. Check the other product conditions.                                                                  |
+| `CompositionLimitExceeded`            | Split a graph exceeding 256 products, 1,024 inputs, or 64 levels.                                                                             |
 
 Checks share a five-second deadline. Recorded lineage is limited to 64 KiB of
 encoded JSON; excessive metadata reports `CompositionLimitExceeded` and clears
 lineage instead of attempting an oversized status write. Product changes enqueue transitive consumers;
 both plain inputs and compositions also poll every 30 seconds by default.
 The controller reads each producer once per pass so selected outputs share one revision.
-See [product status](product-status.md) for retries and diagnostics.
 Unchanged observations do not write status. The controller requests no additional permissions, credentials or
 network access. Source and connector lifecycle stays independent.
 
