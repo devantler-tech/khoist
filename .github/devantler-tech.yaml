@@ -1,0 +1,8 @@
+---
+# What Devantler Tech's customer portal registers from this repository.
+applications:
+  - key: khoist-documentation
+    title: KHoist documentation
+    product: website
+    address: https://khoist.devantler.tech/
+    pace: pace-slow
