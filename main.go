@@ -35,6 +35,8 @@ const compositionFlag = "composition"
 
 const readinessDiagnosticsFlag = "readiness-diagnostics"
 
+const apiBackoffFlag = "api-backoff"
+
 const (
 	dcatCatalogFlag       = "dcat-catalog"
 	registryDiscoveryFlag = "registry-discovery"
@@ -141,6 +143,11 @@ func main() {
 		setupLog.Error(err, "invalid readiness diagnostics configuration")
 		os.Exit(1)
 	}
+	apiBackoffEnabled, err := config.APIBackoffEnabled(os.Getenv("API_BACKOFF_ENABLED"))
+	if err != nil {
+		setupLog.Error(err, "invalid API backoff configuration")
+		os.Exit(1)
+	}
 	observationInterval, err := config.ObservationInterval(os.Getenv("OBSERVATION_INTERVAL"))
 	if err != nil {
 		setupLog.Error(err, "invalid observation interval configuration")
@@ -154,6 +161,7 @@ func main() {
 			contractReadinessFlag:    contractsEnabled,
 			compositionFlag:          compositionEnabled,
 			readinessDiagnosticsFlag: diagnosticsEnabled,
+			apiBackoffFlag:           apiBackoffEnabled,
 			dcatCatalogFlag:          dcatCatalogEnabled,
 			registryDiscoveryFlag:    registryDiscoveryEnabled,
 			registryLineageFlag:      registryLineageEnabled,
@@ -221,6 +229,9 @@ func main() {
 		},
 		SourcesEnabled: func(ctx context.Context) bool {
 			return featureflag.Enabled(ctx, flagClient, provisionedSourcesFlag)
+		},
+		APIBackoffEnabled: func(ctx context.Context) bool {
+			return featureflag.Enabled(ctx, flagClient, apiBackoffFlag)
 		},
 		ObservationInterval: observationInterval,
 	}

@@ -233,10 +233,10 @@ func dspExport(tb testing.TB, start, size int, reverse bool) exportCall {
 	}
 }
 
-func exportBatch(tb testing.TB, kind string, size int, reverse bool) []exportCall {
+func exportBatch(tb testing.TB, kind string, size, total int, reverse bool) []exportCall {
 	tb.Helper()
 	var calls []exportCall
-	for start := 0; start < 1000; start += size {
+	for start := 0; start < total; start += size {
 		if kind == "DSP" {
 			calls = append(calls, dspExport(tb, start, size, reverse))
 		} else {
@@ -250,8 +250,8 @@ func TestExportCountsAndOrder(t *testing.T) {
 	for _, kind := range []string{"DCAT", "DSP", "lineage"} {
 		for _, size := range []int{250, 1000} {
 			t.Run(fmt.Sprintf("%s/%d", kind, size), func(t *testing.T) {
-				forward := exportBatch(t, kind, size, false)
-				reverse := exportBatch(t, kind, size, true)
+				forward := exportBatch(t, kind, size, size, false)
+				reverse := exportBatch(t, kind, size, size, true)
 				for i, call := range forward {
 					got, other := call(), reverse[i]()
 					if !bytes.Equal(got.body, other.body) ||
@@ -334,7 +334,7 @@ func BenchmarkProductExports(b *testing.B) {
 	for _, kind := range []string{"DCAT", "DSP", "lineage"} {
 		for _, size := range []int{250, 1000} {
 			b.Run(fmt.Sprintf("%s/%d", kind, size), func(b *testing.B) {
-				batch := exportBatch(b, kind, size, false)
+				batch := exportBatch(b, kind, size, 1000, false)
 				results := make([]exportSample, len(batch))
 				b.ReportAllocs()
 				for b.Loop() {

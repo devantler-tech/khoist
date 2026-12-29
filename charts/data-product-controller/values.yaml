@@ -35,6 +35,9 @@ composition:
 readinessDiagnostics:
   enabled: false
 
+apiBackoff:
+  enabled: false
+
 contractProbe:
   enabled: false
   url: ""

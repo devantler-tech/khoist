@@ -33,8 +33,9 @@ func TestControllerFaultInventory(t *testing.T) {
 			"",
 			TestSharedAPIBackoff,
 		},
-		{"SetupWithManager", "IndexField retryLimiter", "", func(t *testing.T) {
+		{"SetupWithManager", "APIBackoffEnabled IndexField retryLimiter", "", func(t *testing.T) {
 			t.Helper()
+			t.Run("backoff", TestAPIBackoffGate)
 			t.Run("index", TestProducerIndexRegistrationFailure)
 			t.Run("retry", TestRetryBurstIsBounded)
 		}},

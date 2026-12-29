@@ -594,10 +594,10 @@ func TestCustomYAMLTagIsRejected(t *testing.T) {
 func TestCompleteReportBudget(t *testing.T) {
 	// Compile the immutable schema before parallel workload timing. This case exercises
 	// the encoded budget; cancellation is independently exercised by its own regression.
+	// It runs before the parallel tests, so they cannot use up its five seconds.
 	if _, err := loadAdmission(); err != nil {
 		t.Fatal(err)
 	}
-	t.Parallel()
 	var products []data.DataProduct
 	for i := range 256 {
 		p := product(fmt.Sprintf("p-%d", i))

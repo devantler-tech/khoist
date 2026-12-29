@@ -11,6 +11,7 @@ import (
 	"time"
 
 	data "github.com/devantler-tech/khoist/api/v1alpha1"
+	"github.com/devantler-tech/khoist/internal/config"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -242,4 +243,48 @@ func TestRecoveryPaceAfterSlowRead(t *testing.T) {
 			}
 		}
 	})
+}
+
+// readyManager gives setup a reader and stops it at the index, before any watch starts.
+type readyManager struct {
+	failedProducerIndex
+	reader client.Reader
+}
+
+func (m readyManager) GetAPIReader() client.Reader { return m.reader }
+
+func TestAPIBackoffGate(t *testing.T) {
+	t.Parallel()
+	if _, err := config.APIBackoffEnabled("invalid"); err == nil {
+		t.Fatal("invalid switch accepted")
+	}
+	denied := apierrors.NewUnauthorized("private-address")
+	for _, value := range []string{"", "false", "true"} {
+		on, err := config.APIBackoffEnabled(value)
+		if err != nil || on != (value == "true") {
+			t.Fatalf("%q: enabled=%t err=%v", value, on, err)
+		}
+		p := testProduct("product")
+		r, store := testProductReconciler(t, p)
+		api := interceptor.NewClient(store, interceptor.Funcs{
+			Get: func(context.Context, client.WithWatch, client.ObjectKey, client.Object, ...client.GetOption) error {
+				return denied
+			},
+		})
+		r.Client = api
+		r.APIBackoffEnabled = func(context.Context) bool { return on }
+		stop := errors.New("index unavailable")
+		setup := readyManager{failedProducerIndex: failedProducerIndex{err: stop}, reader: api}
+		if err := r.SetupWithManager(setup); !errors.Is(err, stop) {
+			t.Fatal(err)
+		}
+		// Off, the queue retries each product by itself. On, the worker owns the delay.
+		result, err := r.Reconcile(
+			t.Context(),
+			ctrl.Request{NamespacedName: client.ObjectKeyFromObject(p)},
+		)
+		if (err == nil) != on || (result.RequeueAfter > 0) != on {
+			t.Fatalf("%q: result=%v err=%v", value, result, err)
+		}
+	}
 }

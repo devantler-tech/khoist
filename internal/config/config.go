@@ -41,6 +41,11 @@ func ReadinessDiagnosticsEnabled(value string) (bool, error) {
 	return featureEnabled("READINESS_DIAGNOSTICS_ENABLED", value)
 }
 
+// APIBackoffEnabled parses the default-off shared pause during a Kubernetes API outage.
+func APIBackoffEnabled(value string) (bool, error) {
+	return featureEnabled("API_BACKOFF_ENABLED", value)
+}
+
 // RegistryDiscoveryEnabled parses the default-off portable inventory and descriptor release gate.
 func RegistryDiscoveryEnabled(value string) (bool, error) {
 	return featureEnabled("REGISTRY_DISCOVERY_ENABLED", value)

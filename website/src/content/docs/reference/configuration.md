@@ -34,6 +34,7 @@ and evaluated:
 | `contractReadiness.enabled`    | Explicitly bound independent contract probes                                                                             |
 | `composition.enabled`          | Declared contract compatibility and lineage                                                                              |
 | `readinessDiagnostics.enabled` | [Readiness events and metrics](/troubleshooting/#a-product-is-missing-or-not-ready). Grant namespace event access first. |
+| `apiBackoff.enabled`           | One shared pause while Kubernetes refuses every request                                                                  |
 | `registryDiscovery.enabled`    | Versioned descriptor discovery                                                                                           |
 | `registryLineage.enabled`      | Dependency traces; also needs discovery and the controller's declared-compatibility evaluator                            |
 | `dcatCatalog.enabled`          | Explicitly identified DCAT publication                                                                                   |

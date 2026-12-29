@@ -1,0 +1,22 @@
+suite: shared pause during an API outage
+templates:
+  - templates/controller-deployment.yaml
+tests:
+  - it: leaves the pause off without an operator decision
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == "API_BACKOFF_ENABLED")].value
+          value: "false"
+  - it: enables the pause when requested
+    set:
+      apiBackoff.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == "API_BACKOFF_ENABLED")].value
+          value: "true"
+  - it: rejects a string flag
+    set:
+      apiBackoff.enabled: "true"
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/apiBackoff/enabled': got string, want boolean"

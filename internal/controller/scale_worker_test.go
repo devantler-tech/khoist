@@ -149,6 +149,7 @@ func TestScaleWorker(t *testing.T) {
 	r.ConnectorsEnabled = enabled
 	r.ContractsEnabled = enabled
 	r.CompositionEnabled = enabled
+	r.APIBackoffEnabled = enabled
 	if os.Getenv("KHOIST_SCALE_WARM") == "true" {
 		r.ObservationInterval = scalePoll
 	}

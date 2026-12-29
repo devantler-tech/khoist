@@ -17,6 +17,10 @@ controller:
       memory: 256Mi
 ```
 
+Also set `apiBackoff.enabled=true` at this size. It keeps the controller calm
+while Kubernetes refuses requests. It is off by default and slows recovery
+a little. See [the measured difference](#when-kubernetes-refuses-requests).
+
 See the [new measurements](#outages-and-registry-traffic)
 before sizing a deployment that serves discovery. The original controller
 tests below ran before the shared outage delay and registry changes.
@@ -261,8 +265,9 @@ schedules. Across six profiles, observed reads took 18–21% of CPU samples,
 status updates 18–21%, delayed queue processing 6–9% and error logging
 2–3.5%. These are cumulative call stacks and can overlap.
 
-A single shared delay now applies when the reconciliation fails and an
-uncached product read confirms the problem. The worker keeps queued keys.
+With `api-backoff` off, the controller behaves as in the row *With the index*.
+With it on, a single shared delay applies when the reconciliation fails and
+an uncached product read confirms the problem. The worker keeps queued keys.
 After recovery it spaces starts by at least 5 ms until idle. Slow requests
 count as work. This trades some recovery time for a lower peak. In the
 one-minute runs, the full pass took 6.66–16.38 seconds after access returned.

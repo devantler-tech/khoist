@@ -58,9 +58,15 @@ backs off from 250 milliseconds, doubling up to the poll interval. At the
 default, seven faster retries precede regular 30-second retries. Success clears
 the failure count. New watch events can trigger earlier checks.
 
-If both a reconciliation and a direct read of that same product fail with
-an access, transport or server error, the controller logs one message about
-Kubernetes access and slows the whole worker. It waits 250 ms, then 500 ms,
+The `api-backoff` OpenFeature flag makes the whole controller slow down when
+Kubernetes refuses every request. It is off by default. Set
+`apiBackoff.enabled=true` in Helm or `API_BACKOFF_ENABLED=true` for the
+controller process and restart it. Without it, every product keeps its own
+retry schedule.
+
+With the flag on, the controller checks an access, transport or server error
+with a direct read of the same product. If that read fails too, it logs one
+message about Kubernetes access and slows the whole worker. It waits 250 ms, then 500 ms,
 1 s, 2 s, 4 s and finally 5 s between attempts. These waits also apply to new
 watch events. A readable product or a successful status write ends this
 pause. Recovery starts at most 200 reconciliations per second until the

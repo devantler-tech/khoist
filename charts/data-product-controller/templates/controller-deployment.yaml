@@ -49,6 +49,8 @@ spec:
               value: {{ .Values.composition.enabled | quote }}
             - name: READINESS_DIAGNOSTICS_ENABLED
               value: {{ .Values.readinessDiagnostics.enabled | quote }}
+            - name: API_BACKOFF_ENABLED
+              value: {{ .Values.apiBackoff.enabled | quote }}
           ports:
             - name: registry
               containerPort: 8082

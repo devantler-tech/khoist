@@ -48,6 +48,8 @@ type DataProductReconciler struct {
 	ContractsEnabled func(context.Context) bool
 	// CompositionEnabled evaluates the default-off graph and compatibility release flag.
 	CompositionEnabled func(context.Context) bool
+	// APIBackoffEnabled evaluates the default-off shared outage pause once, at setup.
+	APIBackoffEnabled func(context.Context) bool
 	// ObservationInterval separates repeated reads of dependencies that send no events.
 	// Zero selects DefaultObservationInterval.
 	ObservationInterval time.Duration
@@ -137,12 +139,14 @@ func (r *DataProductReconciler) requestsForDependency(
 
 // SetupWithManager registers the product and dependency event watches.
 func (r *DataProductReconciler) SetupWithManager(manager ctrl.Manager) error {
+	if r.APIBackoffEnabled != nil && r.APIBackoffEnabled(context.Background()) {
+		r.backoff = &apiBackoff{reader: manager.GetAPIReader()}
+	}
 	if err := manager.GetFieldIndexer().IndexField(
 		context.Background(), &datav1alpha1.DataProduct{}, producerIndexField, indexProductInputs,
 	); err != nil {
 		return fmt.Errorf("index data product inputs: %w", err)
 	}
-	r.backoff = &apiBackoff{reader: manager.GetAPIReader()}
 	return ctrl.NewControllerManagedBy(manager).
 		WithOptions(controller.Options{RateLimiter: r.retryLimiter(), MaxConcurrentReconciles: 1}).
 		For(&datav1alpha1.DataProduct{}).
