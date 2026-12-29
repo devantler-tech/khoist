@@ -29,6 +29,7 @@ import (
 
 // DataProductReconciler reports whether a product's composed inputs are ready.
 type DataProductReconciler struct {
+	backoff *apiBackoff
 	client.Client
 	Scheme *runtime.Scheme
 	// SourceReader bypasses the cache for external resources and Secret metadata.
@@ -141,8 +142,9 @@ func (r *DataProductReconciler) SetupWithManager(manager ctrl.Manager) error {
 	); err != nil {
 		return fmt.Errorf("index data product inputs: %w", err)
 	}
+	r.backoff = &apiBackoff{reader: manager.GetAPIReader()}
 	return ctrl.NewControllerManagedBy(manager).
-		WithOptions(controller.Options{RateLimiter: r.retryLimiter()}).
+		WithOptions(controller.Options{RateLimiter: r.retryLimiter(), MaxConcurrentReconciles: 1}).
 		For(&datav1alpha1.DataProduct{}).
 		Watches(&datav1alpha1.DataProduct{}, handler.EnqueueRequestsFromMapFunc(r.requestsForDependency)).
 		Named("data-product").
@@ -165,7 +167,14 @@ func (r *DataProductReconciler) Reconcile(
 	ctx context.Context,
 	request ctrl.Request,
 ) (ctrl.Result, error) {
+	if !r.backoff.waitForAPI(ctx) {
+		return ctrl.Result{}, nil
+	}
+	defer r.backoff.finishAPIWork()
 	result, err := r.reconcile(ctx, request)
+	if delay := r.backoff.apiRetry(ctx, request.NamespacedName, err); delay > 0 {
+		return ctrl.Result{RequeueAfter: delay}, nil
+	}
 	if err != nil {
 		// controller-runtime logs this error and ignores a simultaneous poll.
 		return ctrl.Result{}, safeAPIError{cause: err}
@@ -462,6 +471,7 @@ func (r *DataProductReconciler) updateStatusIfChanged(
 	if err := r.Status().Update(writeCtx, product); err != nil {
 		return client.IgnoreNotFound(err)
 	}
+	r.backoff.resumeAPI()
 	r.reportTransitions(product, previous)
 	return nil
 }

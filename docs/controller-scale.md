@@ -17,7 +17,11 @@ controller:
       memory: 256Mi
 ```
 
-The largest indexed controller process here peaked at 56.9 MiB.
+See the [new measurements](#outages-and-registry-traffic)
+before sizing a deployment that serves discovery. The original controller
+tests below ran before the shared outage delay and registry changes.
+
+The largest indexed controller process in the original runs peaked at 56.9 MiB.
 At 1,000 products the median cold start used 3.65 CPU seconds over
 4.36 seconds through settling. The refusal test used 23.85 CPU
 seconds over 64.90 seconds with faster polling. Leave room for Go
@@ -135,7 +139,7 @@ Cold and change use the default 30-second interval. The other phases use
 five seconds to exercise repeated polls and retries. The interval also
 caps the per-key exponential retry delay. There is one worker. The queue
 coalesces requests by product key. It has no fixed inventory limit.
-Backoff is per key, so a widespread refusal can still cause many attempts.
+Those runs used only per-key backoff. A widespread refusal caused many attempts.
 The indexed refusal run at 1,000 products had a median of 23,496 rejected
 requests. Check permission failures before shortening the poll interval.
 
@@ -218,3 +222,72 @@ This is a settling estimate. Delayed polls can still be queued. CPU
 includes measurement overhead. Compare request counts and cache rows
 before drawing conclusions from timing. The ordinary test checks counts
 without a clock, API server or database.
+
+## Outages and registry traffic
+
+### When Kubernetes refuses requests
+
+Check both access to the API server and the controller's permission to
+read products and update status. A stored Ready condition may predate the
+outage. Compare generations again after recovery. See [product status](product-status.md)
+for the retry schedule.
+
+These follow-up measurements used the same Linux machine and 1,000-product
+mix as above. We profiled the manager alone during HTTP 403 responses, with
+production logging to a line counter. The existing watch stayed open. A
+product generation changed at the start. We measured recovery separately,
+through current readiness of that product and at least 1,400 GETs covering
+all 1,202 external paths. Peak counts requests in a moving 100 ms window
+after access returned. The first three rows are medians of three trials.
+The last row is one continuous ten-minute run.
+
+| Build | Refusal s | CPU s | Rejected requests | Log lines | Cache rows | Recovery s | Peak |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Before the index | 60 | 13.432 | 22,448 | 5,095 | 2,000 | 5.073 | 98 |
+| With the index | 60 | 14.200 | 22,278 | 5,206 | 0 | 5.165 | 94 |
+| Shared backoff | 60 | 0.784 | 34 | 1 | 0 | 14.640 | 33 |
+| Shared backoff | 600 | 8.813 | 289 | 1 | 0 | 8.308 | 34 |
+
+The ten-minute trial averaged 1.47% of a CPU core with profiling enabled.
+The controller emitted one message. It made 174 GETs and 115 status PUTs.
+On recovery it made 1,401 GETs and one status PUT.
+
+The original 18.18 and 23.85 CPU seconds included recovery. Here the
+ranges during refusal overlapped at 12.84–21.33 and 12.91–20.94 seconds.
+Neither version sent a new LIST or WATCH during the minute. The fixture
+uses a fixed resource mapper. It cannot measure discovery requests on
+a real cluster. The profiles showed the cost of many simultaneous retry
+schedules. Across six profiles, observed reads took 18–21% of CPU samples,
+status updates 18–21%, delayed queue processing 6–9% and error logging
+2–3.5%. These are cumulative call stacks and can overlap.
+
+A single shared delay now applies when the reconciliation fails and an
+uncached product read confirms the problem. The worker keeps queued keys.
+After recovery it spaces starts by at least 5 ms until idle. Slow requests
+count as work. This trades some recovery time for a lower peak. In the
+one-minute runs, the full pass took 6.66–16.38 seconds after access returned.
+Check the queue depth, successful status writes and last watch update.
+A closed watch may take longer to reconnect and relist than a refused write.
+In a separate 25-second test we closed the loopback listener and the
+watch. The worker logged once. After service returned, the first request
+arrived in 1.02 seconds and all external paths were read within 7.00 seconds.
+The test API keeps no watch history. It returned HTTP 410 on reconnect.
+The Kubernetes client retried after its own delay. The changed product,
+which had no scheduled poll, received its new status after 56.39 seconds.
+A second 25-second disconnection recovered in 39.22 seconds. Both logged once.
+If status lags while ordinary reads succeed, check for an expired watch.
+
+For a local profile, build once and run each sample in its own empty
+directory. Change `10m` to `1m` for the shorter trials. To compare older
+versions, copy just the three test files `outage_scale_test.go`,
+`scale_api_test.go` and `scale_worker_test.go` to their controller package.
+
+```sh
+out=$(mktemp -d)
+GOMAXPROCS=4 go test -c -buildvcs=false -tags=scale -o "$out/outage.test" ./internal/controller
+(
+  cd "$out" || exit 1
+  KHOIST_REFUSAL=10m GOMAXPROCS=4 ./outage.test -test.run '^TestOutageScale$' -test.v -test.timeout=15m
+  go tool pprof -top -cum ./outage.test refusal.pprof
+)
+```

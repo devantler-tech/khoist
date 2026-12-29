@@ -21,7 +21,18 @@ func TestControllerFaultInventory(t *testing.T) {
 		stage, calls, states string
 		exercise             func(*testing.T)
 	}{
-		{"Reconcile", "reconcile", "", TestProductReadAndWriteErrorsStayPrivate},
+		{
+			"Reconcile",
+			"waitForAPI finishAPIWork reconcile apiRetry",
+			"",
+			TestProductReadAndWriteErrorsStayPrivate,
+		},
+		{
+			"apiRetry",
+			"apiUnavailable readProduct apiUnavailable resumeAPI",
+			"",
+			TestSharedAPIBackoff,
+		},
 		{"SetupWithManager", "IndexField retryLimiter", "", func(t *testing.T) {
 			t.Helper()
 			t.Run("index", TestProducerIndexRegistrationFailure)
@@ -92,7 +103,12 @@ func TestControllerFaultInventory(t *testing.T) {
 			TestCompositionContractCompatibility,
 		},
 		{"readProduct", "Get", "", TestProducerSnapshotBoundaries},
-		{"updateStatusIfChanged", "Update reportTransitions", "", TestNoSpeculativeEvents},
+		{
+			"updateStatusIfChanged",
+			"Update resumeAPI reportTransitions",
+			"",
+			TestNoSpeculativeEvents,
+		},
 		{"reportTransitions", "Eventf", "", TestSimultaneousUpdates},
 	}
 	calls, reasons := controllerInventory(t)

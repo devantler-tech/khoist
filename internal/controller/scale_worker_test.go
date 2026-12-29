@@ -23,6 +23,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 )
 
@@ -31,6 +32,7 @@ import (
 type scaleSample struct {
 	Gets, Lists, Rows, Seen, Deleted int
 	CPU, RSS                         int64
+	Logs                             int64
 }
 
 type scaleCache struct {
@@ -104,7 +106,12 @@ func TestScaleWorker(t *testing.T) {
 	if !regexp.MustCompile(`^http://127\.0\.0\.1:[0-9]+$`).MatchString(host) {
 		t.Fatal("expected a local fixture server")
 	}
-	ctrl.SetLogger(ctrl.Log.WithSink(log.NullLogSink{}))
+	var lines scaleLogLines
+	if os.Getenv("KHOIST_REFUSAL") != "" {
+		ctrl.SetLogger(zap.New(zap.WriteTo(&lines)))
+	} else {
+		ctrl.SetLogger(ctrl.Log.WithSink(log.NullLogSink{}))
+	}
 	cfg := &rest.Config{Host: host, QPS: -1}
 	r, _ := provisionedReconciler(t)
 	mapper := r.RESTMapper()
@@ -155,12 +162,15 @@ func TestScaleWorker(t *testing.T) {
 	input := bufio.NewScanner(os.Stdin)
 	output := json.NewEncoder(os.Stdout)
 	for input.Scan() {
+		profileScaleWorker(t, input.Text())
 		select {
 		case err := <-done:
 			t.Fatalf("manager stopped: %v", err)
 		default:
 		}
-		if err = output.Encode(meter.sample(t, input.Text() == "reset")); err != nil {
+		sample := meter.sample(t, input.Text() == "reset")
+		sample.Logs = lines.n.Load()
+		if err = output.Encode(sample); err != nil {
 			t.Fatal(err)
 		}
 	}

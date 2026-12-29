@@ -82,17 +82,18 @@ type scaleCounts struct {
 }
 
 type scaleAPI struct {
-	URL      string
-	t        *testing.T
-	external map[string]json.RawMessage
-	mu       sync.Mutex
-	products map[string]*data.DataProduct
-	counts   scaleCounts
-	missing  string
-	misses   int
-	refuse   bool
-	version  int
-	watchers map[chan scaleEvent]struct{}
+	URL       string
+	t         *testing.T
+	external  map[string]json.RawMessage
+	mu        sync.Mutex
+	products  map[string]*data.DataProduct
+	counts    scaleCounts
+	missing   string
+	misses    int
+	refuse    bool
+	version   int
+	watchers  map[chan scaleEvent]struct{}
+	onRequest func(string)
 }
 
 type scaleEvent struct {
@@ -207,6 +208,9 @@ func (api *scaleAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		api.mu.Unlock()
 		api.status(w, http.StatusForbidden, metav1.StatusReasonForbidden)
 		return
+	}
+	if api.onRequest != nil {
+		api.onRequest(route)
 	}
 	if stream {
 		api.watch(w, r)

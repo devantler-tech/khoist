@@ -53,10 +53,19 @@ inputs if a watch notification is lost. Set the controller process variable
 `OBSERVATION_INTERVAL` from `1s` through `30s` to change the interval.
 
 Each observation uses a bounded read budget. A failed dependency read can
-withdraw readiness. When a reconciliation returns an API error, the queue
+withdraw readiness. For an isolated API error, the queue
 backs off from 250 milliseconds, doubling up to the poll interval. At the
 default, seven faster retries precede regular 30-second retries. Success clears
 the failure count. New watch events can trigger earlier checks.
+
+If both a reconciliation and a direct read of that same product fail with
+an access, transport or server error, the controller logs one message about
+Kubernetes access and slows the whole worker. It waits 250 ms, then 500 ms,
+1 s, 2 s, 4 s and finally 5 s between attempts. These waits also apply to new
+watch events. A readable product or a successful status write ends this
+pause. Recovery starts at most 200 reconciliations per second until the
+worker is idle for a second. Each reconciliation can make several requests.
+Check the API endpoint and the service account's read and status permissions.
 
 If the controller is stopped or Kubernetes refuses status updates, the last
 stored observation remains visible. Check controller health and API access
