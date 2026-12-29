@@ -12,6 +12,49 @@ import (
 
 const validManifest = `{"apiVersion":"data.devantler.tech/v1alpha1","kind":"DataProduct","metadata":{"name":"harbour","namespace":"products"},"spec":{"id":"urn:example:harbour","name":"Harbour","description":"Public observations","version":"v1.0.0","owner":{"name":"Example team"},"outputs":[{"name":"observations","protocol":"OpenAPI","url":"https://api.example.test/observations","contractUrl":"https://api.example.test/openapi.json"}]}}`
 
+func TestHelpWorksWithAnyPreflightSetting(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing.yaml")
+	for _, setting := range []struct{ name, value string }{
+		{name: "unset"},
+		{name: "disabled", value: "false"},
+		{name: "enabled", value: "true"},
+	} {
+		for _, help := range []string{"-h", "--help"} {
+			t.Run(setting.name+"/"+help, func(t *testing.T) {
+				for _, args := range [][]string{{help}, {"--file", missing, help}} {
+					var out bytes.Buffer
+					code, err := run(t.Context(), args, setting.value, &out)
+					usage := out.String()
+					if code != 0 || err != nil || !strings.Contains(usage, "product-check") ||
+						!strings.Contains(usage, "-file") {
+						t.Errorf("help for %q: code=%d error=%v output=%q", args, code, err, usage)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestHelpFlagCanBeAFileValue(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("-h", []byte(validManifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	code, err := run(t.Context(), []string{"--file", "-h"}, "true", &out)
+	if code != 0 || err != nil || !strings.Contains(out.String(), "Validated 1 product(s)") {
+		t.Fatalf("file named -h: code=%d error=%v output=%q", code, err, out.String())
+	}
+}
+
+func TestUnknownFlagFailsWithoutOutput(t *testing.T) {
+	var out bytes.Buffer
+	code, err := run(t.Context(), []string{"--unknown"}, "true", &out)
+	if code == 0 || err == nil || out.Len() != 0 {
+		t.Fatalf("unknown flag: code=%d error=%v output=%q", code, err, out.String())
+	}
+}
+
 func TestDisabledReadsNoSelectedFile(t *testing.T) {
 	for _, setting := range []string{"", "false", "invalid"} {
 		t.Run(setting, func(t *testing.T) {

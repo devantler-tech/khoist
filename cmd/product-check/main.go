@@ -31,11 +31,28 @@ func main() {
 	os.Exit(code)
 }
 
-// run evaluates the default-off gate before parsing arguments or opening any input.
+// run displays help on request and requires publisher preflight before opening inputs.
 func run(ctx context.Context, args []string, setting string, out io.Writer) (int, error) {
 	if setting != "" && setting != "true" && setting != "false" {
 		return 1, errors.New("PUBLISHER_PREFLIGHT_ENABLED must be true or false")
 	}
+
+	flags := flag.NewFlagSet("product-check", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	var files selectedFiles
+	flags.Var(&files, "file", "Selected local YAML or JSON file; repeat for a bundle")
+	version := flags.String("report-version", "v1", "v1 or v2 report")
+	profile := flags.String("profile", "compatibility", "compatibility or api-only publication")
+	namespace := flags.String("namespace", "", "Namespace for documents that omit it")
+	format := flags.String("format", "text", "text or json")
+
+	parseErr := flags.Parse(args)
+	if errors.Is(parseErr, flag.ErrHelp) {
+		flags.SetOutput(out)
+		flags.Usage()
+		return 0, nil
+	}
+
 	client, err := featureflag.NewClient("publisher-preflight",
 		featureflag.NewProvider(map[string]bool{"publisher-preflight": setting == "true"}))
 	if err != nil {
@@ -46,17 +63,8 @@ func run(ctx context.Context, args []string, setting string, out io.Writer) (int
 			"publisher preflight is disabled; set PUBLISHER_PREFLIGHT_ENABLED=true to opt in",
 		)
 	}
-	flags := flag.NewFlagSet("product-check", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	var files selectedFiles
-	flags.Var(&files, "file", "Selected local YAML or JSON file; repeat for a bundle")
-	version := flags.String("report-version", "v1", "v1 or v2 report")
-	profile := flags.String("profile", "compatibility", "compatibility or api-only publication")
-	namespace := flags.String("namespace", "", "Namespace for documents that omit it")
-	format := flags.String("format", "text", "text or json")
-	if err := flags.Parse(
-		args,
-	); err != nil || len(files) == 0 || len(files) > 32 || flags.NArg() != 0 ||
+
+	if parseErr != nil || len(files) == 0 || len(files) > 32 || flags.NArg() != 0 ||
 		(*format != "text" && *format != "json") || (*version != "v1" && *version != "v2") ||
 		(*profile != "compatibility" && *profile != "api-only") {
 		return 1, errors.New(
