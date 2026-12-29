@@ -151,6 +151,10 @@ func readLineage(ctx context.Context) ([]lineageNode, error) {
 // graphQueryHandler exposes a fixed bounded read, health and contract without interpreting input as AQL.
 func graphQueryHandler(read func(context.Context) ([]lineageNode, error)) http.Handler {
 	return fixedReadHandler("/api/lineage", "lineage", func(w http.ResponseWriter) {
-		_, _ = w.Write([]byte(`{"openapi":"3.1.0","info":{"title":"Product lineage","version":"1.0.0"},"paths":{"/api/lineage":{"get":{"responses":{"200":{"description":"Two-hop product lineage","content":{"application/json":{"schema":{"type":"object","required":["lineage"],"properties":{"lineage":{"type":"array","maxItems":2,"items":{"type":"object","required":["id","depth"],"properties":{"id":{"type":"string"},"depth":{"type":"integer","minimum":1,"maximum":2}}}}}}}}},"503":{"description":"Source unavailable"}}}}}}`))
+		_, _ = w.Write(
+			[]byte(
+				`{"openapi":"3.1.0","info":{"title":"Product lineage","version":"1.0.0"},"paths":{"/api/lineage":{"get":{"responses":{"200":{"description":"Two-hop product lineage","content":{"application/json":{"schema":{"type":"object","required":["lineage"],"properties":{"lineage":{"type":"array","maxItems":2,"items":{"type":"object","required":["id","depth"],"properties":{"id":{"type":"string"},"depth":{"type":"integer","minimum":1,"maximum":2}}}}}}}}},"503":{"description":"Source unavailable"}}}}}}`,
+			),
+		)
 	}, read)
 }
