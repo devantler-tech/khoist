@@ -206,7 +206,7 @@ func (s *Service) fetch(ctx context.Context) probeObservation {
 		return unavailableObservation("status", response.StatusCode, nil)
 	}
 	encodings := response.Header.Values("Content-Encoding")
-	if response.ContentLength > 1<<20 ||
+	if response.ContentLength > 1<<20 || len(response.Header.Values("Content-Range")) != 0 ||
 		(len(encodings) != 0 && (len(encodings) != 1 || encodings[0] != "identity")) {
 		return probeObservation{result: "ContractInvalidResponse"}
 	}

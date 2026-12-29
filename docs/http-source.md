@@ -10,6 +10,7 @@ binary's OpenFeature `http-source` release flag defaults off.
 Use an existing HTTPS endpoint with a certificate trusted by the connector's system trust store.
 The endpoint must return HTTP 200, `Content-Type: application/json`, and one complete JSON value no
 larger than 1 MiB. Redirects, compressed responses, partial responses, and invalid JSON fail closed.
+Even a 200 response is rejected if it carries `Content-Range`. Serve the entire export in one response.
 The connector supports a fixed export rather than arbitrary queries: it accepts no query parameters,
 request bodies, caller-selected destinations, writes, or forwarded caller credentials.
 
@@ -127,8 +128,19 @@ retries or caching. Source outages, TLS failures, invalid responses, missing cre
 credentials fail closed; the next successful access restores observed readiness. The source owner
 controls how long old credentials remain valid during rotation.
 
-`http_source_requests_total` uses `operation="query"` or `operation="probe"` and fixed result values:
-`success`, `disabled`, `configuration_error`, `upstream_error`, `invalid_response`, `busy`, or `cancelled`.
+When readiness fails, check `http_source_requests_total` for `operation="query"` or
+`operation="probe"`. Each request increments one result.
+
+| Result | What to check |
+|---|---|
+| `success` | The latest access returned complete JSON. |
+| `disabled` | Check the release flag. |
+| `configuration_error` | Check the mounted file, endpoint and token format. |
+| `upstream_error` | Check TLS, source permissions, response status and interrupted or slow transfers. |
+| `invalid_response` | Check the response headers, JSON and size limit. |
+| `busy` | Reduce concurrency or wait for a free slot. |
+| `cancelled` | Check the caller's deadline. |
+
 `http_source_ready` is zero before the first observation and otherwise reflects the most recently
 completed access or configuration check. Saturation and caller cancellation preserve that
 health sample and its timestamp. The connector's own request timeout records a source failure. Use

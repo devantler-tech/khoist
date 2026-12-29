@@ -212,7 +212,7 @@ func (s *Service) fetch(ctx context.Context, slots chan struct{}) (body []byte, 
 		return nil, "upstream_error"
 	}
 	contentTypes := response.Header.Values("Content-Type")
-	if len(contentTypes) != 1 {
+	if len(contentTypes) != 1 || len(response.Header.Values("Content-Range")) != 0 {
 		return nil, "invalid_response"
 	}
 	contentType, _, err := mime.ParseMediaType(contentTypes[0])

@@ -19,6 +19,13 @@ The answer is complete or it is a `503`. If one producer is unavailable, too slo
 or no longer matches the contract, callers never receive the other half alone. The log names the
 failing input and a reason, without addresses or data.
 
+For `input=rows` or `input=export`, check that producer's availability and response.
+It must send one `Content-Type: application/json`, no `Content-Encoding` and no
+`Content-Range`, even with status 200. For `input=both`, check the shared CA and the
+request deadline. Each request has five seconds for both reads, including the wait for
+one of four slots. A failed read cancels the other. The next request tries both again.
+The health endpoint checks the process only.
+
 New fields in a producer's rows are ignored. Removed, renamed or retyped fields count as a breaking
 change, and so does a name that differs only in upper and lower case. Query parameters give `400`, and any method other than GET gives `405`.
 

@@ -151,9 +151,14 @@ func fetch(ctx context.Context, client *http.Client, address string) ([]byte, er
 		return nil, err
 	}
 	defer func() { _ = response.Body.Close() }()
-	contentType, _, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
-	if response.StatusCode != http.StatusOK || err != nil || contentType != "application/json" ||
-		response.Header.Get("Content-Encoding") != "" {
+	types := response.Header.Values("Content-Type")
+	if response.StatusCode != http.StatusOK || len(types) != 1 ||
+		len(response.Header.Values("Content-Range")) != 0 ||
+		len(response.Header.Values("Content-Encoding")) != 0 {
+		return nil, errAnswer
+	}
+	contentType, _, err := mime.ParseMediaType(types[0])
+	if err != nil || contentType != "application/json" {
 		return nil, errAnswer
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxProducerBytes+1))
