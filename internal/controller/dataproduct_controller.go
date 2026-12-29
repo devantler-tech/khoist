@@ -66,6 +66,28 @@ func (r *DataProductReconciler) observationInterval() time.Duration {
 	return DefaultObservationInterval
 }
 
+const producerIndexField = "spec.inputs.producer"
+
+// indexProductInputs gives the manager cache one reverse edge per producer,
+// even when several inputs select different outputs of the same product.
+func indexProductInputs(obj client.Object) []string {
+	product, ok := obj.(*datav1alpha1.DataProduct)
+	if !ok || len(product.Spec.Inputs) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool)
+	keys := make([]string, 0, len(product.Spec.Inputs))
+	for _, input := range product.Spec.Inputs {
+		ref := resolvedReference(product, input.ProductRef)
+		if ref.Namespace != product.Namespace || ref.Name == "" || seen[ref.Name] {
+			continue
+		}
+		seen[ref.Name] = true
+		keys = append(keys, ref.Namespace+"/"+ref.Name)
+	}
+	return keys
+}
+
 // requestsForDependency follows reverse edges, including transitive consumers when composition is enabled.
 func (r *DataProductReconciler) requestsForDependency(
 	ctx context.Context,
@@ -76,31 +98,24 @@ func (r *DataProductReconciler) requestsForDependency(
 		return nil
 	}
 
-	products := &datav1alpha1.DataProductList{}
-	if err := r.List(ctx, products); err != nil {
-		logf.FromContext(ctx).
-			Error(safeAPIError{cause: err}, "list data products while mapping dependency event")
-
-		return nil
-	}
-
-	consumers := make(map[client.ObjectKey][]client.ObjectKey)
-	for index := range products.Items {
-		consumer := &products.Items[index]
-		for _, input := range consumer.Spec.Inputs {
-			ref := resolvedReference(consumer, input.ProductRef)
-			key := client.ObjectKey{Namespace: ref.Namespace, Name: ref.Name}
-			consumers[key] = append(consumers[key], client.ObjectKeyFromObject(consumer))
-		}
-	}
 	transitive := r.CompositionEnabled != nil && r.CompositionEnabled(ctx)
-	queue := []client.ObjectKey{client.ObjectKeyFromObject(producer)}
-	seen := make(map[client.ObjectKey]bool)
+	root := client.ObjectKeyFromObject(producer)
+	queue := []client.ObjectKey{root}
+	// The primary watch already queues the changed product, including in cycles.
+	seen := map[client.ObjectKey]bool{root: true}
 	requests := make([]reconcile.Request, 0)
 	for len(queue) != 0 {
 		key := queue[0]
 		queue = queue[1:]
-		for _, consumer := range consumers[key] {
+		products := &datav1alpha1.DataProductList{}
+		if err := r.List(ctx, products, client.InNamespace(key.Namespace),
+			client.MatchingFields{producerIndexField: key.String()}); err != nil {
+			logf.FromContext(ctx).
+				Error(safeAPIError{cause: err}, "list consumers while mapping dependency event")
+			continue
+		}
+		for i := range products.Items {
+			consumer := client.ObjectKeyFromObject(&products.Items[i])
 			if seen[consumer] {
 				continue
 			}
@@ -121,6 +136,11 @@ func (r *DataProductReconciler) requestsForDependency(
 
 // SetupWithManager registers the product and dependency event watches.
 func (r *DataProductReconciler) SetupWithManager(manager ctrl.Manager) error {
+	if err := manager.GetFieldIndexer().IndexField(
+		context.Background(), &datav1alpha1.DataProduct{}, producerIndexField, indexProductInputs,
+	); err != nil {
+		return fmt.Errorf("index data product inputs: %w", err)
+	}
 	return ctrl.NewControllerManagedBy(manager).
 		WithOptions(controller.Options{RateLimiter: r.retryLimiter()}).
 		For(&datav1alpha1.DataProduct{}).

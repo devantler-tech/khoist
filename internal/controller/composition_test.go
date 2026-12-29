@@ -501,6 +501,7 @@ func compositionReconciler(
 	}
 	scheme := testScheme(t)
 	c := fake.NewClientBuilder().WithScheme(scheme).
+		WithIndex(&datav1alpha1.DataProduct{}, producerIndexField, indexProductInputs).
 		WithStatusSubresource(&datav1alpha1.DataProduct{}).WithObjects(objects...).Build()
 	return &DataProductReconciler{
 		Client:             c,

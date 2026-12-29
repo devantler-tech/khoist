@@ -22,7 +22,12 @@ func TestControllerFaultInventory(t *testing.T) {
 		exercise             func(*testing.T)
 	}{
 		{"Reconcile", "reconcile", "", TestProductReadAndWriteErrorsStayPrivate},
-		{"SetupWithManager", "retryLimiter", "", TestRetryBurstIsBounded},
+		{"SetupWithManager", "IndexField retryLimiter", "", func(t *testing.T) {
+			t.Helper()
+			t.Run("index", TestProducerIndexRegistrationFailure)
+			t.Run("retry", TestRetryBurstIsBounded)
+		}},
+		{"indexProductInputs", "resolvedReference", "", TestDependencyIndexSelection},
 		{
 			"DeclaredInputCompatibility",
 			"inputCompatibility",
@@ -40,7 +45,7 @@ func TestControllerFaultInventory(t *testing.T) {
 		},
 		{
 			"requestsForDependency",
-			"List resolvedReference CompositionEnabled",
+			"CompositionEnabled List",
 			"",
 			TestMissedProducerWatch,
 		},
@@ -146,7 +151,7 @@ func controllerInventory(t *testing.T) (map[string][]string, map[string]bool) {
 		"updateStatusIfChanged Error observationInterval setReadiness setCompositionCondition compositionLimit apiFailureMessage publicLineageURL compatibleVersion",
 	)
 	external := strings.Fields(
-		"Get List Watch Patch Update Delete Create DeleteAllOf Apply Observe ObserveContract Eventf RESTMapper",
+		"Get List Watch Patch Update Delete Create DeleteAllOf Apply Observe ObserveContract Eventf RESTMapper IndexField",
 	)
 	for _, f := range funcs {
 		parent := f.Name.Name

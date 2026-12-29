@@ -100,6 +100,7 @@ func TestDependencyEventsEnqueueConsumingProducts(t *testing.T) {
 	scheme := testScheme(t)
 	client := fake.NewClientBuilder().
 		WithScheme(scheme).
+		WithIndex(&datav1alpha1.DataProduct{}, producerIndexField, indexProductInputs).
 		WithObjects(producer, consumer, unrelated).
 		Build()
 	reconciler := &DataProductReconciler{Client: client, Scheme: scheme}
