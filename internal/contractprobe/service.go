@@ -8,13 +8,12 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
 
+	"github.com/devantler-tech/khoist/internal/publicurl"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	dto "github.com/prometheus/client_model/go"
@@ -179,13 +178,7 @@ func (s *Service) readiness(w http.ResponseWriter, r *http.Request) {
 
 // fetch discards a complete bounded response; the target is immutable operator configuration.
 func (s *Service) fetch(ctx context.Context) probeObservation {
-	target, err := url.Parse(s.target)
-	if err != nil || target.Scheme != "https" || target.Hostname() == "" ||
-		target.User != nil || strings.Contains(s.target, "$(") ||
-		strings.ContainsAny(s.target, "#\\") ||
-		target.RawQuery != "" || target.ForceQuery ||
-		target.Fragment != "" ||
-		target.Opaque != "" {
+	if !publicurl.ValidProbeTarget(s.target) {
 		return probeObservation{result: "ContractConfigurationInvalid"}
 	}
 	// #nosec G704 -- The validated URL is fixed operator configuration, never caller input.

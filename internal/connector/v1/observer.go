@@ -7,6 +7,7 @@ import (
 	"time"
 
 	datav1alpha1 "github.com/devantler-tech/khoist/api/v1alpha1"
+	"github.com/devantler-tech/khoist/internal/publicurl"
 	appsv1 "k8s.io/api/apps/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -40,10 +41,10 @@ func (d *Deployment) ObserveContract(
 	ref datav1alpha1.ConnectorResourceReference,
 	target string,
 ) Observation {
-	if target == "" || strings.Contains(target, "$(") || strings.Contains(target, "$$") {
+	if !publicurl.ValidProbeTarget(target) || strings.Contains(target, "$$") {
 		return unavailable(
 			"ContractProbeConfigurationMismatch",
-			"Select an output with a contract URL.",
+			"Use a literal HTTPS contract URL without credentials, a query, a fragment or variable expansion.",
 		)
 	}
 	observation := d.observe(
