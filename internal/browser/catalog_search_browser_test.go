@@ -121,10 +121,11 @@ func TestCatalogSearch(t *testing.T) {
 	}
 }
 
-// TestCatalogCardWindow keeps even unpaged legacy catalogs navigable with a bounded set of buttons.
-func TestCatalogCardWindow(t *testing.T) {
+// largeCatalog serves 49 products, one more than a page of cards, with discovery on or off.
+func largeCatalog(t *testing.T, discovery bool) (*httptest.Server, *atomic.Bool) {
+	t.Helper()
 	assets := emptyCatalogAssets(t)
-	var tooLarge atomic.Bool
+	tooLarge := &atomic.Bool{}
 	products := make([]any, 49)
 	for i := range products {
 		products[i] = discoveryProduct(fmt.Sprintf("station-%d", i))
@@ -133,7 +134,10 @@ func TestCatalogCardWindow(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api/v1/workspace-config":
-			_, _ = w.Write([]byte(`{}`))
+			_ = json.NewEncoder(w).Encode(map[string]bool{"discoveryEnabled": discovery})
+		case "/api/v2/products":
+			_ = json.NewEncoder(w).
+				Encode(map[string]any{"apiVersion": "data-product-discovery/v1", "products": products, "rejected": 0, "continue": ""})
 		case "/api/v1/products":
 			if tooLarge.Load() {
 				w.WriteHeader(http.StatusRequestEntityTooLarge)
@@ -145,6 +149,12 @@ func TestCatalogCardWindow(t *testing.T) {
 		}
 	}))
 	t.Cleanup(server.Close)
+	return server, tooLarge
+}
+
+// TestCatalogCardWindow keeps a long catalog navigable with a bounded set of buttons.
+func TestCatalogCardWindow(t *testing.T) {
+	server, _ := largeCatalog(t, true)
 	page := contractBrowser(
 		t,
 	).MustPage().
@@ -166,10 +176,29 @@ func TestCatalogCardWindow(t *testing.T) {
 	page.MustElement("#registry-status").
 		MustWait(`()=>this.textContent.includes("No products match")`)
 	page.MustElement("#kind-filter").MustSelect("OpenAPI")
-	page.MustElement(`.product-card[data-key="products/station-48"]`).MustWaitVisible().MustClick()
+	page.MustElement(`.product-card[data-key="products/station-48"]`).MustWaitVisible()
+}
+
+// TestLegacyCatalogStaysAsItWas holds the switched-off state: none of the discovery controls appear.
+func TestLegacyCatalogStaysAsItWas(t *testing.T) {
+	server, tooLarge := largeCatalog(t, false)
+	page := contractBrowser(
+		t,
+	).MustPage().
+		Timeout(10 * time.Second).
+		MustNavigate(server.URL).
+		MustWaitLoad()
+	last := page.MustElement(`.product-card[data-key="products/station-48"]`)
+	if n := len(page.MustElements(".product-card")); n != 49 {
+		t.Fatalf("mounted %d of 49 legacy cards", n)
+	}
+	page.MustElement("#product-search").MustInput("harbour")
+	last.MustWaitVisible().MustClick()
 	page.MustElement("#product-interfaces a").MustWaitVisible()
-	if page.MustHas(".copy-api") {
-		t.Fatal("the copy action appeared with discovery off")
+	if !page.MustEval(`() => location.search === "" && history.state === null &&
+		["#owner-filter", "#kind-filter", "#previous-products", "#next-products", "#back-to-products", ".copy-api"]
+			.every(selector => !document.querySelector(selector)?.checkVisibility())`).Bool() {
+		t.Fatal("a discovery control or history entry appeared with discovery off")
 	}
 	tooLarge.Store(true)
 	page.MustElement("#refresh-products").MustClick()

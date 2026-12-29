@@ -28,6 +28,7 @@ const interactionDescription = document.querySelector(
 const search = document.querySelector("#product-search");
 const ownerFilter = document.querySelector("#owner-filter");
 const kindFilter = document.querySelector("#kind-filter");
+const discoveryFilters = document.querySelectorAll(".discovery-filter");
 const readinessFilter = document.querySelector("#readiness-filter");
 const refresh = document.querySelector("#refresh-products");
 const clearFilters = document.querySelector("#clear-filters");
@@ -246,17 +247,15 @@ function clearSelection() {
 
 /** Retain only the originating card's identity and position within this document. */
 function openCard(product, button) {
+  // Legacy products have no exact-link route to return from.
+  if (!discoveryEnabled) {
+    selectProduct(product);
+    return;
+  }
   const key = button.dataset.key;
   catalogPosition = {key, top: button.getBoundingClientRect().top};
   history.scrollRestoration = "manual";
-  if (discoveryEnabled) {
-    navigateProduct(key, true);
-    return;
-  }
-  // Legacy products have no exact-link route. Only revisit them from this loaded inventory.
-  if (history.state?.localProduct !== key)
-    history.pushState({localProduct: key, fromCatalog: !history.state?.localProduct}, "");
-  selectProduct(product);
+  navigateProduct(key, true);
 }
 
 function restoreCatalog() {
@@ -278,7 +277,7 @@ function backToProducts() {
   }
   // A direct link has no earlier catalog entry. Stay in the registry.
   const url = new URL(location.href);
-  if (discoveryEnabled) url.searchParams.delete("product");
+  url.searchParams.delete("product");
   history.replaceState(null, "", url);
   restoreCatalog();
 }
@@ -396,12 +395,13 @@ function selectProduct(product) {
   });
 
   interactionTitle.textContent = product.displayName;
-  back.hidden = false;
+  back.hidden = !discoveryEnabled;
   showDetails(product);
   showLineage(product);
   interactionDescription.textContent = product.description;
   interactionTitle.focus({ preventScroll: true });
-  interactionTitle.scrollIntoView({ block: "start" });
+  if (discoveryEnabled || matchMedia("(max-width: 52rem)").matches)
+    interactionTitle.scrollIntoView({ block: "start" });
 }
 
 /** Build a selectable metadata card; selection grants no publisher execution or data access. */
@@ -504,7 +504,7 @@ function filterProducts() {
   const active = filters();
   const filtered = remoteSearch || !active ? products : localMatches();
   if (firstCard >= filtered.length) firstCard = Math.max(0, firstCard - cardLimit);
-  const end = Math.min(firstCard + cardLimit, filtered.length);
+  const end = discoveryEnabled ? Math.min(firstCard + cardLimit, filtered.length) : filtered.length;
   // Appending a page must not remount earlier cards. A repeated key with new metadata still replaces its card.
   const rows = filtered.slice(firstCard, end);
   while (grid.childElementCount > rows.length) grid.lastElementChild.remove();
@@ -521,7 +521,7 @@ function filterProducts() {
     filtered.length === products.length
       ? total
       : `${filtered.length} of ${total}`;
-  if (filtered.length > cardLimit)
+  if (discoveryEnabled && filtered.length > cardLimit)
     count.textContent = `${firstCard + 1}–${end} of ${filtered.length} products`;
   clearFilters.hidden = !active;
   scope.hidden = !discoveryEnabled;
@@ -564,6 +564,13 @@ function changeFilters(event) {
   count.textContent = "Loading…";
   status.textContent = query ? "Searching products…" : "Loading products…";
   searchTimer = setTimeout(() => loadPage(true), query && event?.type === "input" ? 200 : 0);
+}
+
+/** Without discovery, offer the filters the legacy catalog always had. */
+function showDiscoveryFilters() {
+  for (const field of discoveryFilters) field.hidden = !discoveryEnabled;
+  search.placeholder = discoveryEnabled ? "Name or keyword" : "Name, owner or keyword";
+  if (!discoveryEnabled) ownerFilter.value = kindFilter.value = "";
 }
 
 /** Validate the page's bounded omission indicator before committing inventory state. */
@@ -649,6 +656,7 @@ async function loadProducts() {
     lineageEnabled = configuration.lineageEnabled === true;
     configurationReady = true;
     document.querySelector("#catalog-scope").hidden = !discoveryEnabled;
+    showDiscoveryFilters();
     if (discoveryEnabled) navigateProduct(routeKey());
     // Sixteen 64 KiB descriptors leave room inside the 2 MiB response bound.
     const query = new URLSearchParams({limit: "16"});
@@ -779,15 +787,10 @@ document.querySelector("#catalog-scope").addEventListener("submit", event => {
 });
 back.addEventListener("click", backToProducts);
 addEventListener("popstate", () => {
-  if (!documentActive) return;
-  if (discoveryEnabled) {
-    const key = routeKey();
-    if (key !== null) return navigateProduct(key);
-  } else if (inventoryLoaded && history.state?.localProduct) {
-    const product = products.find(item => `${item.namespace}/${item.name}` === history.state.localProduct);
-    if (product) return selectProduct(product);
-  }
-  restoreCatalog();
+  if (!documentActive || !discoveryEnabled) return;
+  const key = routeKey();
+  if (key === null) restoreCatalog();
+  else navigateProduct(key);
 });
 /** A persisted history entry cannot retain an observed product, trace, cursor or pending read. */
 addEventListener("pagehide", () => {

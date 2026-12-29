@@ -8,8 +8,10 @@ own their UIs; the registry does not embed product pages, execute publisher code
 query published endpoints automatically. See [the architecture decision](adr/0023-api-only-product-integration.md).
 
 Enable [paged discovery](registry-discovery.md) for inventories larger than
-100 products. Search for a word or part of an owner name. Use **Output kind**
-to find products that publish a particular protocol. Choose **Not ready** to
+100 products. It also adds the **Owner** and **Output kind** filters, a way back
+to your place in the list and a button that copies an API address. Search for a
+word or part of an owner name. Use **Output kind** to find products that publish
+a particular protocol. Choose **Not ready** to
 include stale and unobserved products. Check the scope note when browsing an
 older registry. It may search only the loaded pages. Apply a namespace to
 narrow the inventory. **Clear filters** keeps that namespace.

@@ -234,8 +234,9 @@ means the initial watch is catching up. Retry later. For `search-unavailable`,
 narrow the search and retry. A registry without this header supports search
 only within loaded pages in the browser.
 
-Clients that accept gzip can request `Accept-Encoding: gzip`. Limits apply
-to the decoded response. The registry varies cache entries by encoding.
+With the switch on, clients that accept gzip can request `Accept-Encoding: gzip`.
+Limits apply to the decoded response. The registry varies cache entries by encoding.
+With it off, every reply stays uncompressed and the page keeps its earlier controls.
 
 The old `/api/v1/products` retains its response shape and readiness projection for
 inventories that fit one bounded 100-product read and the 2-MiB response cap. It returns
