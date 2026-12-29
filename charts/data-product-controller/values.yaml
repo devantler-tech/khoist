@@ -32,6 +32,9 @@ contractReadiness:
 composition:
   enabled: false
 
+readinessDiagnostics:
+  enabled: false
+
 contractProbe:
   enabled: false
   url: ""

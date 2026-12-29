@@ -1,0 +1,43 @@
+suite: product readiness diagnostics
+templates:
+  - templates/controller-deployment.yaml
+  - templates/rbac.yaml
+tests:
+  - it: leaves diagnostics off without an operator decision
+    template: templates/controller-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == "READINESS_DIAGNOSTICS_ENABLED")].value
+          value: "false"
+  - it: enables diagnostics when requested
+    template: templates/controller-deployment.yaml
+    set:
+      readinessDiagnostics.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == "READINESS_DIAGNOSTICS_ENABLED")].value
+          value: "true"
+  - it: grants no cluster-wide event access when diagnostics are enabled
+    template: templates/rbac.yaml
+    set:
+      readinessDiagnostics.enabled: true
+    documentSelector:
+      path: kind
+      value: ClusterRole
+    asserts:
+      - lengthEqual:
+          path: rules
+          count: 2
+      - equal:
+          path: rules[0].resources
+          value: [dataproducts]
+      - equal:
+          path: rules[1].resources
+          value: [dataproducts/status]
+  - it: rejects a string flag
+    template: templates/controller-deployment.yaml
+    set:
+      readinessDiagnostics.enabled: "true"
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/readinessDiagnostics/enabled': got string, want boolean"

@@ -15,11 +15,13 @@ import (
 
 	data "github.com/devantler-tech/khoist/api/v1alpha1"
 	"github.com/devantler-tech/khoist/internal/registry"
+	"github.com/prometheus/client_golang/prometheus"
 	appsv1 "k8s.io/api/apps/v1"
 	apiextensions "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/tools/events"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/yaml"
@@ -187,9 +189,16 @@ func TestOutputObservationSteps(t *testing.T) {
 				store,
 				registry.HandlerOptions{DiscoveryEnabled: r.ContractsEnabled},
 			)
+			recorder := events.NewFakeRecorder(16)
+			r.recorder = recorder
+			totals := &readinessTotals{}
+			metrics := prometheus.NewRegistry()
+			metrics.MustRegister(totals)
+			watch := totals.handler()
+			watch.OnAdd(p, true)
 			for slot := range steps {
 				for poll, failed := range []bool{false, true, true, false} {
-					version := p.ResourceVersion
+					before := p.DeepCopy()
 					reader := &observationSteps{t: t, plan: steps, failAt: -1}
 					if failed {
 						reader.failAt, reader.err, reader.mutate = slot, fault.err, fault.mutate
@@ -201,7 +210,7 @@ func TestOutputObservationSteps(t *testing.T) {
 						want = slot + 1
 					}
 					if reader.reads != want || result.RequeueAfter != DefaultObservationInterval ||
-						(poll == 2 && p.ResourceVersion != version) {
+						(poll == 2 && p.ResourceVersion != before.ResourceVersion) {
 						t.Fatalf(
 							"slot %d poll %d: reads=%d want=%d result=%v version=%s -> %s",
 							slot,
@@ -209,11 +218,35 @@ func TestOutputObservationSteps(t *testing.T) {
 							reader.reads,
 							want,
 							result,
-							version,
+							before.ResourceVersion,
 							p.ResourceVersion,
 						)
 					}
 					verifyOutputObservation(t, p, handler, reader.failAt, fault.reason)
+					watch.OnUpdate(before, p)
+					if failed {
+						assertTotals(t, metrics, "not_ready")
+					} else {
+						assertTotals(t, metrics, "ready")
+					}
+					switch {
+					case poll == 0 && slot == 0:
+						checkEvent(t, recorder, "Normal DependenciesReady")
+						checkEvent(t, recorder, "Normal ConnectorReady")
+						checkEvent(t, recorder, "Normal ContractsReady")
+					case poll == 1:
+						checkEvent(t, recorder, "Warning "+readyCondition(t, p).Reason)
+					case poll == 3:
+						checkEvent(t, recorder, "Normal DependenciesReady")
+						if slot == 0 {
+							checkEvent(t, recorder, "Normal ConnectorReady")
+						} else {
+							checkEvent(t, recorder, "Normal ContractsReady")
+						}
+					}
+					if len(recorder.Events) != 0 {
+						t.Fatalf("slot %d poll %d: duplicate or unexpected event", slot, poll)
+					}
 				}
 			}
 		})

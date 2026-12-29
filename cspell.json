@@ -124,6 +124,7 @@
     "errorlint",
     "esac",
     "evanphx",
+    "Eventf",
     "exhaustruct",
     "extclient",
     "externaldns",

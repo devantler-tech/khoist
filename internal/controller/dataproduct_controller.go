@@ -17,6 +17,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/client-go/util/workqueue"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -49,6 +50,8 @@ type DataProductReconciler struct {
 	// ObservationInterval separates repeated reads of dependencies that send no events.
 	// Zero selects DefaultObservationInterval.
 	ObservationInterval time.Duration
+	// Set only when the operator opts in to readiness diagnostics.
+	recorder events.EventRecorder
 }
 
 // DefaultObservationInterval is how often the controller reads dependencies that send no events.
@@ -353,7 +356,8 @@ func (r *DataProductReconciler) observeSource(
 		return provisionerv1.Observation{Ready: true}
 	}
 	source := *product.Spec.Source
-	if source.Engine == nil {
+	reportSource := source.Engine != nil || r.recorder != nil
+	if !reportSource {
 		meta.RemoveStatusCondition(&product.Status.Conditions, datav1alpha1.ConditionSourceReady)
 	}
 	observation := provisionerv1.Observation{
@@ -375,7 +379,7 @@ func (r *DataProductReconciler) observeSource(
 			observation = provider.Observe(ctx, product.Namespace, source)
 		}
 	}
-	if source.Engine != nil {
+	if reportSource {
 		status := metav1.ConditionFalse
 		if observation.Ready {
 			status = metav1.ConditionTrue
@@ -435,7 +439,11 @@ func (r *DataProductReconciler) updateStatusIfChanged(
 
 	writeCtx, cancel := context.WithTimeout(ctx, productReadTimeout)
 	defer cancel()
-	return client.IgnoreNotFound(r.Status().Update(writeCtx, product))
+	if err := r.Status().Update(writeCtx, product); err != nil {
+		return client.IgnoreNotFound(err)
+	}
+	r.reportTransitions(product, previous)
+	return nil
 }
 
 func hasOutput(product *datav1alpha1.DataProduct, outputName string) bool {

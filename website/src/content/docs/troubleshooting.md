@@ -16,7 +16,9 @@ kubectl --namespace products describe dataproduct harbour-observations
 ```
 
 Check the Kubernetes name, conditions, reasons and observed generation.
-Use the controller's current-generation observation; an old Ready condition may be stale.
+A deleting product or an observation from an earlier generation cannot confirm readiness.
+Check the source first, then the inputs, connector and contract probes.
+Each independent condition can point to another problem.
 
 | Observation                      | Next action                                                                |
 |----------------------------------|----------------------------------------------------------------------------|
@@ -24,8 +26,16 @@ Use the controller's current-generation observation; an old Ready condition may 
 | `CrossNamespaceDependencyDenied` | Keep producer and consumer in the same namespace                           |
 | `CompositionFeatureDisabled`     | Ask the operator to configure composition before requiring contract checks |
 | `ContractIncompatible`           | Check the declared protocol and product version                            |
+| `DependencyMetadataInvalid` | Remove credentials, query strings and fragments from the producer links |
+| `DependencyUnavailable` | Check controller access and Kubernetes API availability |
+| `ProductDeleting` | Stop using the product and check its owner if deletion stalls |
 | Source or publication not ready  | Inspect the independently owned source and publication metadata            |
 | Connector or contract not ready  | Inspect the exact observer/probe Deployment and its current generation     |
+
+Products with dependencies poll every 30 seconds by default. After repair, wait for a fresh observation.
+A stopped controller or a refused status update can leave the last result visible.
+Check the [product status guide](https://github.com/devantler-tech/khoist/blob/main/docs/product-status.md)
+for retry timing, optional events and readiness metrics.
 
 Never copy Secret values into an issue or product resource.
 

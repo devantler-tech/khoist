@@ -36,5 +36,6 @@ upgrading an older installation.
 ## Public status
 
 Conditions distinguish aggregate readiness, source, connector, contract and composition
-observations. Inspect the generation and reason before acting.
+observations. [Check the generation and reason](/troubleshooting/#a-product-is-missing-or-not-ready) before acting.
+A current success confirms declared dependency checks. The product owner must verify query access separately.
 KHoist does not place records, credential values or database query results in status.

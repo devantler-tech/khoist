@@ -33,6 +33,8 @@ const contractReadinessFlag = "contract-readiness"
 
 const compositionFlag = "composition"
 
+const readinessDiagnosticsFlag = "readiness-diagnostics"
+
 const (
 	dcatCatalogFlag       = "dcat-catalog"
 	registryDiscoveryFlag = "registry-discovery"
@@ -132,6 +134,13 @@ func main() {
 		setupLog.Error(err, "invalid registry lineage configuration")
 		os.Exit(1)
 	}
+	diagnosticsEnabled, err := config.ReadinessDiagnosticsEnabled(
+		os.Getenv("READINESS_DIAGNOSTICS_ENABLED"),
+	)
+	if err != nil {
+		setupLog.Error(err, "invalid readiness diagnostics configuration")
+		os.Exit(1)
+	}
 	observationInterval, err := config.ObservationInterval(os.Getenv("OBSERVATION_INTERVAL"))
 	if err != nil {
 		setupLog.Error(err, "invalid observation interval configuration")
@@ -139,14 +148,15 @@ func main() {
 	}
 	flagProvider := featureflag.NewProvider(
 		map[string]bool{
-			provisionedSourcesFlag: sourcesEnabled,
-			engineProvidersFlag:    engineProvidersEnabled,
-			connectorReadinessFlag: connectorsEnabled,
-			contractReadinessFlag:  contractsEnabled,
-			compositionFlag:        compositionEnabled,
-			dcatCatalogFlag:        dcatCatalogEnabled,
-			registryDiscoveryFlag:  registryDiscoveryEnabled,
-			registryLineageFlag:    registryLineageEnabled,
+			provisionedSourcesFlag:   sourcesEnabled,
+			engineProvidersFlag:      engineProvidersEnabled,
+			connectorReadinessFlag:   connectorsEnabled,
+			contractReadinessFlag:    contractsEnabled,
+			compositionFlag:          compositionEnabled,
+			readinessDiagnosticsFlag: diagnosticsEnabled,
+			dcatCatalogFlag:          dcatCatalogEnabled,
+			registryDiscoveryFlag:    registryDiscoveryEnabled,
+			registryLineageFlag:      registryLineageEnabled,
 		},
 	)
 	flagClient, err := featureflag.NewClient("data-product-controller", flagProvider)
@@ -214,6 +224,13 @@ func main() {
 		},
 		ObservationInterval: observationInterval,
 	}
+	ctx := ctrl.SetupSignalHandler()
+	if featureflag.Enabled(ctx, flagClient, readinessDiagnosticsFlag) {
+		if err := reconciler.EnableReadinessDiagnostics(ctx, controllerManager); err != nil {
+			setupLog.Error(err, "enable product readiness diagnostics")
+			os.Exit(1)
+		}
+	}
 	if err := reconciler.SetupWithManager(controllerManager); err != nil {
 		setupLog.Error(err, "register data-product controller")
 		os.Exit(1)
@@ -267,7 +284,7 @@ func main() {
 	}
 
 	setupLog.Info("starting data-product controller")
-	if err := controllerManager.Start(ctrl.SetupSignalHandler()); err != nil {
+	if err := controllerManager.Start(ctx); err != nil {
 		setupLog.Error(err, "run controller manager")
 		os.Exit(1)
 	}

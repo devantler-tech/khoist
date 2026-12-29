@@ -47,6 +47,8 @@ spec:
               value: {{ .Values.contractReadiness.enabled | quote }}
             - name: COMPOSITION_ENABLED
               value: {{ .Values.composition.enabled | quote }}
+            - name: READINESS_DIAGNOSTICS_ENABLED
+              value: {{ .Values.readinessDiagnostics.enabled | quote }}
           ports:
             - name: registry
               containerPort: 8082

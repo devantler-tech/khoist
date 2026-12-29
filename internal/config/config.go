@@ -36,6 +36,11 @@ func CompositionEnabled(value string) (bool, error) {
 	return featureEnabled("COMPOSITION_ENABLED", value)
 }
 
+// ReadinessDiagnosticsEnabled controls product events and aggregate condition metrics.
+func ReadinessDiagnosticsEnabled(value string) (bool, error) {
+	return featureEnabled("READINESS_DIAGNOSTICS_ENABLED", value)
+}
+
 // RegistryDiscoveryEnabled parses the default-off portable inventory and descriptor release gate.
 func RegistryDiscoveryEnabled(value string) (bool, error) {
 	return featureEnabled("REGISTRY_DISCOVERY_ENABLED", value)
