@@ -45,7 +45,10 @@ func parseHostOptions(args []string) (hostOptions, error) {
 		return options, fmt.Errorf("parse portable host options: %w", err)
 	}
 	if flags.NArg() != 0 {
-		return options, errors.New("invalid portable host options")
+		return options, fmt.Errorf(
+			"unexpected positional argument %q. Use --listen-address to set the listener address",
+			flags.Arg(0),
+		)
 	}
 	explicitAddress := false
 	flags.Visit(func(option *flag.Flag) {
