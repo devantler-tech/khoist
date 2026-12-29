@@ -34,8 +34,8 @@ Each independent condition can point to another problem.
 
 Products with dependencies poll every 30 seconds by default. After repair, wait for a fresh observation.
 A stopped controller or a refused status update can leave the last result visible.
-The product status guide in the repository (`docs/product-status.md`) covers retry timing, optional events
-and readiness metrics.
+The [product status guide](https://github.com/devantler-tech/khoist/blob/main/docs/product-status.md) covers retry
+timing, optional events and readiness metrics.
 
 Never copy Secret values into an issue or product resource.
 

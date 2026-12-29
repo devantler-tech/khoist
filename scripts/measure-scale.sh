@@ -45,7 +45,7 @@ esac
 mkdir -- "$out"
 out=$(cd "$out" && pwd)
 cd "$(dirname "$0")/.."
-if [ -z "$logs" ]; then machine > "$out/machine.txt"; fi
+if [ -z "$logs" ]; then machine >"$out/machine.txt"; fi
 
 run_trial() (
 	n=$1
@@ -58,10 +58,13 @@ run_trial() (
 	else
 		KHOIST_TEST_POSTGRES=1 "$bin" \
 			-test.run "^TestSQLScale$/^$n\$" -test.v -test.timeout=2m
-	fi > "$log" 2>&1 || { echo "Test failed. See $log" >&2; exit 1; }
+	fi >"$log" 2>&1 || {
+		echo "Test failed. See $log" >&2
+		exit 1
+	}
 )
 
-for mode do
+for mode; do
 	if [ "$mode" = controller ]; then
 		pkg=controller
 		prefix=controller
@@ -75,16 +78,19 @@ for mode do
 	if [ -z "$logs" ]; then
 		go test -c -buildvcs=false -tags=scale -o "$bin" "./internal/$pkg"
 	fi
-	printf '%s\n' "$fields" | tr ' ' '\t' > "$out/$mode.partial"
+	printf '%s\n' "$fields" | tr ' ' '\t' >"$out/$mode.partial"
 	for run in 1 2 3; do
 		# Stagger controller starts by 2s and 12s. Only these runs overlap.
 		# The SQL fixtures use the same local port, one at a time.
 		if [ -z "$logs" ] && [ "$mode" = controller ]; then
-			run_trial 10 & small=$!
+			run_trial 10 &
+			small=$!
 			sleep 2
-			run_trial 100 & medium=$!
+			run_trial 100 &
+			medium=$!
 			sleep 12
-			run_trial 1000 & large=$!
+			run_trial 1000 &
+			large=$!
 			failed=0
 			for pid in "$small" "$medium" "$large"; do
 				wait "$pid" || failed=1
@@ -119,7 +125,10 @@ for mode do
 				END {
 					if (mode=="controller") for (i in phases) if (seen[phases[i]]!=1) bad=1
 					if (bad || passed!=1 || rows!=(mode=="sql" ? 1 : 8)) exit 1
-				}' "$log" >> "$out/$mode.partial" || { echo "Invalid sample in $log" >&2; exit 1; }
+				}' "$log" >>"$out/$mode.partial" || {
+				echo "Invalid sample in $log" >&2
+				exit 1
+			}
 		done
 	done
 	if [ -z "$logs" ]; then rm -f "$bin"; fi
