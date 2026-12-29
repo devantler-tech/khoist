@@ -44,6 +44,9 @@ database errors or records in product metadata, events or support requests.
 
 ## Check recovery
 
+If many products lag together, check [controller capacity and queue
+metrics](controller-scale.md) before changing the poll interval.
+
 Product changes enqueue their consumers. Products with inputs, a source, a
 connector or checks also poll every 30 seconds by default. This includes plain
 inputs if a watch notification is lost. Set the controller process variable

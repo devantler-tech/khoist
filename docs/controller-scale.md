@@ -1,0 +1,220 @@
+# Size and monitor the controller
+
+For 1,000 products like these, start a load test with one controller, a
+500m CPU request, a two-core limit, 128 MiB of memory requested and a
+256 MiB limit. Keep the 30-second observation interval first. Use these
+[Helm values](../charts/data-product-controller/values.yaml) as an override.
+
+```yaml
+controller:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 500m
+      memory: 128Mi
+    limits:
+      cpu: "2"
+      memory: 256Mi
+```
+
+The largest indexed controller process here peaked at 56.9 MiB.
+At 1,000 products the median cold start used 3.65 CPU seconds over
+4.36 seconds through settling. The refusal test used 23.85 CPU
+seconds over 64.90 seconds with faster polling. Leave room for Go
+heap growth, larger objects, concurrent changes and other enabled features.
+The tests ran under the machine quota below, without these pod limits.
+Validate the override with your own object sizes and API latency before
+using it in production. Include registry traffic when sizing the controller.
+The registry shares the process in production. This test leaves it off.
+Size connectors, product workloads and databases separately.
+
+## What to watch
+
+- Check [readiness and recovery](product-status.md) first. Compare
+  `status.observedGeneration` with `metadata.generation`. A stored Ready
+  condition can outlive a controller or API outage. With diagnostics on,
+  track `khoist_dataproducts` by state on one replica.
+- On the controller's metrics endpoint, watch `workqueue_depth` and
+  `workqueue_queue_duration_seconds` for `controller="data-product"`.
+  Sum depths across priorities on one replica. Waiting for a scheduled
+  poll or retry does not add to ready depth. A backlog that keeps growing
+  across several poll intervals calls for checking CPU throttling, API
+  latency and the number of products sharing the changed dependency.
+- Compare `controller_runtime_reconcile_errors_total` with
+  `rest_client_requests_total` by HTTP code and method. Check permissions
+  for 403 and API capacity for 429 or 5xx. Scheduled polls also increment
+  `workqueue_retries_total`. That counter alone cannot identify failures.
+- Watch container working set, restarts and CPU use during cold starts
+  and large changes. Compare steady state with the high-water mark. Check
+  PostgreSQL sessions and query latency on the SQL workload's database
+  separately. The controller does not open a database connection.
+
+## Measurements
+
+These are medians of three runs per size and version. Each pair shows
+**before / indexed**. The first number uses the controller with the
+status and recovery changes from [#918](https://github.com/devantler-tech/khoist/issues/918).
+The second adds a reverse index on same-namespace product references.
+
+The shared Linux 6.18.64 x86-64 host reported AMD EPYC 9V74, five visible
+processors, a four-core quota and a 16 GiB memory limit. Go was 1.27.5
+with `GOMAXPROCS=4`. PostgreSQL was 19.0. Treat small time differences as
+noise. These are local measurements with fictional products.
+
+| Products | Trial | Visible ms | CPU ms | Peak MiB | HTTP | Cache rows |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 10 | Cold | 478.8 / 415.1 | 420.9 / 301.8 | 51.6 / 47.2 | 43 / 43 | 340 / 6 |
+| 10 | Change | 6.1 / 10.6 | 23.2 / 21 | 51.6 / 47.2 | 9 / 10 | 80 / 8 |
+| 10 | Restart | 405 / 447 | 278.1 / 328.8 | 48.4 / 50.4 | 15 / 15 | 100 / 2 |
+| 10 | Source down | 4,814.1 / 4,805.4 | 289.7 / 456.5 | 48.4 / 50.6 | 19 / 19 | 60 / 4 |
+| 10 | Source up | 4,805 / 4,831.8 | 363.4 / 541.4 | 48.4 / 50.8 | 20 / 20 | 60 / 4 |
+| 10 | Refusal | 62,925.6 / 63,244.3 | 853.1 / 1,514 | 48.4 / 51.2 | 271 / 271 | 40 / 0 |
+| 10 | Delete | 11.5 / 11.4 | 11.3 / 13.3 | 48.4 / 51.2 | 0 / 1 | 0 / 2 |
+| 10 | One failing | 536.5 / 439.5 | 558.2 / 999.7 | 52.9 / 52.6 | 57 / 57 | 340 / 6 |
+| 100 | Cold | 626.6 / 698.1 | 692.9 / 567.9 | 54.4 / 50.7 | 412 / 399 | 33,000 / 60 |
+| 100 | Change | 6.6 / 4.8 | 26.6 / 16.7 | 54.4 / 50.7 | 9 / 9 | 800 / 8 |
+| 100 | Restart | 442.7 / 485.9 | 348.9 / 332.4 | 54.7 / 50.6 | 141 / 141 | 10,000 / 20 |
+| 100 | Source down | 4,849.7 / 5,288.6 | 421.8 / 738.1 | 54.7 / 50.6 | 185 / 188 | 6,000 / 40 |
+| 100 | Source up | 4,790.1 / 4,791.9 | 493.2 / 524.5 | 54.7 / 50.6 | 200 / 201 | 6,000 / 40 |
+| 100 | Refusal | 62,895.9 / 62,890.1 | 2,229.9 / 3,736.9 | 54.7 / 50.6 | 2,557 / 2,557 | 400 / 0 |
+| 100 | Delete | 24.4 / 25.1 | 51.4 / 34.7 | 54.7 / 50.6 | 4 / 10 | 2,622 / 17 |
+| 100 | One failing | 638.2 / 872.7 | 922.9 / 1,138.1 | 51.2 / 53.1 | 532 / 547 | 31,400 / 60 |
+| 1,000 | Cold | 8,715 / 4,150.3 | 16,415.8 / 3,647.3 | 56.0 / 51.6 | 4,029 / 4,020 | 3,202,000 / 600 |
+| 1,000 | Change | 13.7 / 11.8 | 87.1 / 25.9 | 56.0 / 51.6 | 10 / 9 | 8,000 / 8 |
+| 1,000 | Restart | 3,347.2 / 1,916 | 5,363.9 / 1,610.7 | 52.9 / 53.4 | 1,401 / 1,401 | 1,000,000 / 200 |
+| 1,000 | Source down | 6,087.3 / 5,621.7 | 4,810.2 / 2,466.5 | 55.3 / 53.4 | 1,857 / 1,849 | 600,000 / 400 |
+| 1,000 | Source up | 4,521.6 / 4,776.4 | 3,737.4 / 1,870.1 | 55.3 / 53.4 | 2,019 / 2,001 | 600,000 / 400 |
+| 1,000 | Refusal | 62,840.7 / 62,807.6 | 18,177.2 / 23,851.8 | 55.3 / 53.4 | 25,417 / 25,370 | 4,000 / 0 |
+| 1,000 | Delete | 126.1 / 52.1 | 843.6 / 212.6 | 55.3 / 53.4 | 116 / 74 | 90,097 / 18 |
+| 1,000 | One failing | 12,121.8 / 3,143.1 | 24,701.4 / 4,484.2 | 58.9 / 49.7 | 5,748 / 5,433 | 3,224,000 / 600 |
+
+Visible is the first matching observation. CPU is user plus system time
+through settling. Peak RSS is the Linux process high-water mark in MiB,
+including earlier phases of the same process. Cold start, restart and the
+failing inventory each start a new process. HTTP counts all controller API
+attempts including failures. Cache rows count objects returned by in-process
+list calls, including repeated results. Every controller row has zero
+database requests.
+
+### What each trial does
+
+Each ten products include one native SQL, one native graph, one native
+document, two hybrid and one Crossplane source. All SQL products share
+one Cluster. The remaining four cover a connector, a contract probe with
+an input, an independent product and a composed product. Each SQL product
+has two consumers. The outputs cover OpenAPI, GraphQL, AsyncAPI, Arrow
+Flight and DCAT. The relevant observation and composition gates are on.
+
+1. **Cold** starts with no status. Wait for every current generation to be
+   Ready. **Change** edits one SQL producer and waits for its new generation
+   in both consumers' input status as well as current readiness.
+2. **Restart** preserves all statuses. Wait for the new manager to read all
+   product keys and at least one full pass of external reads. The healthy
+   mix needs 14 external GETs per ten products. The restart made no status
+   writes in these runs.
+3. **Source down** removes the shared SQL resource from the API fixture.
+   Wait for precisely 30% of products to lose readiness. **Source up**
+   restores it and waits for all to recover. These resources have no
+   watch. Detection time depends on where the change falls between polls.
+4. **Refusal** changes an independent product, keeps the watch open and
+   returns HTTP 403 to every new request for 60 seconds. Time includes
+   that minute. Wait for the new generation and all stored Ready conditions.
+   This checks recovery of a rejected write. Other products can retain old
+   observations during refusal. The test does not require each dependency
+   to have been read again after access returns.
+5. **Delete** removes 100 products together, or all ten in the smallest
+   inventory. Wait for a cache miss for each deleted key and all survivors
+   to be Ready. The fixture injects deletion events directly. There are no
+   finalizers or client DELETE operations in this measurement.
+6. **One failing** starts a fresh inventory with one connector Deployment
+   permanently absent. Wait for the failed observation and every other
+   product to be Ready. Continue counting through at least three failed
+   reads of that Deployment.
+
+Cold and change use the default 30-second interval. The other phases use
+five seconds to exercise repeated polls and retries. The interval also
+caps the per-key exponential retry delay. There is one worker. The queue
+coalesces requests by product key. It has no fixed inventory limit.
+Backoff is per key, so a widespread refusal can still cause many attempts.
+The indexed refusal run at 1,000 products had a median of 23,496 rejected
+requests. Check permission failures before shortening the poll interval.
+
+### Where work grows
+
+At 1,000 products all three indexed cold starts finished in 3.26 to
+4.70 seconds. The earlier runs took 8.10 to 10.32 seconds. Median startup
+HTTP attempts barely changed, from 4,029 to 4,020. During refusal, median
+CPU time rose from 18.18 to 23.85 seconds. The median was only four cache lists
+during that minute and recovery. The index cannot relieve pressure from
+failed external requests. The median wait after access returned was
+2.81 seconds. Check API traffic and retry counts separately from cache
+work. Background polls can also fall inside the short deletion window.
+
+Previously every product event listed the whole cached inventory to find
+consumers. With unrelated producer-consumer pairs, mapping one event per
+product returned 100, 10,000 and 1,000,000 rows. The reverse index returned
+5, 50 and 500. It follows reachable consumers once per traversal when
+composition is enabled. A wide graph can still wake many consumers.
+
+The product watch maps both versions of an update. A changed status can
+trigger more named reads. Initial product ordering also affects how many
+consumers report a waiting state before their producers become Ready.
+The index changes lookup work. It leaves external reads, retry policy and
+status comparison intact. No accepted status write repeated an unchanged
+status in these trials.
+
+### SQL workload
+
+A separate run sends one serial consumer GET to each native SQL handler.
+Every handler reads one fictional row through a verified TLS connection to
+the same temporary local PostgreSQL database. The test verifies the whole
+response. It checks the changes in backend sessions and scans of the test
+table. One scan represents one fixed read query here. Setup and statistics
+queries are outside the measured workload.
+
+| Products | GETs | Sessions | Scans | Total ms | GET p95 ms | CPU ms | Peak MiB |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 1 | 1 | 1 | 27.6 | 27.6 | 17.3 | 13.2 |
+| 100 | 10 | 10 | 10 | 149.2 | 21.0 | 60.7 | 15.6 |
+| 1,000 | 100 | 100 | 100 | 1,994.9 | 34.7 | 920.0 | 18.5 |
+
+CPU and peak RSS cover the Go handler test process. PostgreSQL runs
+separately. These observations measure one request per handler. They give
+no evidence about connection reuse under repeated traffic to one handler.
+
+## Repeat locally
+
+Use Linux with the repository Go toolchain. For SQL, run as a non-root
+user with OpenSSL, PostgreSQL 15 or newer including `initdb` and `pg_ctl`
+on PATH, and loopback port 5432 free. From the repository root, choose a
+new output directory.
+
+```sh
+sh scripts/measure-scale.sh all /tmp/khoist-scale
+go test -count=1 -run '^TestDependencyRequestBudget$' -v ./internal/controller
+```
+
+Use `controller` or `sql` in place of `all` for a single suite. The
+[runner](../scripts/measure-scale.sh) saves machine details, individual
+logs and tab-separated results. Time fields use microseconds and RSS uses
+KiB. Add GET, LIST, WATCH and PUT for total HTTP attempts per row.
+Rejected requests and unchanged writes are subsets. The initial watch
+can deliver the inventory without a separate LIST. Take each column's
+median across runs, computing per-run totals first.
+
+The controller suite uses the repository's loopback HTTP test approach.
+It runs the real controller-runtime manager, cache, watch handlers, queue
+and named readers against a local API fixture. There is no kubeconfig,
+Kubernetes control plane, admission, discovery traffic, API authentication,
+leader election, metrics server, registry traffic, diagnostics or running source operator.
+The server is outside the measured process. Each repetition staggers
+the three independent inventories by two and then twelve seconds. SQL
+runs serially. Other host activity can affect timing.
+
+The parent samples about every 10 ms, or 1 ms during the edit. The
+`settled_us` column includes at least 200 ms without a change in request
+and cache counters. Startup also checks a lower bound on watch work.
+This is a settling estimate. Delayed polls can still be queued. CPU
+includes measurement overhead. Compare request counts and cache rows
+before drawing conclusions from timing. The ordinary test checks counts
+without a clock, API server or database.
