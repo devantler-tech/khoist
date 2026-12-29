@@ -166,7 +166,11 @@ func TestCatalogCardWindow(t *testing.T) {
 	page.MustElement("#registry-status").
 		MustWait(`()=>this.textContent.includes("No products match")`)
 	page.MustElement("#kind-filter").MustSelect("OpenAPI")
-	page.MustElement(`.product-card[data-key="products/station-48"]`).MustWaitVisible()
+	page.MustElement(`.product-card[data-key="products/station-48"]`).MustWaitVisible().MustClick()
+	page.MustElement("#product-interfaces a").MustWaitVisible()
+	if page.MustHas(".copy-api") {
+		t.Fatal("the copy action appeared with discovery off")
+	}
 	tooLarge.Store(true)
 	page.MustElement("#refresh-products").MustClick()
 	page.MustElement("#product-count").MustWait(`()=>this.textContent==="Unavailable"`)

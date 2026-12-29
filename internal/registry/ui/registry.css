@@ -191,13 +191,13 @@ select {
   gap: 0.25rem 0.65rem;
 }
 
-#catalog-scope label {
-  grid-column: 1 / -1;
-}
-
 .filters label {
   font-size: 0.85rem;
   font-weight: 600;
+}
+
+#catalog-scope label {
+  grid-column: 1 / -1;
 }
 
 .status {

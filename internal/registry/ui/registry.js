@@ -161,7 +161,7 @@ function showDetails(product) {
       link.rel = "noopener noreferrer";
       link.dataset.kind = kind;
       item.append(link);
-      if (kind === "api") {
+      if (discoveryEnabled && kind === "api") {
         const copy = document.createElement("button");
         copy.type = "button";
         copy.className = "text-button copy-api";

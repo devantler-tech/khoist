@@ -13,16 +13,22 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
+// fillRegistryPage answers a list with 16 products, enough to be worth compressing.
+func fillRegistryPage(t *testing.T, out client.ObjectList) {
+	t.Helper()
+	list := discoveryProductList(t, out)
+	list.Items = make([]data.DataProduct, 16)
+	for i := range list.Items {
+		list.Items[i] = *registryProduct()
+	}
+}
+
 // With discovery off, a client that offers gzip gets the replies it always got.
 func TestRegistryStaysPlainWithoutDiscovery(t *testing.T) {
 	t.Parallel()
 	reader := discoveryReader{
 		list: func(_ context.Context, out client.ObjectList, _ ...client.ListOption) error {
-			list := discoveryProductList(t, out)
-			list.Items = make([]data.DataProduct, 16)
-			for i := range list.Items {
-				list.Items[i] = *registryProduct()
-			}
+			fillRegistryPage(t, out)
 			return nil
 		},
 	}
@@ -55,11 +61,7 @@ func TestRegistryTransferBudget(t *testing.T) {
 			if (&client.ListOptions{}).ApplyOptions(opts).Limit != 16 {
 				t.Fatal("unbounded page")
 			}
-			list := discoveryProductList(t, out)
-			list.Items = make([]data.DataProduct, 16)
-			for i := range list.Items {
-				list.Items[i] = *registryProduct()
-			}
+			fillRegistryPage(t, out)
 			return nil
 		},
 	}
