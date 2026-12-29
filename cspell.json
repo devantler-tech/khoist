@@ -150,6 +150,7 @@
     "gharial",
     "GOARCH",
     "goautoneg",
+    "GOBIN",
     "gocritic",
     "godbus",
     "godebug",
