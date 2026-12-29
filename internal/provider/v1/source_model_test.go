@@ -3,12 +3,12 @@ package v1
 import (
 	"context"
 	"math/rand/v2"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/devantler-tech/khoist/internal/testutils"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -20,16 +20,8 @@ import (
 // A failed read lasts one poll and must never hide a later state transition.
 func TestSourceRecoveryModel(t *testing.T) {
 	t.Parallel()
-	seed := uint64(918)
-	if value := os.Getenv("KHOIST_MODEL_SEED"); value != "" {
-		parsed, err := strconv.ParseUint(value, 10, 64)
-		if err != nil {
-			t.Fatal(err)
-		}
-		seed = parsed
-	}
 	const sequences = 10_000
-	t.Logf("KHOIST_MODEL_SEED=%d sequences=%d", seed, sequences)
+	seed := testutils.RecoveryModelSeed(t, sequences)
 	profiles := sourceProfiles()
 	actions := []string{
 		"denied",
