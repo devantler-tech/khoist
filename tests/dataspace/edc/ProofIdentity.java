@@ -9,6 +9,8 @@ import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpsConfigurator;
 import com.sun.net.httpserver.HttpsServer;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.net.InetSocketAddress;
@@ -16,6 +18,10 @@ import java.net.Proxy;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
@@ -24,11 +30,13 @@ import java.security.SecureRandom;
 import java.security.cert.Certificate;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
+import java.security.spec.X509EncodedKeySpec;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -39,6 +47,7 @@ import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
+import javax.net.ssl.X509TrustManager;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.Extension;
 import org.bouncycastle.asn1.x509.GeneralName;
@@ -58,7 +67,11 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 /** Disposable OAuth issuer and EDC identity adapter. Authorization belongs to the provider. */
 public final class ProofIdentity implements IdentityService, AutoCloseable {
-    private static final String LOOPBACK = "127.0.0.1";
+    private static final String PROVIDER = "provider";
+    private static final String CONSUMER = "consumer";
+    private static final Path BUNDLE = Path.of(System.getProperty("java.io.tmpdir"), "edc-consumer.bin");
+    private static final String BEARER = "Bearer ";
+    private static final List<String> FAULTS = List.of("signature", "issuer", "audience", "participant", "expiry");
     private static final String GRANT = "grant_type=client_credentials&resource=";
     private static final String FORM = "application/x-www-form-urlencoded";
     private static final String REJECTED = "Participant authentication failed";
@@ -69,67 +82,137 @@ public final class ProofIdentity implements IdentityService, AutoCloseable {
     private final Map<String, String> credentials = new ConcurrentHashMap<>();
     private final ThreadPoolExecutor workers = new ThreadPoolExecutor(
             2, 2, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(4));
-    private final String keyId = UUID.randomUUID().toString();
+    private final String keyId;
+    private final Properties bundle = new Properties();
+    private final X509TrustManager trustManager;
     private final KeyPair signing;
     private final KeyPair untrusted;
     private final SSLContext serverTls;
     private final SSLContext clientTls;
     private final HttpsServer server;
-    private final String issuer;
+    private final String issuer = "https://" + PROVIDER + ":18445";
+    private boolean published;
     private volatile boolean closed;
 
-    public ProofIdentity() {
+    public static URI providerBase() {
+        return URI.create("https://" + PROVIDER + ":18443/");
+    }
+
+    public static URI consumerBase() {
+        return URI.create("https://" + CONSUMER + ":18444/");
+    }
+
+    private static KeyStore tlsStore(String host, KeyPairGenerator generator, SecureRandom random) throws Exception {
+        var tlsKey = generator.generateKeyPair();
+        var subject = new X500Name("CN=" + host);
+        var now = Instant.now();
+        var cert = new JcaX509v3CertificateBuilder(subject, new BigInteger(128, random).add(BigInteger.ONE),
+                Date.from(now.minusSeconds(60)), Date.from(now.plusSeconds(1800)), subject, tlsKey.getPublic());
+        cert.addExtension(Extension.subjectAlternativeName, false,
+                new GeneralNames(new GeneralName(GeneralName.dNSName, host)));
+        var certificate = new JcaX509CertificateConverter().getCertificate(cert.build(
+                new JcaContentSignerBuilder("SHA256withRSA").build(tlsKey.getPrivate())));
+        var store = KeyStore.getInstance("PKCS12");
+        store.load(null, null);
+        store.setKeyEntry("server", tlsKey.getPrivate(), new char[0], new Certificate[] {certificate});
+        return store;
+    }
+
+    /** The provider owns the OAuth issuer. Its signing key stays here. */
+    public ProofIdentity(boolean provider) {
         HttpsServer pending = null;
         try {
             var random = new SecureRandom();
-            var generator = KeyPairGenerator.getInstance("RSA");
-            generator.initialize(2048, random);
-            signing = generator.generateKeyPair();
-            untrusted = generator.generateKeyPair();
-            var tlsKey = generator.generateKeyPair();
-            var subject = new X500Name("CN=Local EDC proof");
-            var now = Instant.now();
-            var cert = new JcaX509v3CertificateBuilder(subject, new BigInteger(128, random).add(BigInteger.ONE),
-                    Date.from(now.minusSeconds(60)), Date.from(now.plusSeconds(1800)), subject, tlsKey.getPublic());
-            cert.addExtension(Extension.subjectAlternativeName, false,
-                    new GeneralNames(new GeneralName(GeneralName.iPAddress, LOOPBACK)));
-            var certificate = new JcaX509CertificateConverter().getCertificate(cert.build(
-                    new JcaContentSignerBuilder("SHA256withRSA").build(tlsKey.getPrivate())));
-            var store = KeyStore.getInstance("PKCS12");
-            store.load(null, null);
-            store.setKeyEntry("server", tlsKey.getPrivate(), new char[0], new Certificate[] {certificate});
+            KeyStore store;
+            if (provider) {
+                var generator = KeyPairGenerator.getInstance("RSA");
+                generator.initialize(2048, random);
+                signing = generator.generateKeyPair();
+                untrusted = generator.generateKeyPair();
+                keyId = UUID.randomUUID().toString();
+                store = tlsStore(PROVIDER, generator, random);
+                var peer = tlsStore(CONSUMER, generator, random);
+                store.setCertificateEntry("peer", peer.getCertificate("server"));
+                peer.setCertificateEntry("peer", store.getCertificate("server"));
+                try (var encoded = new ByteArrayOutputStream()) {
+                    peer.store(encoded, new char[0]);
+                    bundle.setProperty("tls", Base64.getEncoder().encodeToString(encoded.toByteArray()));
+                }
+                bundle.setProperty("public", Base64.getEncoder().encodeToString(signing.getPublic().getEncoded()));
+                bundle.setProperty("kid", keyId);
+                for (String id : CLIENTS.keySet()) {
+                    var secret = new byte[32];
+                    random.nextBytes(secret);
+                    var pair = id + ":" + Base64.getUrlEncoder().withoutPadding().encodeToString(secret);
+                    credentials.put(id, "Basic " + Base64.getEncoder().encodeToString(pair.getBytes(US_ASCII)));
+                    if (!"provider".equals(id)) {
+                        bundle.setProperty(id, credentials.get(id));
+                    }
+                }
+            } else {
+                byte[] input = System.in.readNBytes(65537);
+                require(input.length <= 65536);
+                bundle.load(new ByteArrayInputStream(input));
+                var decoder = Base64.getDecoder();
+                var key = new X509EncodedKeySpec(decoder.decode(bundle.getProperty("public")));
+                signing = new KeyPair(KeyFactory.getInstance("RSA").generatePublic(key), null);
+                untrusted = null;
+                keyId = bundle.getProperty("kid");
+                store = KeyStore.getInstance("PKCS12");
+                store.load(new ByteArrayInputStream(decoder.decode(bundle.getProperty("tls"))), new char[0]);
+                credentials.put("consumer", bundle.getProperty("consumer"));
+                credentials.put("other", bundle.getProperty("other"));
+            }
             var keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
             keys.init(store, new char[0]);
             serverTls = SSLContext.getInstance("TLSv1.3");
             serverTls.init(keys.getKeyManagers(), null, random);
-            var anchors = KeyStore.getInstance("PKCS12");
-            anchors.load(null, null);
-            anchors.setCertificateEntry("server", certificate);
             var trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-            trust.init(anchors);
+            trust.init(store);
+            trustManager = (X509TrustManager) trust.getTrustManagers()[0];
             clientTls = SSLContext.getInstance("TLSv1.3");
             clientTls.init(null, trust.getTrustManagers(), random);
 
-            for (var id : CLIENTS.keySet()) {
-                var secret = new byte[32];
-                random.nextBytes(secret);
-                var pair = id + ":" + Base64.getUrlEncoder().withoutPadding().encodeToString(secret);
-                credentials.put(id, "Basic " + Base64.getEncoder().encodeToString(pair.getBytes(US_ASCII)));
+            if (provider) {
+                pending = HttpsServer.create(new InetSocketAddress(PROVIDER, 18445), 4);
+                pending.setHttpsConfigurator(new HttpsConfigurator(serverTls));
+                pending.setExecutor(workers);
+                pending.createContext("/token", this::grant);
+                pending.start();
             }
-            pending = HttpsServer.create(new InetSocketAddress(LOOPBACK, 0), 4);
             server = pending;
-            issuer = "https://" + LOOPBACK + ":" + server.getAddress().getPort();
-            server.setHttpsConfigurator(new HttpsConfigurator(serverTls));
-            server.setExecutor(workers);
-            server.createContext("/token", this::grant);
-            server.start();
         } catch (Exception failure) {
             if (pending != null) {
                 pending.stop(0);
             }
             workers.shutdownNow();
-            throw new IllegalStateException("Could not start disposable OAuth issuer");
+            throw new IllegalStateException("Could not start disposable identity adapter");
         }
+    }
+
+    /** Publish the consumer's bootstrap material only after the provider's DSP endpoint is ready. */
+    public synchronized void publish() throws IOException {
+        require(!closed && server != null && !published && Files.notExists(BUNDLE));
+        for (String audience : List.of("urn:example:catalog", "urn:example:provider", "urn:example:data")) {
+            for (String reason : FAULTS) {
+                bundle.setProperty(audience + "/" + reason, issue("consumer", audience, reason));
+            }
+        }
+        var pending = Files.createTempFile("consumer", ".tmp");
+        try {
+            try (var stream = Files.newOutputStream(pending)) {
+                bundle.store(stream, null);
+            }
+            Files.move(pending, BUNDLE, StandardCopyOption.ATOMIC_MOVE);
+            published = true;
+            bundle.clear();
+        } finally {
+            Files.deleteIfExists(pending);
+        }
+    }
+
+    public X509TrustManager trustManager() {
+        return trustManager;
     }
 
     public SSLContext serverContext() {
@@ -201,6 +284,7 @@ public final class ProofIdentity implements IdentityService, AutoCloseable {
         require(!closed && resource(audience));
         var client = CLIENTS.entrySet().stream().filter(e -> e.getValue().equals(issuerParticipant))
                 .findFirst().orElseThrow(() -> new SecurityException(REJECTED)).getKey();
+        require((server != null) == "provider".equals(client));
         HttpsURLConnection connection = null;
         try {
             connection = (HttpsURLConnection) URI.create(issuer + "/token").toURL().openConnection(Proxy.NO_PROXY);
@@ -239,8 +323,17 @@ public final class ProofIdentity implements IdentityService, AutoCloseable {
     /** Local denial controls. Each token differs in one trust or binding requirement. */
     public String invalidToken(String reason, String audience) {
         require(!closed && resource(audience));
-        require(reason != null && Set.of("signature", "issuer", "audience", "participant", "expiry").contains(reason));
-        return issue("consumer", audience, reason);
+        require(reason != null && FAULTS.contains(reason));
+        String jwt = bundle.getProperty(audience + "/" + reason);
+        require(jwt != null);
+        // Slow setup must not turn a different negative case into a second expiry test.
+        try {
+            var expires = SignedJWT.parse(jwt).getJWTClaimsSet().getExpirationTime().toInstant();
+            require("expiry".equals(reason) ? expires.isBefore(Instant.now()) : expires.isAfter(Instant.now().plusSeconds(5)));
+        } catch (java.text.ParseException invalid) {
+            throw new SecurityException(REJECTED);
+        }
+        return jwt;
     }
 
     private String issue(String client, String audience, String fault) {
@@ -295,7 +388,7 @@ public final class ProofIdentity implements IdentityService, AutoCloseable {
         try {
             require(parameters.getHeaders().isEmpty() && parameters.getClaims().keySet().equals(Set.of("aud")));
             var jwt = token(participantContextId, parameters.getStringClaim("aud"));
-            return Result.success(TokenRepresentation.Builder.newInstance().token(jwt).expiresIn(LIFETIME).build());
+            return Result.success(TokenRepresentation.Builder.newInstance().token(BEARER + jwt).expiresIn(LIFETIME).build());
         } catch (RuntimeException rejected) {
             return Result.failure(REJECTED);
         }
@@ -305,7 +398,9 @@ public final class ProofIdentity implements IdentityService, AutoCloseable {
     public Result<ClaimToken> verifyJwtToken(String participantContextId, TokenRepresentation token,
                                             VerificationContext context) {
         try {
-            return Result.success(authenticate(token.getToken(), participantContextId));
+            String value = token.getToken();
+            require(value.startsWith(BEARER));
+            return Result.success(authenticate(value.substring(BEARER.length()), participantContextId));
         } catch (RuntimeException rejected) {
             return Result.failure(REJECTED);
         }
@@ -317,13 +412,23 @@ public final class ProofIdentity implements IdentityService, AutoCloseable {
             return;
         }
         closed = true;
-        server.stop(0);
+        if (server != null) {
+            server.stop(0);
+        }
+        bundle.clear();
         workers.shutdownNow();
         credentials.clear();
         try {
             workers.awaitTermination(2, TimeUnit.SECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
+        }
+        if (published) {
+            try {
+                Files.deleteIfExists(BUNDLE);
+            } catch (IOException failure) {
+                throw new IllegalStateException("Could not remove consumer bootstrap material");
+            }
         }
     }
 }

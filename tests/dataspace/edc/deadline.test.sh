@@ -8,7 +8,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 mkdir "$scratch/classes" "$scratch/bin" "$scratch/release"
 printf '%s' 'compiled fixture class' >"$scratch/classes/EdcImport.class"
-for class in EdcProof Negotiation Transfer ProofIdentity; do
+for class in EdcProof Peer DspHttp ProofIdentity; do
 	printf '%s' "$class" >"$scratch/classes/$class.class"
 done
 bounded bash "$fixture/artifacts.sh" classes "$scratch/classes" >"$scratch/classes.sha256"

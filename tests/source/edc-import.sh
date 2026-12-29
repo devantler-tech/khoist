@@ -77,7 +77,7 @@ bounded docker run --platform linux/amd64 --pull never --rm --name "$container" 
 	--mount "type=bind,src=$edc_work/libraries,dst=/libraries,readonly" \
 	--mount "type=bind,src=$edc_work/classes,dst=/classes" --entrypoint javac "$toolchain" \
 	--release 17 -Xlint:all -Werror -J-Xmx256m -J-XX:ActiveProcessorCount=1 -J-XX:-UsePerfData \
-	-cp '/libraries/*' -d /classes /fixture/{EdcImport,EdcProof,Negotiation,ProofIdentity,Transfer}.java
+	-cp '/libraries/*' -d /classes /fixture/{EdcImport,EdcProof,Peer,DspHttp,ProofIdentity}.java
 bounded bash "$edc_fixture/artifacts.sh" classes "$edc_work/classes" >"$edc_work/classes.sha256"
 
 bounded docker run --platform linux/amd64 --rm --name "$container" --network none --read-only \
@@ -88,35 +88,15 @@ bounded docker run --platform linux/amd64 --rm --name "$container" --network non
 chmod 644 "$edc_work/export.json"
 jq -e '.dataset[0]["@id"]=="urn:example:edc-harbour"' "$edc_work/export.json" >/dev/null
 
-# All peer traffic stays on loopback in a single disposable network namespace.
-run_edc() {
-	bounded docker run --platform linux/amd64 --pull never --rm --name "$container" --network none \
-		--read-only --user 65532:65532 --cap-drop ALL --security-opt no-new-privileges:true \
-		--memory 512m --cpus 1 --pids-limit 64 --tmpfs /tmp:rw,noexec,nosuid,size=16m \
-		--mount "type=bind,src=$edc_work,dst=/input,readonly" \
-		--mount "type=bind,src=$edc_work/libraries,dst=/libraries,readonly" \
-		--mount "type=bind,src=$edc_work/classes,dst=/classes,readonly" \
-		--mount "type=bind,src=$repo_root/internal/dataspace/testdata/dsp-2025-1-err2,dst=/contexts,readonly" \
-		--entrypoint java "$toolchain" -Xmx256m -XX:ActiveProcessorCount=1 -XX:-UsePerfData \
-		-XX:TieredStopAtLevel=1 -Dsun.net.httpserver.maxReqTime=5 -Dsun.net.httpserver.maxRspTime=5 \
-		-Dhttp.keepAlive=false -Djdk.httpserver.maxConnections=8 -Dsun.net.httpserver.maxReqHeaders=16 -Dsun.net.httpserver.maxReqHeaderSize=8192 \
-		-cp '/classes:/libraries/*' "$@"
-}
-import_edc() {
-	run_edc EdcImport "/input/${1##*/}" /contexts "/input/${2##*/}"
-}
-import_edc "$edc_work/export.json" "$edc_work/expected.json" >"$edc_work/receipt.json"
-[[ $(jq -er '.inputSha256' "$edc_work/receipt.json") == $(sha256sum "$edc_work/export.json" | cut -d ' ' -f 1) ]]
-jq -e '.compatibility=="incompatible" and .losses==["typed-distribution-id"] and
-  (.datasets|length)==2 and (.expandedDistributionIds|length)==3' "$edc_work/receipt.json" >/dev/null
-# shellcheck source=tests/dataspace/edc/controls.sh
-source "$edc_fixture/controls.sh"
-
-# Use the full catalog, including the two unsupported Harbour outputs.
+# Check the complete export in an offline importer before starting either participant.
+# shellcheck source=tests/dataspace/edc/imports.sh
+source "$edc_fixture/imports.sh"
+edc_import_controls
 input_digest=$(jq -er '.inputSha256' "$edc_work/receipt.json")
-run_edc EdcProof /input/export.json /contexts /input/expected.json /input/buoy.txt "$input_digest" \
-	>"$edc_work/transfer.json"
-bounded jq -se --arg digest "$input_digest" -f "$edc_fixture/transfer.jq" "$edc_work/transfer.json" >/dev/null
+# shellcheck source=tests/dataspace/edc/peers.sh
+source "$edc_fixture/peers.sh"
+edc_peers wire
+bounded bash "$edc_fixture/verify-wire.sh" "$edc_work" "$edc_fixture" "$repo_root"
 
 # Recheck complete artifact evidence before emitting the one bounded public receipt.
 bounded bash "$edc_fixture/artifacts.sh" libraries "$edc_work/libraries" "$edc_fixture/dependencies.sha256"

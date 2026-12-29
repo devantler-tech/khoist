@@ -32,33 +32,67 @@ must fail the oracle. Neither #389 nor #126 is satisfied by this checkpoint alon
 one-output Buoy dataset. Harbour stays in the catalog. Its two outputs cannot
 be told apart in the typed model.
 
-The provider and consumer run in one offline JVM with separate EDC participant
-contexts, stores and protocol services. They use their own loopback HTTPS
-endpoints for OAuth, catalog access, the initial request and the pull.
-The consumer checks the response against the import digest and the same oracle.
-It selects `urn:example:buoy-offer` and sends that ID unchanged. The provider
-maps it to `buoy-v2`, asset `urn:example:edc-buoy`, and the two approved policies.
-Its EDC policy engine enforces the single `use` permission for the registered
-consumer. The test rejects a different version, rule, service or format.
+Two JVMs run in separate containers on one internal Docker network. Each has
+its own EDC stores, processors and HTTPS listener. The consumer has no mount
+for the export or the reference file. It knows their expected digests.
+The only bootstrap input is disposable trust and client material sent from
+provider tmpfs to consumer stdin. OAuth client credentials and the file pull
+use separate HTTPS endpoints.
 
-EDC serializes the initial request and acknowledgment. Later messages go directly
-between the EDC protocol services with a signed token for each recipient.
-The test drives the EDC processors one step at a time. It checks both agreements
-and both transfer processes. The fixture maps only the Buoy format to
-`HttpData-PULL`. After the consumer reads the address from its vault, it downloads
-`buoy.txt` and checks its SHA-256. Both peers must reach `COMPLETED`.
+`DspHttp.java` installs the released EDC DSP 2025-1 controllers, dispatchers
+and transformers on Jersey. The fixture drives the local EDC processors one
+step at a time. Each arrow below is an HTTPS request to the other container.
+The two acknowledgments also carry process IDs.
 
-The issuer creates disposable keys and client credentials. Each endpoint rejects
-missing tokens, bad signatures, wrong issuers, audiences or client bindings,
-expired tokens and a valid but unauthorized client. The provider also rejects
-an unmapped offer. The file stays unavailable before the transfer, under a
-different agreement and after completion. A failed request or a timeout cannot
-pass as an access denial.
+| Sender | Message | Receiver |
+| --- | --- | --- |
+| Consumer | Catalog request | Provider returns the export |
+| Consumer | Contract request | Provider acknowledges the negotiation |
+| Provider | Agreement | Consumer |
+| Consumer | Verification | Provider |
+| Provider | Finalization | Consumer |
+| Consumer | Transfer request | Provider acknowledges the transfer |
+| Provider | Start with the file address | Consumer |
+| Consumer | Completion after checking the file | Provider |
 
-The receipt includes the resolved offer and policies, content digest, final
-states and denied requests. The process exits before publication. The shared
-deadline, container limits and cleanup apply throughout. This proof covers the
-local adapter. DSP wire conformance, provider approval and adoption remain open.
+EDC drops all three distribution IDs when it serializes the imported catalog.
+It omits the inline service URLs, adds an EDC context and shortens three ODRL
+IRIs. The top-level service stays intact. The adapter returns the original
+bytes after the EDC catalog endpoint accepts the request and produces a
+successful response. The consumer checks the bytes and the import oracle.
+The typed identity loss needs a change upstream in EDC.
+
+The consumer sends `urn:example:buoy-offer` unchanged. The request needs a
+policy target. The adapter adds `urn:example:edc-buoy` to a copy of the offer.
+The provider resolves the alias to `buoy-v2` and checks both approved policies.
+Its EDC policy engine enforces the single `use` permission. The request keeps
+the exported format IRI. Only the local flow controller maps it to
+`HttpData-PULL`. The consumer reads the address from its vault and checks
+the length and SHA-256 of `buoy.txt`.
+
+Both participants must finish the same agreement in `FINALIZED` and the
+transfer in `COMPLETED`. The receipt includes both outcomes, the offer binding,
+the content digest, denied requests and the [schema checks](schemas/README.md).
+The checker reads the eleven successful JSON bodies before any reformatting.
+It rejects each body again with its required context removed. It records
+body hashes only. Error schemas, counteroffers, termination, suspension,
+identity federation and a production data plane remain outside this test.
+
+## Denials
+
+The catalog, initial negotiation and file endpoints each reject a missing
+token, a bad signature, a wrong issuer, audience or participant, an expired
+token and a valid unauthorized participant. The provider also rejects an
+unmapped offer and reads before transfer, under a different agreement and
+after completion.
+
+Four more controls bring the total to 29. The inbound size limit rejects an
+oversized catalog request with 413. The one-shot adapter rejects a byte-for-byte
+replay of the initial request with 409. EDC rejects early verification and
+verification by a different registered participant with 400. The provider
+checks both native failures and the unchanged negotiation state.
+Every control requires its expected HTTP response. A timeout, process failure
+or missing receipt fails the run.
 
 ## Execution and provenance
 
@@ -71,13 +105,13 @@ The consumer reads the exact export bytes and records their SHA-256.
 
 The runner uses one immutable official Maven 3.10.0 / Temurin 17 linux/amd64
 toolchain for separate, nonroot and resource-bounded container phases.
-Only dependency resolution has network access; it uses public Maven Central,
+Only dependency resolution needs an external network; it uses public Maven Central,
 strict checksum checking and a fresh repository without host Maven settings.
 When Maven Central refuses the download or takes longer than 90 seconds, it starts
 again from Google's public copy (`settings-fallback.xml`).
 Before Maven uses any downloaded file, its own plugins included, it compares the file
 with `downloads/checksums.sha256`. A changed or unlisted file stops the download.
-The complete set and bytes of 92 runtime JARs must match `dependencies.sha256`.
+The complete set and bytes of 126 JARs, including three schema archives, must match `dependencies.sha256`.
 Compilation then runs without networking, with the locked JARs read-only and
 only its output directory writable. The importer runs offline with both JARs
 and compiled classes read-only. No custom image or scanner exception is needed,
@@ -111,7 +145,7 @@ go run ./tests/dataspace/producer > /tmp/edc-controller-catalog.json
 bash tests/source/edc-import.sh /tmp/edc-controller-catalog.json
 ```
 
-The standalone runner requires Docker, Cosign, Helm, yq, jq, timeout and the
+The standalone runner requires Go, Docker, Cosign, Helm, yq, jq, timeout and the
 release verifier's normal prerequisites. The local generator uses the real
 DCAT handler with an **in-memory Kubernetes reader**. That local path proves
 the supplied fixture's producer/export/import behavior, not a live controller

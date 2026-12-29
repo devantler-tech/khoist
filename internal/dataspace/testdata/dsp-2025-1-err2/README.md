@@ -26,3 +26,12 @@ Contexts:
 Hashes are SHA-256. The test loader allows only these pinned resources; it
 rejects all unregistered loads. Upgrade fixtures and compatibility claims
 together after checking new normative requirements; do not edit the schemas.
+
+## Transfer completion
+
+The [completion schema](transfer-completion-message-schema.json) comes from
+[DataspaceProtocol at tag `2025-1-err2`](https://github.com/eclipse-dataspace-protocol-base/DataspaceProtocol/blob/d7d810b276f5f5710ff7a53bff630e2845cc0105/artifacts/src/main/resources/transfer/transfer-completion-message-schema.json).
+Its commit is `d7d810b276f5f5710ff7a53bff630e2845cc0105`.
+The original bytes end at the closing brace. SHA-256 is
+`c32976f0c329c07ba7b9ab97234c6966480f2ae53d33d74ed1d706abd3c14d6d`.
+The same [Apache 2.0 license](LICENSE) applies.

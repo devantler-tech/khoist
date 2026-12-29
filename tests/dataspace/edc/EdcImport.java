@@ -36,7 +36,7 @@ import org.eclipse.edc.protocol.dsp.catalog.transform.to.JsonObjectToDatasetTran
 import org.eclipse.edc.protocol.dsp.catalog.transform.to.JsonObjectToDistributionTransformer;
 import org.eclipse.edc.protocol.dsp.spi.type.Dsp2025Constants;
 import org.eclipse.edc.spi.constants.CoreConstants;
-import org.eclipse.edc.spi.monitor.ConsoleMonitor;
+import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.transform.TypeTransformerRegistryImpl;
 import org.eclipse.edc.transform.transformer.edc.to.JsonValueToGenericTypeTransformer;
 
@@ -99,7 +99,7 @@ public final class EdcImport {
             Path odrlContext = pinnedContext(contextDir, "odrl-profile.jsonld",
                     "65b96c89a93830c6d8c1b7bba93f4ce64411fe9bb942b445a6d27862511bbb9d");
 
-            var monitor = new ConsoleMonitor();
+            var monitor = new Monitor() {};
             var jsonLd = new TitaniumJsonLd(monitor, JsonLdConfiguration.Builder.newInstance()
                     .httpEnabled(false).httpsEnabled(false).build());
             jsonLd.registerCachedDocument(CONTEXT, dspContext.toUri());

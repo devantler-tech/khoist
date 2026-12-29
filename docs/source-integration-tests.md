@@ -52,8 +52,9 @@ actual enabled controller catalog through its explicit disposable context, and
 feeds a signed-release export into the independent offline EDC 1.0.0 importer.
 The bounded runner separates networked dependency resolution, offline compilation
 and offline import using one immutable official toolchain. The oracle checks
-the loss of typed distribution identity. Two EDC participants negotiate the Buoy
-offer, verify a reference transfer and check access denials. See the
+the loss of typed distribution identity. Two EDC containers on an internal network
+negotiate Buoy, pull a reference file and check access denials. The runner
+validates the DSP 2025-1 JSON bodies against pinned schemas. See the
 [consumer fixture](../tests/dataspace/edc/README.md) for what the receipt proves.
 
 The harness does not use KSail's `--ttl`: that mode keeps the create command in the

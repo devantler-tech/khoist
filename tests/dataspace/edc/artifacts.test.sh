@@ -75,7 +75,7 @@ exit 1
 EOF
 
 printf '%s' 'compiled fixture class' >"$scratch/classes/EdcImport.class"
-for class in EdcProof Negotiation Transfer ProofIdentity; do
+for class in EdcProof Peer DspHttp ProofIdentity; do
 	printf '%s' "$class" >"$scratch/classes/$class.class"
 done
 edc_class_manifest "$scratch/classes" >"$scratch/manifest"
@@ -84,9 +84,9 @@ edc_class_manifest "$scratch/classes" >"$scratch/manifest"
 printf '%s' 'nested fixture class' >"$scratch/classes/EdcImport\$Dataset.class"
 edc_class_manifest "$scratch/classes" >"$scratch/manifest"
 [[ $(wc -l <"$scratch/manifest") -eq 6 ]]
-mv "$scratch/classes/Negotiation.class" "$scratch/Negotiation.class"
+mv "$scratch/classes/Peer.class" "$scratch/Peer.class"
 rejected edc_class_manifest "$scratch/classes"
-mv "$scratch/Negotiation.class" "$scratch/classes/Negotiation.class"
+mv "$scratch/Peer.class" "$scratch/classes/Peer.class"
 printf '%s' 'unrelated class' >"$scratch/classes/Other.class"
 rejected edc_class_manifest "$scratch/classes"
 rm "$scratch/classes/Other.class"

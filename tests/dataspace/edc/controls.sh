@@ -8,10 +8,10 @@ reject_import() {
 	local label=$1 result=0
 	import_edc "$edc_work/changed.json" "$edc_work/expected.json" \
 		>"$edc_work/rejected.json" 2>"$edc_work/rejected.log" || result=$?
-	[[ $result == 1 && ! -s "$edc_work/rejected.json" ]] || {
+	if ((result != 1)) || [[ -s $edc_work/rejected.json ]] || ! grep -q '^EDC import rejected (' "$edc_work/rejected.log"; then
 		echo "EDC control did not reject without a receipt: $label (exit $result)" >&2
 		return 1
-	}
+	fi
 }
 
 # Semantic corruption must differ from the independent oracle even when EDC accepts the document.

@@ -144,9 +144,10 @@ JSON-LD and DSP/ODRL transformers. An independent oracle compares identities,
 policies, metadata, formats and service links. Its receipt explicitly records
 `typed-distribution-id` loss: EDC's typed distribution model cannot retain output
 identities, even though expanded JSON-LD retains them. This checkpoint measures
-that incompatibility. Separate EDC participants then negotiate the unchanged
-Buoy offer and pull a reference file over loopback HTTPS. The proof checks
-unauthorized requests and leaves Harbour unsupported. See the
+that incompatibility. Two isolated EDC containers negotiate the Buoy offer
+over DSP 2025-1 HTTPS. They verify a reference transfer and 29 denials.
+The runner checks all eleven successful JSON bodies against pinned schemas.
+Harbour still lacks typed output identity. See the
 [independent consumer fixture](../tests/dataspace/edc/README.md).
 
 [ADR 0009](adr/0009-offline-dsp-catalog-export.md) records the design.

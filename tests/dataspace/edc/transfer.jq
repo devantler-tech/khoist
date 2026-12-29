@@ -2,7 +2,8 @@
 def denials:
   [("/catalog", "/negotiations", "/data") as $path |
    $path + "/" + ("missing", "signature", "issuer", "audience", "participant", "expiry", "unauthorized")]
-  + ["/negotiations/unmapped-offer", "/data/before-transfer", "/data/wrong-agreement", "/data/after-completion"];
+  + ["/negotiations/unmapped-offer", "/data/before-transfer", "/data/wrong-agreement", "/data/after-completion",
+     "/catalog/oversized", "/negotiations/replay", "/negotiations/out-of-order", "/negotiations/wrong-participant"];
 
 length == 1 and (.[0] |
   .inputSha256 == $digest and

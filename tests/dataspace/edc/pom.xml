@@ -9,6 +9,7 @@
   <description>Independent Eclipse EDC import and reference transfer acceptance.</description>
   <properties>
     <edc.version>1.0.0</edc.version>
+    <dsp.tck.version>1.0.3</dsp.tck.version>
     <jackson.version>3.3.1</jackson.version>
     <jackson2.version>2.21.7</jackson2.version>
     <opentelemetry.version>1.68.0</opentelemetry.version>
@@ -109,6 +110,68 @@
       <groupId>com.nimbusds</groupId>
       <artifactId>nimbus-jose-jwt</artifactId>
       <version>10.11.1</version>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.edc</groupId>
+      <artifactId>runtime-core</artifactId>
+      <version>${edc.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.edc</groupId>
+      <artifactId>boot</artifactId>
+      <version>${edc.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.edc</groupId>
+      <artifactId>dsp-2025</artifactId>
+      <version>${edc.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.glassfish.jersey.containers</groupId>
+      <artifactId>jersey-container-jdk-http</artifactId>
+      <version>4.0.0</version>
+    </dependency>
+    <dependency>
+      <groupId>org.glassfish.jersey.inject</groupId>
+      <artifactId>jersey-hk2</artifactId>
+      <version>4.0.0</version>
+    </dependency>
+    <!-- DSP schemas only. Do not resolve the TCK implementation graph. -->
+    <dependency>
+      <groupId>org.eclipse.dataspacetck.dsp</groupId>
+      <artifactId>dsp-catalog</artifactId>
+      <version>${dsp.tck.version}</version>
+      <scope>runtime</scope>
+      <exclusions>
+        <exclusion>
+          <groupId>*</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.dataspacetck.dsp</groupId>
+      <artifactId>dsp-contract-negotiation</artifactId>
+      <version>${dsp.tck.version}</version>
+      <scope>runtime</scope>
+      <exclusions>
+        <exclusion>
+          <groupId>*</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.dataspacetck.dsp</groupId>
+      <artifactId>dsp-transfer-process</artifactId>
+      <version>${dsp.tck.version}</version>
+      <scope>runtime</scope>
+      <exclusions>
+        <exclusion>
+          <groupId>*</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
   </dependencies>
 </project>
