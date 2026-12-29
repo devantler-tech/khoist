@@ -26,17 +26,17 @@ helm show values oci://ghcr.io/devantler-tech/charts/khoist \
 These `enabled` switches default to `false`. Enable only the capabilities you have configured
 and evaluated:
 
-| Helm value                   | Capability                                                                                    |
-|------------------------------|-----------------------------------------------------------------------------------------------|
-| `provisionedSources.enabled` | Externally owned source observation                                                           |
-| `engineProviders.enabled`    | Supported engine/provider dispatch; also needs source observation                             |
-| `connectorReadiness.enabled` | Independent connector Deployment observation                                                  |
-| `contractReadiness.enabled`  | Explicitly bound independent contract probes                                                  |
-| `composition.enabled`        | Declared contract compatibility and lineage                                                   |
+| Helm value                     | Capability                                                                                                               |
+|--------------------------------|--------------------------------------------------------------------------------------------------------------------------|
+| `provisionedSources.enabled`   | Externally owned source observation                                                                                      |
+| `engineProviders.enabled`      | Supported engine/provider dispatch; also needs source observation                                                        |
+| `connectorReadiness.enabled`   | Independent connector Deployment observation                                                                             |
+| `contractReadiness.enabled`    | Explicitly bound independent contract probes                                                                             |
+| `composition.enabled`          | Declared contract compatibility and lineage                                                                              |
 | `readinessDiagnostics.enabled` | [Readiness events and metrics](/troubleshooting/#a-product-is-missing-or-not-ready). Grant namespace event access first. |
-| `registryDiscovery.enabled`  | Versioned descriptor discovery                                                                |
-| `registryLineage.enabled`    | Dependency traces; also needs discovery and the controller's declared-compatibility evaluator |
-| `dcatCatalog.enabled`        | Explicitly identified DCAT publication                                                        |
+| `registryDiscovery.enabled`    | Versioned descriptor discovery                                                                                           |
+| `registryLineage.enabled`      | Dependency traces; also needs discovery and the controller's declared-compatibility evaluator                            |
+| `dcatCatalog.enabled`          | Explicitly identified DCAT publication                                                                                   |
 
 `dcatCatalog.id` defaults to an empty string. When enabling the catalogue, supply a
 stable HTTPS URL or URN that identifies it.
