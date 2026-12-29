@@ -1,6 +1,15 @@
 apiVersion: v2
 name: khoist
 description: Controller, registry, and example for portable composable data products
+home: https://khoist.devantler.tech/
+sources:
+  - https://github.com/devantler-tech/khoist
+keywords:
+  - data-products
+  - data-catalog
+  - kubernetes
+annotations:
+  artifacthub.io/license: Apache-2.0
 type: application
 version: 0.1.0
 appVersion: 0.1.0
