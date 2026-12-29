@@ -155,7 +155,12 @@ func TestPublisherRejectsInvalidOptions(t *testing.T) {
 		{"invalid port", []string{"--http-behind-gateway", "--listen-address=127.0.0.1:70000"}, "", "listener"},
 		{"ephemeral port", []string{"--http-behind-gateway", "--listen-address=127.0.0.1:0"}, "", "listener"},
 		{"mixed TLS", []string{"--http-behind-gateway", "--listen-address=127.0.0.1:8080", "--tls-cert=cert.pem"}, "", "TLS material"},
-		{"positional", []string{"--http-behind-gateway", "--listen-address=127.0.0.1:8080", "extra"}, "", "options"},
+		{
+			"positional",
+			[]string{"--http-behind-gateway", "--listen-address=127.0.0.1:8080", "extra", "another"},
+			"",
+			`unexpected positional argument \"extra\". Use --listen-address`,
+		},
 		{"bad opt-in", []string{"--http-behind-gateway", "--listen-address=127.0.0.1:8080"}, "invalid", "PUBLISHER_PREFLIGHT_ENABLED"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
