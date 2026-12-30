@@ -17,7 +17,8 @@ product for people and for tools.
 </picture>
 
 *The registry showing the three products in [`composition.yaml`](docs/examples/composition.yaml),
-with the optional dependency checks switched on.*
+with the optional dependency checks switched on. The
+[consumer guide](https://khoist.devantler.tech/guides/consume-a-product/) shows how to find and query an output.*
 
 KHoist handles descriptions only. Your data and credentials stay with the team that owns the product.
 
