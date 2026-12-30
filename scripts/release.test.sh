@@ -28,6 +28,17 @@ yq -e '.jobs.release.permissions | (((.issues // "none") == "none") and ((."pull
 yq -e '.jobs.release.permissions | ((.contents == "write") and (."id-token" == "write"))' "$release_workflow" >/dev/null ||
 	fail 'release must retain contents and identity permissions for publication'
 
+# A published release is immutable, so release.yaml creates a draft and cd.yaml attaches the tested
+# quickstart bundle before it publishes. One half without the other leaves every release unfinished.
+yq -p json -o yaml -e '[.plugins[] | select(tag == "!!seq" and .[0] == "@semantic-release/github") | .[1].draftRelease] | (length == 1 and .[0] == true)' "$repo_root/.releaserc" >/dev/null ||
+	fail 'release must create a draft, so that the quickstart bundle can be attached'
+yq -e '.jobs."publish-release" | ((.needs == "quickstart-bundle") and (.permissions | (length == 1 and .contents == "write")))' "$workflow" >/dev/null ||
+	fail 'CD must publish the draft release after the quickstart bundle, with contents access only'
+yq -e '[.jobs."publish-release".steps[] | select(.run != null) | .run | select(test("gh release upload") and test("draft=false"))] | length == 1' "$workflow" >/dev/null ||
+	fail 'CD must attach the bundle and publish the draft in one step'
+yq -e '.jobs."quickstart-bundle".permissions | (length == 1 and .contents == "read")' "$workflow" >/dev/null ||
+	fail 'CD must build the quickstart bundle without write access'
+
 # Releases are signed as this repository's own cd.yaml on the release tag
 # (devantler-tech/monorepo ADR 0017): the publish action must run directly in
 # this job, never inside a reusable workflow whose identity the signature would name.

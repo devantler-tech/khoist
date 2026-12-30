@@ -133,6 +133,11 @@ Use the `arm64` bundle on Linux arm64. The preview downloads the same pinned Kub
 as the guide and runs the same local publication and query. It does not need Go. Press Enter at
 the station prompt to stop the processes and remove their temporary files.
 
+Each release carries the same two bundles, with a checksum for each. A published release can't be
+changed, so `release.yaml` creates a draft, and `cd.yaml` builds, tries and attaches the bundles
+before it publishes. If a release stays a draft, run the failed jobs of its **Publish application**
+run again.
+
 ### Rules that keep changes reviewable
 
 - Write a failing test first for a change in behavior, then the smallest change that passes it.
