@@ -33,6 +33,58 @@ jobs:
         working-directory: khoist
         run: bash scripts/quickstart.test.sh
 
+  prebuilt-quickstart:
+    name: Publish and query Harbour without Go (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *setup-go
+      - name: Build the tested quickstart bundle
+        working-directory: khoist
+        run: |
+          bash scripts/quickstart-prebuilt.test.sh
+          bash scripts/package-quickstart.sh "$RUNNER_TEMP/khoist-quickstart-artifacts"
+      - name: Run the verified archive without a Go toolchain
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          trap 'rm -r -- "$work"' EXIT
+          mkdir "$work/no-go"
+          cat >"$work/no-go/go" <<'EOF'
+          #!/usr/bin/env bash
+          echo 'The prebuilt quickstart must not invoke Go.' >&2
+          exit 1
+          EOF
+          chmod +x "$work/no-go/go"
+          cd "$RUNNER_TEMP/khoist-quickstart-artifacts"
+          archive="khoist-quickstart-linux-$ARCH.tar.gz"
+          sha256sum --check "$archive.sha256"
+          tar -xzf "$archive" -C "$work"
+          cd "$work"
+          printf '\n' | PATH="$work/no-go:$PATH" bash ./quickstart.sh --prebuilt | tee output
+          grep -F 'Published products/harbour-observations' output
+          grep '^{' output | jq -es 'length == 1 and (.[0].items | length == 1 and
+            .[0].station == "nordhavn" and .[0].temperatureCelsius == 16.8 and .[0].salinityPsu == 14.2)'
+      - name: Keep the verified candidate archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.1
+        with:
+          name: khoist-quickstart-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/khoist-quickstart-artifacts/
+          if-no-files-found: error
+
   cluster-guides:
     name: Follow Install the controller and Publish an API
     runs-on: ubuntu-latest

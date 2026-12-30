@@ -2,7 +2,22 @@
 # Publish only to our own Kubernetes API server. No nodes or shared kubeconfig.
 set -euo pipefail
 
-case "$(go env GOOS)/$(go env GOARCH)" in
+prebuilt=false
+if (($# == 0)); then
+	platform="$(go env GOOS)/$(go env GOARCH)"
+elif (($# == 1)) && [[ $1 == --prebuilt ]]; then
+	prebuilt=true
+	case "$(uname -sm)" in
+	'Linux x86_64') platform=linux/amd64 ;;
+	'Linux aarch64') platform=linux/arm64 ;;
+	*) platform=unsupported ;;
+	esac
+else
+	printf 'Usage: %s [--prebuilt]\n' "$0" >&2
+	exit 2
+fi
+
+case "$platform" in
 linux/amd64)
 	server_sha=999e4874de50139f40929d6a9f4844efc66ad09647dc0e84031daca4711f12b6
 	client_sha=a2e984a18a0c063279d692533031c1eff93a262afcc0afdc517375432d060989
@@ -18,6 +33,34 @@ linux/arm64)
 	exit 1
 	;;
 esac
+
+product_fixture=website/public/examples/harbour-product.yaml
+crd_path=config/crd/bases
+if [[ $prebuilt == true ]]; then
+	launcher=$(realpath -e -- "${BASH_SOURCE[0]}")
+	bundle=${launcher%/*}
+	binaries=(khoist quickstart api-consumer product-check)
+	product_fixture="$bundle/$product_fixture"
+	crd_path="$bundle/$crd_path/data.devantler.tech_dataproducts.yaml"
+
+	require_bundle_file() {
+		local file=$1
+		if [[ ! -f $file || ! -r $file || ! -s $file || $(realpath -e -- "$file") != "$file" ]]; then
+			printf 'Quickstart bundle requires a readable, nonempty regular file at %s\n' "$file" >&2
+			exit 1
+		fi
+	}
+	for name in "${binaries[@]}"; do
+		file="$bundle/bin/$name"
+		require_bundle_file "$file"
+		if [[ ! -x $file ]]; then
+			printf 'Quickstart bundle requires an executable file at %s\n' "$file" >&2
+			exit 1
+		fi
+	done
+	require_bundle_file "$crd_path"
+	require_bundle_file "$product_fixture"
+fi
 
 dir=$(mktemp -d)
 dir=$(cd "$dir" && pwd)
@@ -38,6 +81,16 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
+if [[ $prebuilt == true ]]; then
+	for name in "${binaries[@]}"; do
+		install -m 0700 -- "$bundle/bin/$name" "$dir/$name"
+	done
+	install -m 0600 -- "$crd_path" "$dir/dataproducts.yaml"
+	install -m 0600 -- "$product_fixture" "$dir/harbour-product.yaml"
+	crd_path="$dir/dataproducts.yaml"
+	product_fixture="$dir/harbour-product.yaml"
+fi
+
 download() {
 	curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
 		--max-time 180 --retry 3 "$1" -o "$dir/$2"
@@ -45,17 +98,18 @@ download() {
 }
 
 echo 'Downloading and checking the local Kubernetes tools…'
-platform=linux/$(go env GOARCH)
 kubernetes=https://dl.k8s.io/release/v1.35.0/bin/$platform
 download "$kubernetes/kube-apiserver" kube-apiserver "$server_sha"
 download "$kubernetes/kubectl" kubectl "$client_sha"
-archive=etcd-v3.6.6-linux-$(go env GOARCH)
+archive=etcd-v3.6.6-linux-${platform#linux/}
 download "https://storage.googleapis.com/etcd/v3.6.6/$archive.tar.gz" etcd.tar.gz "$etcd_sha"
 tar -xzf "$dir/etcd.tar.gz" -C "$dir" --strip-components=1 "$archive/etcd"
 chmod +x "$dir/kube-apiserver" "$dir/kubectl"
 
-echo 'Building the controller, demo and consumer…'
-go build -o "$dir/" . ./examples/quickstart ./examples/api-consumer ./cmd/product-check
+if [[ $prebuilt == false ]]; then
+	echo 'Building the controller, demo and consumer…'
+	go build -o "$dir/" . ./examples/quickstart ./examples/api-consumer ./cmd/product-check
+fi
 (cd "$dir" && exec ./quickstart) &
 helper=$!
 for ((i = 0; i < 180; i++)); do
@@ -73,10 +127,10 @@ base=$(<"$dir/state/url")
 sed -e "s|https://api.example.com/observations|$base/api/observations|" \
 	-e "s|https://api.example.com/openapi.json|$base/openapi.json|" \
 	-e "s|https://products.example.com/harbour|$base/harbour|" \
-	website/public/examples/harbour-product.yaml >"$dir/product.yaml"
+	"$product_fixture" >"$dir/product.yaml"
 PUBLISHER_PREFLIGHT_ENABLED=true "$dir/product-check" --file "$dir/product.yaml"
 
-"$dir/kubectl" apply -f config/crd/bases
+"$dir/kubectl" apply -f "$crd_path"
 "$dir/kubectl" wait --for=condition=Established crd/dataproducts.data.devantler.tech --timeout=60s
 registry=127.0.0.1:18982
 REGISTRY_DISCOVERY_ENABLED=true "$dir/khoist" --kubeconfig "$KUBECONFIG" \

@@ -118,6 +118,21 @@ If you do run one locally, use a machine where creating and deleting local clust
 of these checks, and nothing in this guide, touches a shared or production cluster: deployment
 belongs to the platform that installs the released chart.
 
+The **First data product** workflow keeps a checked quickstart bundle for each tested Linux
+architecture. To try the candidate on Linux amd64, download and unzip the matching workflow
+artifact, then run these commands from its directory:
+
+```bash
+sha256sum --check khoist-quickstart-linux-amd64.tar.gz.sha256
+mkdir quickstart-preview
+tar -xzf khoist-quickstart-linux-amd64.tar.gz -C quickstart-preview
+bash quickstart-preview/quickstart.sh --prebuilt
+```
+
+Use the `arm64` bundle on Linux arm64. The preview downloads the same pinned Kubernetes tools
+as the guide and runs the same local publication and query. It does not need Go. Press Enter at
+the station prompt to stop the processes and remove their temporary files.
+
 ### Rules that keep changes reviewable
 
 - Write a failing test first for a change in behavior, then the smallest change that passes it.
