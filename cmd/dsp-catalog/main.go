@@ -68,7 +68,17 @@ func run(args []string, setting string, out io.Writer) error {
 			"DSP catalog export is disabled; set DSP_CATALOG_EXPORT_ENABLED=true to opt in",
 		)
 	}
-	if *catalog == "" || *bindings == "" || flags.NArg() != 0 {
+	var missing []string
+	if *catalog == "" {
+		missing = append(missing, "--catalog")
+	}
+	if *bindings == "" {
+		missing = append(missing, "--bindings")
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("%s required\n%s", strings.Join(missing, " and "), usage)
+	}
+	if flags.NArg() != 0 {
 		return errors.New(usage)
 	}
 	source, err := openInput(*catalog)
