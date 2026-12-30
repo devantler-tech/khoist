@@ -65,8 +65,13 @@ func TestEveryExplicitSelectionIsChecked(t *testing.T) {
 			output.Reset()
 			code, err := run(t.Context(), test.args, "true", &output)
 			if code != 1 || err == nil || err.Error() != test.want || output.Len() != 0 {
-				t.Fatalf("got exit %d, error %v and output %q, want exit 1, error %q and empty output",
-					code, err, output.String(), test.want)
+				t.Fatalf(
+					"got exit %d, error %v and output %q, want exit 1, error %q and empty output",
+					code,
+					err,
+					output.String(),
+					test.want,
+				)
 			}
 		})
 	}
