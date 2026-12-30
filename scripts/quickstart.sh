@@ -154,4 +154,3 @@ query nordhavn
 while read -r -p 'Station (nordhavn or refshaleoen, Enter to quit): ' station && [[ -n $station ]]; do
 	query "$station"
 done
-
