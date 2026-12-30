@@ -27,6 +27,8 @@ cluster_name=dpc-e2e-budget
 source_container=$cluster_name-source
 KUBECONFIG=$test_dir/kubeconfig
 integration_deadline=2700
+# Freeze Bash's clock. The cases below advance the fixture clock explicitly.
+unset SECONDS
 SECONDS=0
 case "$BUDGET_CASE" in
 	'source restoration')
