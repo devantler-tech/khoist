@@ -1,23 +1,64 @@
 ---
 title: Try a data product
-description: Query two sample observations, then publish the API in a temporary local registry.
+description: Publish a sample data product in a temporary local registry and query it, without installing Go.
 ---
 
-Harbour serves two synthetic measurements. First, query the API and check a
-declaration. Then publish the product on your machine and query it by name.
+Harbour serves two synthetic measurements. Publish it on your machine as a data
+product and query it by name. Everything runs locally: you need no cluster and no account.
 
 ## Before you start
 
-Install [Git](https://git-scm.com/downloads), [curl](https://curl.se/download.html)
-and [Go](https://go.dev/doc/install) at the version in
+You need Linux on amd64 or arm64, with Bash, curl, sed, tar, gzip and sha256sum.
+Keep port 18982 free for the registry.
+
+On another system, [run the example API from source](#run-the-example-api-from-source) instead.
+
+## Publish and query locally
+
+Download the example and check that the file is intact. On arm64, write `arm64` instead
+of `amd64`.
+
+```bash
+curl -fLO https://github.com/devantler-tech/khoist/releases/latest/download/khoist-quickstart-linux-amd64.tar.gz
+curl -fLO https://github.com/devantler-tech/khoist/releases/latest/download/khoist-quickstart-linux-amd64.tar.gz.sha256
+sha256sum --check khoist-quickstart-linux-amd64.tar.gz.sha256
+```
+
+Expect `OK` behind the file name. Then unpack the example and start it.
+
+```bash
+mkdir khoist-quickstart
+tar -xzf khoist-quickstart-linux-amd64.tar.gz -C khoist-quickstart
+bash khoist-quickstart/quickstart.sh --prebuilt
+```
+
+The script downloads and checks kubectl, the Kubernetes API server and etcd.
+It starts a temporary control plane, the KHoist controller with discovery enabled
+and an HTTPS copy of Harbour. It leaves your Kubernetes contexts alone.
+
+Look for `Published products/harbour-observations` and a record for the station Nordhavn,
+with temperature `16.8` and salinity `14.2`.
+Open the registry at `http://127.0.0.1:18982` to inspect the product.
+At the station prompt, type `refshaleoen` and press Enter. You should get just
+that station. Press Enter on an empty line to stop the processes and remove
+the temporary files.
+
+### What just happened
+
+The script filled in the local URLs in a copy of the
+[product declaration](https://github.com/devantler-tech/khoist/blob/main/website/public/examples/harbour-product.yaml),
+checked it and applied it in the `products` namespace. It waited for `Ready`. The consumer
+read the `observations` output from the registry and checked its address against
+the server the script started. It then asked that server for the station.
+
+To keep a product available to others, [install the controller](/start/installation/)
+and [publish an API you operate](/guides/publish-an-api/).
+
+## Run the example API from source
+
+This part works on Linux, macOS and Windows. Install [Git](https://git-scm.com/downloads),
+[curl](https://curl.se/download.html) and [Go](https://go.dev/doc/install) at the version in
 [go.mod](https://github.com/devantler-tech/khoist/blob/main/go.mod) or newer.
-The first build downloads Go dependencies. You need no existing cluster or account.
-
-The publication step runs on Linux (amd64 or arm64). It also uses Bash, sed,
-tar, gzip and sha256sum. You can run the earlier steps on other systems.
-
-## Run the example API
-
 In a terminal, run
 
 ```bash
@@ -61,30 +102,15 @@ PUBLISHER_PREFLIGHT_ENABLED=true go run ./cmd/product-check --file website/publi
 ```
 
 Expect `Validated 1 product(s)`. The checker reads the declaration offline.
-Its example URLs are placeholders. Nothing has been published yet.
+Its example URLs are placeholders. Nothing is published by this check.
 
-## Publish and query locally
+## Publish from source
 
-Keep port 18982 free for the registry. In the same terminal, run
+On Linux, you can also build the programs of the first example yourself. The first build
+downloads the Go dependencies and takes several minutes. In the same terminal, run
 
 ```bash
 bash scripts/quickstart.sh
 ```
 
-The script downloads and checks kubectl, the Kubernetes API server and etcd.
-It starts a temporary control plane, the KHoist controller with discovery enabled
-and an HTTPS copy of Harbour. It leaves your Kubernetes contexts alone.
-
-The script fills in the local URLs in a copy of the declaration, checks it
-and applies it in the `products` namespace. It waits for `Ready`. The consumer
-reads the `observations` output from the registry and checks its address against
-the server the script started. It then asks that server for Nordhavn.
-
-Look for `Published products/harbour-observations` and the same Nordhavn record.
-Open the registry at `http://127.0.0.1:18982` to inspect the product.
-At the station prompt, type `refshaleoen` and press Enter. You should get just
-that station. Press Enter on an empty line to stop the processes and remove
-the temporary files. Go keeps its build and dependency caches.
-
-To keep a product available to others, [install the controller](/start/installation/)
-and [publish an API you operate](/guides/publish-an-api/).
+It works like the downloaded example. Go keeps its build and dependency caches.

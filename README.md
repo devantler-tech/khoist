@@ -85,8 +85,9 @@ namespace selection and exit codes.
 ### Publish and query locally
 
 On Linux (amd64 or arm64), follow the [local publication guide](https://khoist.devantler.tech/start/quickstart/#publish-and-query-locally).
-Run `bash scripts/quickstart.sh` from the checkout. It starts a temporary Kubernetes API server,
-registers an HTTPS copy of Harbour and queries Nordhavn. Press Enter at the prompt to clean up.
+It downloads a ready-to-run example, so you need neither Go nor a cluster. The example starts a temporary
+Kubernetes API server, registers an HTTPS copy of Harbour and queries Nordhavn. Press Enter at the prompt to clean up.
+To build the same example from the checkout, run `bash scripts/quickstart.sh`.
 
 ## Data product contract
 

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Run each Bash command from the guide. Each command occupies one line.
+# Run each Bash command from the guide that starts from source. Each command occupies one line.
+# quickstart-archive.test.sh runs the ones for the downloaded example.
 set -euo pipefail
 
 guide=website/src/content/docs/start/quickstart.md
 mapfile -t steps < <(awk '
-	/^```bash$/ { code=1; next }
-	/^```$/ { code=0 }
-	code && NF { print }
+	/^## Run the example API from source$/ { source = 1 }
+	/^```bash$/ { code = 1; next }
+	/^```$/ { code = 0 }
+	source && code && NF { print }
 ' "$guide")
 if [[ ${#steps[@]} != 8 || ${steps[7]} != 'bash scripts/quickstart.sh' ||
 	${steps[0]} != 'git clone https://github.com/devantler-tech/khoist.git' ||
