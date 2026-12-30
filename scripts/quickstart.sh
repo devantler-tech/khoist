@@ -93,7 +93,7 @@ fi
 
 download() {
 	curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-		--max-time 180 --retry 3 "$1" -o "$dir/$2"
+		--max-time 180 --retry 3 --retry-all-errors "$1" -o "$dir/$2"
 	printf '%s  %s\n' "$3" "$dir/$2" | sha256sum --check
 }
 
@@ -154,3 +154,4 @@ query nordhavn
 while read -r -p 'Station (nordhavn or refshaleoen, Enter to quit): ' station && [[ -n $station ]]; do
 	query "$station"
 done
+
