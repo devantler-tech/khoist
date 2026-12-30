@@ -79,7 +79,7 @@ jobs:
           grep '^{' output | jq -es 'length == 1 and (.[0].items | length == 1 and
             .[0].station == "nordhavn" and .[0].temperatureCelsius == 16.8 and .[0].salinityPsu == 14.2)'
       - name: Keep the verified candidate archive
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: khoist-quickstart-linux-${{ matrix.arch }}
           path: ${{ runner.temp }}/khoist-quickstart-artifacts/
