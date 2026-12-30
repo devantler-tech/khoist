@@ -198,6 +198,6 @@ The shared devantler-tech portfolio contract applies: use an isolated per-run wo
 
 GitHub Copilot reviews and agent workflows are disabled for this repository. Do not request Copilot as a reviewer or add a `copilot-setup-steps` workflow; use the repository's permitted review path instead.
 
-Operate before advance: repair failing default-head CI and actionable trusted PRs before roadmap work. For product advancement, work oldest-actionable-first within the current roadmap milestone. Keep PRs draft until exact-head hosted checks, substantive current-head review, and real-path behavior evidence are terminal.
+Keep PRs draft until exact-head hosted checks, substantive current-head review, and real-path behavior evidence are terminal.
 
 Production deployment is owned by `devantler-tech/platform`. This repository publishes the controller image and Helm chart; platform configuration pins immutable artifacts and owns Gateway, policy, namespace, and rollout details. Never mutate a live cluster as a deployment shortcut.
