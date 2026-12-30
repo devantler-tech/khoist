@@ -23,6 +23,7 @@ echo "$url" >>"$CALLS"
 case "$url" in
   https://khoist.devantler.tech/) heading='Data products on Kubernetes' ;;
   https://khoist.devantler.tech/start/installation/) heading='Install the controller' ;;
+  https://khoist.devantler.tech/guides/consume-a-product/) heading='Consume a product' ;;
   *) exit 90 ;;
 esac
 page="<!doctype html><title>$heading | KHoist</title><h1 id=\"_top\">
@@ -56,15 +57,21 @@ check() {
 
 home=https://khoist.devantler.tech/
 guide=${home}start/installation/
-check 0 "OK $guide: Install the controller" 2 none 0 /
-check 0 "OK $home: Data products on Kubernetes" 4 dns 2 /
-check 1 "FAILED $home: DNS: " 6 dns 99 /
-check 1 "FAILED $home: TLS: curl error 60" 6 tls 99 /
-check 1 "FAILED $home: connection: curl error 7" 6 refused 99 /
-check 1 "FAILED $home: response: HTTP status 404" 6 missing 99 /
-check 1 'content: the page has no heading "Data products on Kubernetes"' 6 parked 99 /
-check 1 "FAILED $home: content: " 6 empty 99 /
+consumer=${home}guides/consume-a-product/
+check 0 "OK $guide: Install the controller" 3 none 0 /
+check 0 "OK $consumer: Consume a product" 3 none 0 /
+check 0 "OK $home: Data products on Kubernetes" 5 dns 2 /
+check 1 "FAILED $home: DNS: " 9 dns 99 /
+check 1 "FAILED $home: TLS: curl error 60" 9 tls 99 /
+check 1 "FAILED $home: connection: curl error 7" 9 refused 99 /
+check 1 "FAILED $home: response: HTTP status 404" 9 missing 99 /
+check 1 'content: the page has no heading "Data products on Kubernetes"' 9 parked 99 /
+check 1 "FAILED $home: content: " 9 empty 99 /
 # A broken guide is found next to a working homepage, and the report names it.
-check 1 "OK $home: Data products on Kubernetes" 4 missing 99 /installation/
-check 1 "FAILED $guide: response: HTTP status 404 (tried 3 times)" 4 missing 99 /installation/
+check 1 "OK $home: Data products on Kubernetes" 5 missing 99 /installation/
+check 1 "FAILED $guide: response: HTTP status 404 (tried 3 times)" 5 missing 99 /installation/
+# So is a missing consumer guide, and one that shows another page.
+check 1 "OK $guide: Install the controller" 5 missing 99 /consume-a-product/
+check 1 "FAILED $consumer: response: HTTP status 404 (tried 3 times)" 5 missing 99 /consume-a-product/
+check 1 'content: the page has no heading "Consume a product"' 5 parked 99 /consume-a-product/
 echo "documentation check: a working site, a slow rollout and six kinds of failure behave as expected"

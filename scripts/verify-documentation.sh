@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Check that a reader can open the published guides: the homepage and the installation guide,
-# each with its own heading, so that a parked domain or an error page never passes.
+# Check that a reader can open the published guides: the homepage, the installation guide
+# and the consumer guide, each with its own heading, so that a parked domain or an error page
+# never passes.
 #
 #   verify-documentation.sh [<address>]
 #
@@ -35,7 +36,7 @@ problem() {
 }
 
 failed=0
-for page in "/ index.mdx" "/start/installation/ start/installation.md"; do
+for page in "/ index.mdx" "/start/installation/ start/installation.md" "/guides/consume-a-product/ guides/consume-a-product.md"; do
 	read -r path source <<<"$page"
 	heading=$(sed -n 's/^title: *//p' "$docs/$source" | head -n 1)
 	[[ -n $heading ]] || {

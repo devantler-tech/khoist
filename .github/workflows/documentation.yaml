@@ -63,7 +63,8 @@ jobs:
   verify:
     needs: deploy
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Three pages, each tried ten times for up to 20 seconds with 15 seconds between: 17 minutes.
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
