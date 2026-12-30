@@ -39,8 +39,15 @@ func run(args []string, setting string, out io.Writer) error {
 			flags.Usage()
 			return nil
 		}
+		message := err.Error()
+		switch message {
+		case "flag needs an argument: -catalog":
+			return errors.New("--catalog requires a file\n" + usage)
+		case "flag needs an argument: -bindings":
+			return errors.New("--bindings requires a file\n" + usage)
+		}
 		// Other parse errors can contain input values. Include only a plain option name.
-		name, unknown := strings.CutPrefix(err.Error(), "flag provided but not defined: ")
+		name, unknown := strings.CutPrefix(message, "flag provided but not defined: ")
 		if unknown && optionName.MatchString(name) {
 			return fmt.Errorf("%w\n%s", err, usage)
 		}
