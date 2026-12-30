@@ -117,9 +117,9 @@ func run(ctx context.Context, args []string, setting string, out io.Writer) (int
 		report = checkFiles(ctx, inputs, *namespace)
 		encodedReport = report
 	}
-	for _, input := range selected {
+	for i, input := range selected {
 		if input.failed {
-			return 1, errors.New("select a readable regular local file")
+			return 1, fmt.Errorf("source %d: select a readable regular local file", i+1)
 		}
 	}
 	var result []byte

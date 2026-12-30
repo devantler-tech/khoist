@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -42,16 +43,32 @@ func TestEveryExplicitSelectionIsChecked(t *testing.T) {
 	if code != 1 || err != nil || !strings.Contains(output.String(), "IdentityConflict") {
 		t.Fatalf("duplicate selections escaped validation: %d %v %s", code, err, output.String())
 	}
-	output.Reset()
-	code, err = run(
-		context.Background(),
-		[]string{"--file", "/missing-selected-input", "--file", second},
-		"true",
-		&output,
-	)
-	if code != 1 || err == nil || !strings.Contains(err.Error(), "readable regular local file") ||
-		output.Len() != 0 {
-		t.Fatalf("unreadable earlier selection was ignored: %d %v %s", code, err, output.String())
+	directory := t.TempDir()
+	missing := filepath.Join(directory, "private-product.yaml")
+	for _, test := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{
+			name: "unreadable first selection",
+			args: []string{"--file", missing, "--file", second},
+			want: "source 1: select a readable regular local file",
+		},
+		{
+			name: "non-regular later selection",
+			args: []string{"--file", first, "--file", directory, "--report-version", "v2", "--format", "json"},
+			want: "source 2: select a readable regular local file",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			output.Reset()
+			code, err := run(t.Context(), test.args, "true", &output)
+			if code != 1 || err == nil || err.Error() != test.want || output.Len() != 0 {
+				t.Fatalf("got exit %d, error %v and output %q, want exit 1, error %q and empty output",
+					code, err, output.String(), test.want)
+			}
+		})
 	}
 }
 
