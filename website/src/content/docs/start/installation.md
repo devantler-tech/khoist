@@ -3,6 +3,9 @@ title: Install the controller
 description: Install the signed Helm distribution in an existing Kubernetes cluster.
 ---
 
+To see what KHoist does first, [run the ready-to-run example](/start/quickstart/#publish-and-query-locally).
+It publishes a sample data product and queries it on your Linux machine, without Go or a cluster.
+
 Use a cluster you are authorised to change. You need Helm, kubectl, access to the
 container registry and permission to install the DataProduct CRD and controller RBAC.
 The current chart requires Kubernetes **1.35 or newer**. Check the selected release's
