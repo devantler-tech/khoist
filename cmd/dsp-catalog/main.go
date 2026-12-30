@@ -66,12 +66,12 @@ func run(args []string, setting string, out io.Writer) error {
 	}
 	source, err := openInput(*catalog)
 	if err != nil {
-		return err
+		return fmt.Errorf("--catalog: %w", err)
 	}
 	defer func() { _ = source.Close() }()
 	provider, err := openInput(*bindings)
 	if err != nil {
-		return err
+		return fmt.Errorf("--bindings: %w", err)
 	}
 	defer func() { _ = provider.Close() }()
 	b, err := dataspace.Export(source, provider)

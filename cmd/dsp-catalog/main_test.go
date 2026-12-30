@@ -61,6 +61,54 @@ func TestCommandErrorsWriteNoOutput(t *testing.T) {
 	}
 }
 
+// TestCommandNamesUnreadableInput identifies the option without exposing its path.
+func TestCommandNamesUnreadableInput(t *testing.T) {
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "private-missing.json")
+	for _, tc := range []struct {
+		name     string
+		catalog  string
+		bindings string
+		want     string
+	}{
+		{
+			name:     "missing catalog",
+			catalog:  missing,
+			bindings: "../../docs/examples/dsp-catalog/bindings.json",
+			want:     "--catalog: open input: unable to read file",
+		},
+		{
+			name:     "catalog directory",
+			catalog:  dir,
+			bindings: "../../docs/examples/dsp-catalog/bindings.json",
+			want:     "--catalog: open input: provide a readable regular file",
+		},
+		{
+			name:     "missing bindings",
+			catalog:  "../../docs/examples/dsp-catalog/catalog.json",
+			bindings: missing,
+			want:     "--bindings: open input: unable to read file",
+		},
+		{
+			name:     "bindings directory",
+			catalog:  "../../docs/examples/dsp-catalog/catalog.json",
+			bindings: dir,
+			want:     "--bindings: open input: provide a readable regular file",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			err := run([]string{"--catalog", tc.catalog, "--bindings", tc.bindings}, "true", &out)
+			if err == nil || err.Error() != tc.want {
+				t.Errorf("error = %v, want %q", err, tc.want)
+			}
+			if out.Len() != 0 {
+				t.Errorf("failed command wrote %d bytes to stdout", out.Len())
+			}
+		})
+	}
+}
+
 // TestCommandHelpAndFlagHandling verifies help works regardless of export opt-in while preserving errors.
 func TestCommandHelpAndFlagHandling(t *testing.T) {
 	for _, setting := range []string{"", "false", "true", "invalid"} {
