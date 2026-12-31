@@ -42,8 +42,8 @@ func run(ctx context.Context, args []string, setting string, out io.Writer) (int
 
 	flags := flag.NewFlagSet("product-check", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	var files selectedFiles
-	flags.Var(&files, "file", "Selected local YAML or JSON file; repeat for a bundle")
+	var fileArgs selectedFiles
+	flags.Var(&fileArgs, "file", "Selected local YAML or JSON file; repeat for a bundle")
 	version := flags.String("report-version", "v1", "v1 or v2 report")
 	profile := flags.String("profile", "compatibility", "compatibility or api-only publication")
 	namespace := flags.String("namespace", "", "Namespace for documents that omit it")
@@ -69,6 +69,10 @@ func run(ctx context.Context, args []string, setting string, out io.Writer) (int
 
 	const usage = "usage: product-check --file FILE [--file FILE ...] [--namespace NAMESPACE] " +
 		"[--report-version v1|v2] [--profile compatibility|api-only] [--format text|json]"
+	if fileArgs.tooMany {
+		return 1, fmt.Errorf("provide at most 32 files\n%s", usage)
+	}
+	files := fileArgs.paths
 	if parseErr != nil {
 		// Other parse errors can contain input values. Include only a plain option name.
 		name, unknown := strings.CutPrefix(parseErr.Error(), "flag provided but not defined: ")
@@ -86,8 +90,11 @@ func run(ctx context.Context, args []string, setting string, out io.Writer) (int
 	if *version != "v1" && *version != "v2" {
 		return 1, fmt.Errorf("--report-version must be v1 or v2\n%s", usage)
 	}
-	if len(files) == 0 || len(files) > 32 || flags.NArg() != 0 {
-		return 1, errors.New(usage)
+	switch {
+	case flags.NArg() != 0:
+		return 1, fmt.Errorf("put --file before each file\n%s", usage)
+	case len(files) == 0:
+		return 1, fmt.Errorf("provide at least one --file\n%s", usage)
 	}
 	inputs := make([]io.Reader, 0, len(files))
 	selected := make([]*selectedInput, 0, len(files))
@@ -204,17 +211,24 @@ func textDiagnosticMessage(finding preflight.BundleDiagnostic) string {
 	return finding.Message
 }
 
-type selectedFiles []string
+type selectedFiles struct {
+	paths   []string
+	tooMany bool
+}
 
 // String leaves the repeatable file flag's default empty without publishing selected paths.
 func (f *selectedFiles) String() string { return "" }
 
 // Set retains each explicit selection and rejects attempts to exceed the shared file limit.
 func (f *selectedFiles) Set(value string) error {
-	if value == "" || len(*f) >= 32 {
+	if len(f.paths) >= 32 {
+		f.tooMany = true
+		return errors.New("too many files")
+	}
+	if value == "" {
 		return errors.New("invalid selection")
 	}
-	*f = append(*f, value)
+	f.paths = append(f.paths, value)
 	return nil
 }
 

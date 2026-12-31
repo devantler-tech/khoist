@@ -12,6 +12,29 @@ import (
 
 const validManifest = `{"apiVersion":"data.devantler.tech/v1alpha1","kind":"DataProduct","metadata":{"name":"harbour","namespace":"products"},"spec":{"id":"urn:example:harbour","name":"Harbour","description":"Public observations","version":"v1.0.0","owner":{"name":"Example team"},"outputs":[{"name":"observations","protocol":"OpenAPI","url":"https://api.example.test/observations","contractUrl":"https://api.example.test/openapi.json"}]}}`
 
+func TestFileArgumentErrors(t *testing.T) {
+	const private = "private.yaml"
+	var many []string
+	for range 33 {
+		many = append(many, "--file", private)
+	}
+	for _, tc := range []struct {
+		args    []string
+		message string
+	}{
+		{nil, "provide at least one --file"},
+		{many, "provide at most 32 files"},
+		{[]string{private}, "put --file before each file"},
+	} {
+		var out bytes.Buffer
+		code, err := run(t.Context(), tc.args, "true", &out)
+		if code != 1 || out.Len() != 0 || err == nil ||
+			!strings.HasPrefix(err.Error(), tc.message+"\nusage: ") || strings.Contains(err.Error(), private) {
+			t.Fatalf("expected %q and usage only, got code=%d stdout=%q err=%v", tc.message, code, out.String(), err)
+		}
+	}
+}
+
 func TestHelpWorksWithAnyPreflightSetting(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing.yaml")
 	for _, setting := range []struct{ name, value string }{
