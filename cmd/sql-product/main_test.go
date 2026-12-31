@@ -15,7 +15,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -29,25 +28,21 @@ func TestMainReturnsAfterHelp(t *testing.T) {
 	main()
 }
 
-// TestRejectsTrailingArgumentsBeforeConfiguration names the first unexpected word.
+// TestRejectsTrailingArgumentsBeforeConfiguration never repeats the word, which could hold a password.
 func TestRejectsTrailingArgumentsBeforeConfiguration(t *testing.T) {
 	t.Parallel()
 
-	for _, test := range []struct {
-		arguments []string
-		word      string
-	}{
-		{[]string{":9090"}, ":9090"},
-		{[]string{"extra", "second"}, "extra"},
-		{[]string{"--", "--database-host"}, "--database-host"},
+	for _, arguments := range [][]string{
+		{":9090"},
+		{"extra", "second"},
+		{"postgresql://reader:secret@db/app"},
+		{"--", "--database-host"},
 	} {
-		t.Run(strings.Join(test.arguments, " "), func(t *testing.T) {
+		t.Run(strings.Join(arguments, " "), func(t *testing.T) {
 			t.Parallel()
 
-			want := "unexpected argument " + strconv.Quote(test.word)
-			if err := run(t.Context(), test.arguments); err == nil ||
-				!strings.Contains(err.Error(), want) ||
-				!strings.Contains(err.Error(), "--listen-address") {
+			const want = "unexpected argument; use --listen-address to choose the address"
+			if err := run(t.Context(), arguments); err == nil || err.Error() != want {
 				t.Fatalf("unexpected argument was not reported before configuration: %v", err)
 			}
 		})

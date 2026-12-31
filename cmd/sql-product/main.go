@@ -3,8 +3,8 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
-	"fmt"
 
 	"github.com/devantler-tech/khoist/internal/httpserver"
 	"github.com/devantler-tech/khoist/internal/sqlproduct"
@@ -33,10 +33,8 @@ func run(ctx context.Context, arguments []string) error {
 		return err
 	}
 	if flags.NArg() != 0 {
-		return fmt.Errorf(
-			"unexpected argument %q; use --listen-address to choose the address",
-			flags.Arg(0),
-		)
+		// The word may be a database address with a password, which this program never logs.
+		return errors.New("unexpected argument; use --listen-address to choose the address")
 	}
 	source, err := sqlproduct.NewSource(*host, *database, *credentials, *authority)
 	if err != nil {

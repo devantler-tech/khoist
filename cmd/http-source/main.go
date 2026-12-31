@@ -42,10 +42,8 @@ func run() error {
 	)
 	flag.Parse()
 	if flag.NArg() != 0 {
-		return fmt.Errorf(
-			"unexpected argument %q; use --listen-address to choose the address",
-			flag.Arg(0),
-		)
+		// The word may be a private address, which this program never logs.
+		return errors.New("unexpected argument; use --listen-address to choose the address")
 	}
 	enabled := false
 	if raw := os.Getenv("HTTP_SOURCE_ENABLED"); raw != "" {
