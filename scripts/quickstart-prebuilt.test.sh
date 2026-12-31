@@ -97,6 +97,15 @@ printf 'kind: DataProduct\n' >"$product"
 
 QUICKSTART_TEST_PLATFORM='Darwin arm64' reject 1 'Linux (amd64 or arm64)' --prebuilt
 
+mkdir -- "$work/no-checksum"
+for tool in bash install mktemp realpath rm; do
+	ln -s -- "$(command -v "$tool")" "$work/no-checksum/$tool"
+done
+for tool in curl go uname; do
+	ln -s -- "$work/stubs/$tool" "$work/no-checksum/$tool"
+done
+PATH="$work/no-checksum" reject 1 'requires sha256sum' --prebuilt
+
 for arch in amd64 arm64; do
 	case $arch in
 	amd64) QUICKSTART_TEST_PLATFORM='Linux x86_64' ;;
