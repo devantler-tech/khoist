@@ -49,9 +49,15 @@ func editorSchema(t *testing.T) []byte {
 		"type":     "object",
 		"required": []string{"name"},
 		"properties": map[string]any{
-			"name": text, "namespace": text, "labels": texts, "annotations": texts,
-			"finalizers":      map[string]any{"type": "array", "items": text},
-			"ownerReferences": map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+			"name":        text,
+			"namespace":   text,
+			"labels":      texts,
+			"annotations": texts,
+			"finalizers":  map[string]any{"type": "array", "items": text},
+			"ownerReferences": map[string]any{
+				"type":  "array",
+				"items": map[string]any{"type": "object"},
+			},
 		},
 		"additionalProperties": false,
 	}
@@ -109,7 +115,9 @@ func TestPublishedEditorSchemaMatchesTheCRD(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(got, want) {
-		t.Fatal("the editor schema differs from the CRD; run UPDATE_EDITOR_SCHEMA=1 go test ./api/v1alpha1 -run EditorSchema")
+		t.Fatal(
+			"the editor schema differs from the CRD; run UPDATE_EDITOR_SCHEMA=1 go test ./api/v1alpha1 -run EditorSchema",
+		)
 	}
 	if regexp.MustCompile(`"pattern": ".*\[:`).Match(got) {
 		t.Fatal("an editor can't read a POSIX character class")
@@ -139,7 +147,10 @@ func TestEditorSchemaNamesTheWrongField(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(string(example), "# yaml-language-server: $schema="+editorSchemaURL+"\n") {
+	if !strings.HasPrefix(
+		string(example),
+		"# yaml-language-server: $schema="+editorSchemaURL+"\n",
+	) {
 		t.Error("the published example doesn't name the editor schema")
 	}
 
@@ -158,7 +169,10 @@ func TestEditorSchemaNamesTheWrongField(t *testing.T) {
 				t.Fatalf("the example has no single %q", tc.old)
 			}
 			var value any
-			if err := yaml.Unmarshal([]byte(strings.Replace(text, tc.old, tc.changed, 1)), &value); err != nil {
+			if err := yaml.Unmarshal(
+				[]byte(strings.Replace(text, tc.old, tc.changed, 1)),
+				&value,
+			); err != nil {
 				t.Fatal(err)
 			}
 			err := schema.Validate(value)
