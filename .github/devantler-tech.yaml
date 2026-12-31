@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://devantler.tech/schemas/devantler-tech.schema.json
 ---
 # What Devantler Tech's customer portal registers from this repository.
 applications:
