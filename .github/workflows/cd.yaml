@@ -262,11 +262,13 @@ jobs:
     permissions:
       contents: read # Build the tagged release source.
     steps:
-      - name: Checkout the released source
+      - &release-source
+        name: Checkout the released source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Set up Go
+      - &release-go
+        name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -292,15 +294,8 @@ jobs:
     permissions:
       contents: read # Build the tagged release source.
     steps:
-      - name: Checkout the released source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
+      - *release-source
+      - *release-go
       - name: Build the download
         run: bash scripts/package-product-check.sh "$RUNNER_TEMP/product-check"
       - name: Follow the guide with the download
