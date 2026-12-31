@@ -563,7 +563,14 @@
     },
     {
       "filename": "cspell.json",
-      "words": ["BootstrapSucceded", "fiel", "inspecti", "labelledby", "sngl", "untt"],
+      "words": [
+        "BootstrapSucceded",
+        "fiel",
+        "inspecti",
+        "labelledby",
+        "sngl",
+        "untt"
+      ],
       "ignoreRegExpList": [
         "/\"\\/(?:[^\"\\\\\\r\\n]|\\\\[^\\r\\n])*\\/[gimu]+\"/g"
       ]
