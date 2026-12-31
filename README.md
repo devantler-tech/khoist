@@ -22,7 +22,8 @@ with the optional dependency checks switched on. The
 
 KHoist handles descriptions only. Your data and credentials stay with the team that owns the product.
 
-- **Try it:** [run the example product locally](#try-it-locally), with no cluster and no credentials.
+- **Try it:** [run the ready-to-run Linux example](https://khoist.devantler.tech/start/quickstart/#publish-and-query-locally)
+  without Go or a cluster, or [run the example from source](#try-it-locally).
 - **Use it:** [install the controller on a cluster](#install-on-a-cluster).
 - **Learn it:** the [user guides](https://khoist.devantler.tech/) cover publishing, consuming,
   installing and troubleshooting.
