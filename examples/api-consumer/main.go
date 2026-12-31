@@ -340,11 +340,21 @@ func run(ctx context.Context, args []string, writer io.Writer, client *http.Clie
 	name := flags.String("output", "", "Named observations output")
 	approved := flags.String("approved-endpoint", "", "Exact independently approved HTTPS URL")
 	station := flags.String("station", "", "Optional station filter")
-	if flags.Parse(args) != nil || flags.NArg() != 0 || *path == "" || *name == "" ||
+	const usage = "usage: api-consumer --descriptor FILE --output NAME " +
+		"--approved-endpoint HTTPS_URL [--station STATION]"
+	parseErr := flags.Parse(args)
+	if errors.Is(parseErr, flag.ErrHelp) {
+		// Help is answered before any descriptor or endpoint is touched.
+		if _, err := fmt.Fprintln(writer, usage); err != nil {
+			return errors.New("could not write usage")
+		}
+		flags.SetOutput(writer)
+		flags.PrintDefaults()
+		return nil
+	}
+	if parseErr != nil || flags.NArg() != 0 || *path == "" || *name == "" ||
 		*approved == "" {
-		return errors.New(
-			"usage: api-consumer --descriptor FILE --output NAME --approved-endpoint HTTPS_URL [--station STATION]",
-		)
+		return errors.New(usage)
 	}
 	// #nosec G304 -- the caller explicitly selects this regular local descriptor.
 	file, err := os.OpenFile(*path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
