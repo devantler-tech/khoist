@@ -60,7 +60,7 @@ and [publish an API you operate](/guides/publish-an-api/).
 This part works on Linux, macOS and Windows. Install [Git](https://git-scm.com/downloads),
 [curl](https://curl.se/download.html) and [Go](https://go.dev/doc/install) at the version in
 [go.mod](https://github.com/devantler-tech/khoist/blob/main/go.mod) or newer.
-In a terminal, run
+In a terminal or Windows PowerShell, run
 
 ```bash
 git clone https://github.com/devantler-tech/khoist.git
@@ -74,20 +74,33 @@ If port 18080 is occupied, choose another port and update the requests below.
 
 ## Read the observations
 
-In a second terminal, run
+In a second terminal on Linux or macOS, run
 
 ```bash
 curl --fail http://127.0.0.1:18080/api/observations
 ```
 
+In Windows PowerShell, call the curl executable directly.
+
+```powershell
+curl.exe --fail http://127.0.0.1:18080/api/observations
+```
+
 The response has an `items` array with stations `nordhavn` and `refshaleoen`.
 Nordhavn has temperature `16.8` and salinity `14.2`.
 
-Request one station and read the API contract.
+On Linux or macOS, request one station and read the API contract.
 
 ```bash
 curl --fail 'http://127.0.0.1:18080/api/observations?station=nordhavn'
 curl --fail http://127.0.0.1:18080/openapi.json
+```
+
+In Windows PowerShell, run
+
+```powershell
+curl.exe --fail 'http://127.0.0.1:18080/api/observations?station=nordhavn'
+curl.exe --fail http://127.0.0.1:18080/openapi.json
 ```
 
 The first response contains only Nordhavn. The second describes the
@@ -101,8 +114,23 @@ to check a declaration without Go.
 From a source checkout, press `Ctrl+C` in the first terminal if the example
 HTTP server is running. Run the command from the `khoist` directory.
 
+On Linux or macOS, run
+
 ```bash
 PUBLISHER_PREFLIGHT_ENABLED=true go run ./cmd/product-check --file website/public/examples/harbour-product.yaml
+```
+
+In Windows PowerShell, paste the whole block. It restores the environment variable
+after the checker exits.
+
+```powershell
+$previousPreflight = $env:PUBLISHER_PREFLIGHT_ENABLED
+try {
+    $env:PUBLISHER_PREFLIGHT_ENABLED = 'true'
+    go run ./cmd/product-check --file website/public/examples/harbour-product.yaml
+} finally {
+    $env:PUBLISHER_PREFLIGHT_ENABLED = $previousPreflight
+}
 ```
 
 Expect `Validated 1 product(s)`. The checker reads the declaration offline.

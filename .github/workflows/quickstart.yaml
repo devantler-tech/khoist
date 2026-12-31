@@ -33,6 +33,20 @@ jobs:
         working-directory: khoist
         run: bash scripts/quickstart.test.sh
 
+  windows-quickstart:
+    name: Query Harbour and check its declaration in Windows PowerShell
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *setup-go
+      - name: Follow the Windows PowerShell commands in the guide
+        working-directory: khoist
+        shell: bash
+        run: bash scripts/quickstart-windows.test.sh
+
   prebuilt-quickstart:
     name: Publish and query Harbour without Go (${{ matrix.arch }})
     strategy:
