@@ -63,8 +63,8 @@ jobs:
   verify:
     needs: deploy
     runs-on: ubuntu-latest
-    # Three pages, each tried ten times for up to 20 seconds with 15 seconds between: 17 minutes.
-    timeout-minutes: 20
+    # Four endpoints, each tried ten times for up to 20 seconds with nine 15-second waits: 22m 20s.
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
@@ -72,5 +72,5 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Open the published guides as a reader
+      - name: Verify the published guides and editor schema
         run: bash scripts/verify-documentation.sh

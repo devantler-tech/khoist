@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Check that a reader can open the published guides: the homepage, the installation guide
-# and the consumer guide, each with its own heading, so that a parked domain or an error page
-# never passes.
+# Check that a reader can open the published guides and download the DataProduct editor schema.
+# Verify the homepage, installation guide and consumer guide by heading, and compare the schema
+# byte for byte with the checked-out public file.
 #
 #   verify-documentation.sh [<address>]
 #
 # The headings come from the page sources in website/src/content/docs. DOCS_ATTEMPTS and
-# DOCS_DELAY set how often and how many seconds apart a page is tried while GitHub Pages
+# DOCS_DELAY set how often and how many seconds apart an endpoint is tried while GitHub Pages
 # rolls out a deployment.
 set -euo pipefail
 
@@ -14,11 +14,13 @@ address=${1:-https://khoist.devantler.tech}
 address=${address%/}
 attempts=${DOCS_ATTEMPTS:-10}
 delay=${DOCS_DELAY:-15}
-docs=$(cd "$(dirname "${BASH_SOURCE[0]}")/../website/src/content/docs" && pwd)
+website=$(cd "$(dirname "${BASH_SOURCE[0]}")/../website" && pwd)
+docs=$website/src/content/docs
+schema_path=/schemas/dataproduct-v1alpha1.json
 body=$(mktemp)
 trap 'rm -f "$body"' EXIT
 
-# Say why the page can't be used, or nothing when it can.
+# Say why the response can't be used, or nothing when it can. Only HTML responses need a heading.
 problem() {
 	local url=$1 heading=$2 status=0 code
 	code=$(curl --silent --location --max-time 20 --output "$body" --write-out '%{http_code}' "$url") || status=$?
@@ -30,24 +32,29 @@ problem() {
 	esac
 	if [[ $code != 200 ]]; then
 		echo "response: HTTP status $code"
+	elif [[ -z $heading ]]; then
+		cmp -s "$body" "$website/public$schema_path" || echo "content: the schema differs from the checked-out file"
 	elif ! tr '\n' ' ' <"$body" | grep -Eo '<h1[^>]*>[^<]*</h1>' | sed 's/<[^>]*>//g; s/^ *//; s/ *$//' | grep -Fx -- "$heading" >/dev/null; then
 		echo "content: the page has no heading \"$heading\""
 	fi
 }
 
 failed=0
-for page in "/ index.mdx" "/start/installation/ start/installation.md" "/guides/consume-a-product/ guides/consume-a-product.md"; do
-	read -r path source <<<"$page"
-	heading=$(sed -n 's/^title: *//p' "$docs/$source" | head -n 1)
-	[[ -n $heading ]] || {
-		echo "No title in $source" >&2
-		exit 2
-	}
+for endpoint in "/ index.mdx" "/start/installation/ start/installation.md" "/guides/consume-a-product/ guides/consume-a-product.md" "$schema_path"; do
+	read -r path source <<<"$endpoint"
+	heading=
+	if [[ -n $source ]]; then
+		heading=$(sed -n 's/^title: *//p' "$docs/$source" | head -n 1)
+		[[ -n $heading ]] || {
+			echo "No title in $source" >&2
+			exit 2
+		}
+	fi
 	url=$address$path
 	for ((attempt = 1; ; attempt++)); do
 		reason=$(problem "$url" "$heading")
 		if [[ -z $reason ]]; then
-			echo "OK $url: $heading"
+			echo "OK $url: ${heading:-DataProduct editor schema}"
 			break
 		fi
 		if ((attempt >= attempts)); then

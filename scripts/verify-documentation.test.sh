@@ -24,6 +24,7 @@ case "$url" in
   https://khoist.devantler.tech/) heading='Data products on Kubernetes' ;;
   https://khoist.devantler.tech/start/installation/) heading='Install the controller' ;;
   https://khoist.devantler.tech/guides/consume-a-product/) heading='Consume a product' ;;
+  https://khoist.devantler.tech/schemas/dataproduct-v1alpha1.json) heading='' ;;
   *) exit 90 ;;
 esac
 page="<!doctype html><title>$heading | KHoist</title><h1 id=\"_top\">
@@ -36,9 +37,14 @@ if (($(wc -l <"$CALLS") <= FAILURES)) && [[ $url == *"$ONLY" ]]; then
     missing) printf '%s' "$page" >"$output" && printf 404 && exit 0 ;;
     parked) printf '<title>%s</title><h1>This domain is for sale</h1>' "$heading" >"$output" && printf 200 && exit 0 ;;
     empty) : >"$output" && printf 200 && exit 0 ;;
+    wrong-schema) printf '%s\n' '{"type":"string"}' >"$output" && printf 200 && exit 0 ;;
   esac
 fi
-printf '%s' "$page" >"$output"
+if [[ -n $heading ]]; then
+  printf '%s' "$page" >"$output"
+else
+  cat "$SCHEMA" >"$output"
+fi
 printf 200
 BASH
 chmod +x "$test_dir/bin/curl"
@@ -48,6 +54,7 @@ check() {
 	local status=0 output
 	: >"$test_dir/calls"
 	output=$(PATH="$test_dir/bin:$PATH" CALLS="$test_dir/calls" OUTCOME=$4 FAILURES=$5 ONLY=$6 \
+		SCHEMA="$here/../website/public/schemas/dataproduct-v1alpha1.json" \
 		DOCS_ATTEMPTS=3 DOCS_DELAY=0 bash "$here/verify-documentation.sh" 2>&1) || status=$?
 	if [[ $status != "$1" || $output != *"$2"* || $(wc -l <"$test_dir/calls") -ne $3 ]]; then
 		printf 'case %s: exit %s, %s calls\n%s\n' "$4" "$status" "$(wc -l <"$test_dir/calls")" "$output" >&2
@@ -58,20 +65,27 @@ check() {
 home=https://khoist.devantler.tech/
 guide=${home}start/installation/
 consumer=${home}guides/consume-a-product/
-check 0 "OK $guide: Install the controller" 3 none 0 /
-check 0 "OK $consumer: Consume a product" 3 none 0 /
-check 0 "OK $home: Data products on Kubernetes" 5 dns 2 /
-check 1 "FAILED $home: DNS: " 9 dns 99 /
-check 1 "FAILED $home: TLS: curl error 60" 9 tls 99 /
-check 1 "FAILED $home: connection: curl error 7" 9 refused 99 /
-check 1 "FAILED $home: response: HTTP status 404" 9 missing 99 /
-check 1 'content: the page has no heading "Data products on Kubernetes"' 9 parked 99 /
-check 1 "FAILED $home: content: " 9 empty 99 /
+schema=${home}schemas/dataproduct-v1alpha1.json
+check 0 "OK $schema: DataProduct editor schema" 4 none 0 /
+check 0 "OK $guide: Install the controller" 4 none 0 /
+check 0 "OK $consumer: Consume a product" 4 none 0 /
+check 0 "OK $home: Data products on Kubernetes" 6 dns 2 /
+check 1 "FAILED $home: DNS: " 10 dns 99 /
+check 1 "FAILED $home: TLS: curl error 60" 10 tls 99 /
+check 1 "FAILED $home: connection: curl error 7" 10 refused 99 /
+check 1 "FAILED $home: response: HTTP status 404" 10 missing 99 /
+check 1 'content: the page has no heading "Data products on Kubernetes"' 10 parked 99 /
+check 1 "FAILED $home: content: " 10 empty 99 /
 # A broken guide is found next to a working homepage, and the report names it.
-check 1 "OK $home: Data products on Kubernetes" 5 missing 99 /installation/
-check 1 "FAILED $guide: response: HTTP status 404 (tried 3 times)" 5 missing 99 /installation/
+check 1 "OK $home: Data products on Kubernetes" 6 missing 99 /installation/
+check 1 "FAILED $guide: response: HTTP status 404 (tried 3 times)" 6 missing 99 /installation/
 # So is a missing consumer guide, and one that shows another page.
-check 1 "OK $guide: Install the controller" 5 missing 99 /consume-a-product/
-check 1 "FAILED $consumer: response: HTTP status 404 (tried 3 times)" 5 missing 99 /consume-a-product/
-check 1 'content: the page has no heading "Consume a product"' 5 parked 99 /consume-a-product/
-echo "documentation check: a working site, a slow rollout and six kinds of failure behave as expected"
+check 1 "OK $guide: Install the controller" 6 missing 99 /consume-a-product/
+check 1 "FAILED $consumer: response: HTTP status 404 (tried 3 times)" 6 missing 99 /consume-a-product/
+check 1 'content: the page has no heading "Consume a product"' 6 parked 99 /consume-a-product/
+# The schema can be missing, wrong or still rolling out when all guides work.
+check 1 "FAILED $schema: response: HTTP status 404 (tried 3 times)" 6 missing 99 /dataproduct-v1alpha1.json
+check 1 "FAILED $schema: content: the schema differs from the checked-out file (tried 3 times)" 6 wrong-schema 99 /dataproduct-v1alpha1.json
+check 1 "FAILED $schema: content: the schema differs from the checked-out file (tried 3 times)" 6 parked 99 /dataproduct-v1alpha1.json
+check 0 "OK $schema: DataProduct editor schema" 5 wrong-schema 4 /dataproduct-v1alpha1.json
+echo "documentation check: the published guides and schema handle success, rollout delay and failure"
