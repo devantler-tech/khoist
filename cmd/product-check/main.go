@@ -67,18 +67,26 @@ func run(ctx context.Context, args []string, setting string, out io.Writer) (int
 		)
 	}
 
-	if parseErr != nil || len(files) == 0 || len(files) > 32 || flags.NArg() != 0 ||
-		(*format != "text" && *format != "json") || (*version != "v1" && *version != "v2") ||
-		(*profile != "compatibility" && *profile != "api-only") {
-		const usage = "usage: product-check --file FILE [--file FILE ...] [--namespace NAMESPACE] " +
-			"[--report-version v1|v2] [--profile compatibility|api-only] [--format text|json]"
-		if parseErr != nil {
-			// Other parse errors can contain input values. Include only a plain option name.
-			name, unknown := strings.CutPrefix(parseErr.Error(), "flag provided but not defined: ")
-			if unknown && optionName.MatchString(name) {
-				return 1, fmt.Errorf("flag provided but not defined: %s\n%s", name, usage)
-			}
+	const usage = "usage: product-check --file FILE [--file FILE ...] [--namespace NAMESPACE] " +
+		"[--report-version v1|v2] [--profile compatibility|api-only] [--format text|json]"
+	if parseErr != nil {
+		// Other parse errors can contain input values. Include only a plain option name.
+		name, unknown := strings.CutPrefix(parseErr.Error(), "flag provided but not defined: ")
+		if unknown && optionName.MatchString(name) {
+			return 1, fmt.Errorf("flag provided but not defined: %s\n%s", name, usage)
 		}
+		return 1, errors.New(usage)
+	}
+	if *format != "text" && *format != "json" {
+		return 1, fmt.Errorf("--format must be text or json\n%s", usage)
+	}
+	if *profile != "compatibility" && *profile != "api-only" {
+		return 1, fmt.Errorf("--profile must be compatibility or api-only\n%s", usage)
+	}
+	if *version != "v1" && *version != "v2" {
+		return 1, fmt.Errorf("--report-version must be v1 or v2\n%s", usage)
+	}
+	if len(files) == 0 || len(files) > 32 || flags.NArg() != 0 {
 		return 1, errors.New(usage)
 	}
 	inputs := make([]io.Reader, 0, len(files))

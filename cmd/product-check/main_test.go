@@ -282,3 +282,59 @@ func TestWrongTypeKeepsExistingJSONReports(t *testing.T) {
 		})
 	}
 }
+
+func TestInvalidOptionValueNamesOption(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{
+			name: "format",
+			args: []string{"--file", "/missing-private-file", "--format", "PRIVATE_FORMAT"},
+			want: "--format must be text or json",
+		},
+		{
+			name: "profile",
+			args: []string{"--file", "/missing-private-file", "--profile", "PRIVATE_PROFILE"},
+			want: "--profile must be compatibility or api-only",
+		},
+		{
+			name: "report-version",
+			args: []string{
+				"--file",
+				"/missing-private-file",
+				"--report-version",
+				"PRIVATE_VERSION",
+			},
+			want: "--report-version must be v1 or v2",
+		},
+	}
+
+	const usage = "usage: product-check --file FILE [--file FILE ...] [--namespace NAMESPACE] " +
+		"[--report-version v1|v2] [--profile compatibility|api-only] [--format text|json]"
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+
+			code, err := run(t.Context(), tt.args, "true", &out)
+
+			if code != 1 || err == nil {
+				t.Fatalf("expected exit code 1 and an error, got code=%d error=%v", code, err)
+			}
+
+			if !strings.HasPrefix(err.Error(), tt.want+"\n"+usage) {
+				t.Errorf("unexpected error message: %q", err.Error())
+			}
+
+			if strings.Contains(err.Error(), "PRIVATE_") {
+				t.Errorf("error exposed private input: %q", err.Error())
+			}
+
+			if out.Len() != 0 {
+				t.Errorf("unexpected output: %q", out.String())
+			}
+		})
+	}
+}
