@@ -83,6 +83,8 @@ A pass says that the descriptions are well formed and fit together, not that the
 or reachable. The [publisher guide](docs/publisher-preflight.md) covers the released command,
 namespace selection and exit codes.
 
+On a Mac with Apple Silicon, [run the released checker without Go](https://khoist.devantler.tech/guides/check-declarations/#check-files-on-a-mac-without-go).
+
 ### Publish and query locally
 
 On Linux (amd64 or arm64), follow the [local publication guide](https://khoist.devantler.tech/start/quickstart/#publish-and-query-locally).

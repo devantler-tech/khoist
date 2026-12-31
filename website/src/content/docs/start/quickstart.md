@@ -12,7 +12,7 @@ You need Linux on amd64 or arm64, with Bash, curl, sed, tar, gzip and sha256sum.
 Keep port 18982 free for the registry.
 
 On another system, [run the example API from source](#run-the-example-api-from-source) instead.
-On a Mac with Apple Silicon, you can also [check a declaration without Go](/guides/check-declarations/#check-files-on-a-mac-without-go).
+On a Mac with Apple Silicon, you can jump straight to [checking a declaration](#check-a-product-declaration).
 
 ## Publish and query locally
 
@@ -95,8 +95,11 @@ The first response contains only Nordhavn. The second describes the
 
 ## Check a product declaration
 
-Return to the first terminal. Press `Ctrl+C` to stop the HTTP server.
-Stay in the `khoist` directory and run
+On a Mac with Apple Silicon, [download and run the released checker](/guides/check-declarations/#check-files-on-a-mac-without-go)
+to check a declaration without Go.
+
+From a source checkout, press `Ctrl+C` in the first terminal if the example
+HTTP server is running. Run the command from the `khoist` directory.
 
 ```bash
 PUBLISHER_PREFLIGHT_ENABLED=true go run ./cmd/product-check --file website/public/examples/harbour-product.yaml
