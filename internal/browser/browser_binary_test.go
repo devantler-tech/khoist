@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+	"time"
 
 	"github.com/go-rod/rod/lib/launcher"
 )
@@ -64,7 +65,7 @@ func browserResolutionFor(configured string) *browserResolution {
 // resolveConfiguredBrowser validates the browser selected with -rod=bin=<path> within
 // ctx and, when it works, launches it as given.
 func resolveConfiguredBrowser(ctx context.Context, bin string) (string, error) {
-	if err := validateBrowser(ctx, bin); err != nil {
+	if err := validateBrowser(ctx, bin, browserAnswerTimeout); err != nil {
 		return "", fmt.Errorf(
 			"validate the configured browser %s: %w; %s",
 			bin,
@@ -99,7 +100,7 @@ func resolveManagedBrowser(ctx context.Context, managed *launcher.Browser) (stri
 			browserSelectionHint,
 		)
 	}
-	if err := validateBrowser(ctx, bin); err != nil {
+	if err := validateBrowser(ctx, bin, browserAnswerTimeout); err != nil {
 		return "", fmt.Errorf(
 			"validate the Rod-managed browser %s: %w; remove %s to download it again, or %s",
 			bin,
@@ -116,11 +117,27 @@ const browserSelectionHint = "to use an installed browser, append -args -rod=bin
 const configuredBrowserHint = "name a working browser with -rod=bin=<path>, " +
 	"or drop the option to use the Rod-managed browser"
 
-// validateBrowser renders about:blank headlessly with the same arguments Rod uses. The
-// browser runs in its own process group, which is killed when ctx ends and again once
+// browserAnswerTimeout bounds one attempt to validate a browser. The first start on a new
+// machine can miss it, so one missed attempt is repeated.
+const browserAnswerTimeout = 30 * time.Second
+
+// validateBrowser checks that the browser renders a page. The result counts for the whole
+// test binary, so a browser that missed its first deadline gets a second attempt while ctx lasts.
+func validateBrowser(ctx context.Context, bin string, answer time.Duration) error {
+	err := renderBlankPage(ctx, bin, answer)
+	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+		return renderBlankPage(ctx, bin, answer)
+	}
+	return err
+}
+
+// renderBlankPage renders about:blank headlessly with the same arguments Rod uses. The
+// browser runs in its own process group, which is killed when the attempt ends and again once
 // the call returns, and its output pipes are released after browserExitTimeout, so a
 // helper process can neither hold the call nor outlive it.
-func validateBrowser(ctx context.Context, bin string) error {
+func renderBlankPage(ctx context.Context, bin string, answer time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, answer)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "--headless", "--no-sandbox", "--use-mock-keychain",
 		"--disable-dev-shm-usage", "--disable-gpu", "--dump-dom", "about:blank")
 	ownProcessGroup(cmd)

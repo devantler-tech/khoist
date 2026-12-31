@@ -26,19 +26,21 @@ func launchBrowser(t *testing.T, extra ...flags.Flag) string {
 // launchBrowserProfile also returns the profile directory the launch created.
 func launchBrowserProfile(t *testing.T, extra ...flags.Flag) (string, string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
-	browserLauncher := launcher.New().Context(ctx).Headless(true).NoSandbox(true)
+	browserLauncher := launcher.New().Headless(true).NoSandbox(true)
 	for _, flag := range extra {
 		browserLauncher = browserLauncher.Set(flag)
 	}
-	// Resolve the executable under the same deadline before launching: Rod's own
-	// resolution validates a downloaded browser without one.
-	bin, err := browserBinary(ctx, browserLauncher.Get(flags.Bin))
+	// Resolve the executable before launching: Rod's own resolution validates a
+	// downloaded browser without a deadline. This one has room for two attempts.
+	resolveCtx, cancelResolve := context.WithTimeout(t.Context(), 3*browserAnswerTimeout)
+	defer cancelResolve()
+	bin, err := browserBinary(resolveCtx, browserLauncher.Get(flags.Bin))
 	if err != nil {
 		t.Fatalf("resolve browser: %v", err)
 	}
-	browserLauncher = browserLauncher.Bin(bin)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	browserLauncher = browserLauncher.Context(ctx).Bin(bin)
 	profile := browserLauncher.Get(flags.UserDataDir)
 	controlURL, err := browserLauncher.Launch()
 	if err != nil {

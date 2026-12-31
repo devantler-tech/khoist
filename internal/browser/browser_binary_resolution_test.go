@@ -24,7 +24,7 @@ func TestBrowserValidationRejectsAMissingBinaryPromptly(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), resolutionDeadline)
 	defer cancel()
 	started := time.Now()
-	err := validateBrowser(ctx, filepath.Join(t.TempDir(), "missing-browser"))
+	err := validateBrowser(ctx, filepath.Join(t.TempDir(), "missing-browser"), browserAnswerTimeout)
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("validate a missing binary: error = %v, want not-exist", err)
 	}

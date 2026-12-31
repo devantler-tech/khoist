@@ -41,9 +41,43 @@ func writeScript(t *testing.T, path, body string) {
 func TestBrowserValidationRejectsABinaryWithoutHeadlessOutput(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), resolutionDeadline)
 	defer cancel()
-	err := validateBrowser(ctx, writeExecutable(t, "echo 'not a browser'\n"))
+	bin := writeExecutable(t, "echo 'not a browser'\n")
+	err := validateBrowser(ctx, bin, browserAnswerTimeout)
 	if err == nil || !strings.Contains(err.Error(), "headless blank page") {
 		t.Fatalf("validate a non-browser: error = %v, want the headless-output diagnostic", err)
+	}
+}
+
+// TestBrowserValidationRepeatsAMissedFirstStart proves a browser that hangs once, as on a
+// machine that has never started it, is asked again, and that a second miss is reported.
+func TestBrowserValidationRepeatsAMissedFirstStart(t *testing.T) {
+	for _, test := range []struct {
+		name, body string
+		want       error
+	}{
+		{"answers the second time", "printf '%%s' '%s'\n", nil},
+		{"never answers", "exec sleep 600 # %s\n", context.DeadlineExceeded},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			runs := filepath.Join(t.TempDir(), "runs")
+			bin := writeExecutable(t, fmt.Sprintf(
+				"echo run >> '%s'\n[ \"$(wc -l < '%s')\" -gt 1 ] || exec sleep 600\n"+test.body,
+				runs, runs, headlessBlankPage,
+			))
+
+			err := validateBrowser(t.Context(), bin, resolutionDeadline)
+
+			if !errors.Is(err, test.want) {
+				t.Fatalf("validate after a missed start: error = %v, want %v", err, test.want)
+			}
+			raw, err := os.ReadFile(filepath.Clean(runs))
+			if err != nil {
+				t.Fatalf("the browser was never started: %v", err)
+			}
+			if count := strings.Count(string(raw), "run"); count != 2 {
+				t.Fatalf("browser started %d times, want twice", count)
+			}
+		})
 	}
 }
 
@@ -57,7 +91,7 @@ func validateWithHelper(t *testing.T, bin, pidFile string) (time.Duration, int, 
 	go func() { helper <- waitForLiveHelper(pidFile, resolutionDeadline) }()
 
 	started := time.Now()
-	err := validateBrowser(ctx, bin)
+	err := validateBrowser(ctx, bin, browserAnswerTimeout)
 	elapsed := time.Since(started)
 	return elapsed, <-helper, err
 }
