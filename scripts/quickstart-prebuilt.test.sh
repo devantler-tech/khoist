@@ -19,7 +19,11 @@ done
 cat >"$work/stubs/go" <<'SH'
 #!/usr/bin/env bash
 touch "$QUICKSTART_TEST_WORK/go"
-exit 66
+case "$*" in
+'env GOOS') printf 'linux\n' ;;
+'env GOARCH') printf 'amd64\n' ;;
+*) exit 66 ;;
+esac
 SH
 cat >"$work/stubs/uname" <<'SH'
 #!/usr/bin/env bash
@@ -45,16 +49,29 @@ run() {
 	local expected=$1 status=0
 	shift
 	rm -f -- "$work/go" "$work/curl"
-	output=$(bash "$bundle/quickstart.sh" "$@" 2>&1) || status=$?
+	output=$(bash "$@" 2>&1) || status=$?
 	[[ $status == "$expected" ]] || fail "exit $status, expected $expected"
+}
+
+run_prebuilt() {
+	local expected=$1
+	shift
+	run "$expected" "$bundle/quickstart.sh" "$@"
 	[[ ! -e $work/go ]] || fail 'launcher invoked Go'
 }
 
 reject() {
 	local status=$1 message=$2
 	shift 2
-	run "$status" "$@"
+	run_prebuilt "$status" "$@"
 	[[ $output == *"$message"* && ! -e $work/curl ]] || fail "expected preflight rejection for $message"
+}
+
+expect_download() {
+	local arch=$1
+	if [[ ! -f $work/curl ]] || ! grep -Fxq "https://dl.k8s.io/release/v1.35.0/bin/linux/$arch/kube-apiserver" "$work/curl"; then
+		fail "expected the kube-apiserver download for $arch"
+	fi
 }
 
 reject 2 'Usage:' --unknown
@@ -85,10 +102,17 @@ for arch in amd64 arm64; do
 	amd64) QUICKSTART_TEST_PLATFORM='Linux x86_64' ;;
 	arm64) QUICKSTART_TEST_PLATFORM='Linux aarch64' ;;
 	esac
-	run 67 --prebuilt
-	grep -Fxq "https://dl.k8s.io/release/v1.35.0/bin/linux/$arch/kube-apiserver" "$work/curl" ||
-		fail "wrong upstream tool for $arch"
+	run_prebuilt 67 --prebuilt
+	expect_download "$arch"
 done
 
+run 1 "$scripts/quickstart.sh"
+[[ $output == *'checkout root'* && ! -e $work/go && ! -e $work/curl ]] ||
+	fail 'expected checkout root rejection before invoking Go or downloading'
+
+cd "${scripts%/*}"
+run 67 "$scripts/quickstart.sh"
+expect_download amd64
+
 [[ -z $(ls -A -- "$TMPDIR") ]] || fail 'left temporary files behind'
-echo 'PASS: prebuilt quickstart preflight'
+echo 'PASS: quickstart preflight'
