@@ -552,6 +552,48 @@ func TestCommandUsesRegularDescriptorAndPublishesValidatedJSON(t *testing.T) {
 	}
 }
 
+// Asking for help must succeed without opening a descriptor or contacting an endpoint.
+func TestHelpPrintsUsageWithoutSideEffects(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		requests.Add(1)
+	}))
+	defer server.Close()
+	for _, args := range [][]string{
+		{"--help"},
+		{"-h"},
+		{"--descriptor", filepath.Join(t.TempDir(), "missing.json"), "--help"},
+	} {
+		var output bytes.Buffer
+		if err := run(context.Background(), args, &output, server.Client()); err != nil {
+			t.Fatalf("%v: help returned %v", args, err)
+		}
+		for _, want := range []string{"usage", "--descriptor", "--output", "--approved-endpoint", "--station"} {
+			if !strings.Contains(strings.ToLower(output.String()), want) {
+				t.Fatalf("%v: usage lacks %q: %q", args, want, output.String())
+			}
+		}
+	}
+	if requests.Load() != 0 {
+		t.Fatal("help contacted an endpoint")
+	}
+}
+
+// Invalid and missing options keep failing and publish nothing.
+func TestInvalidAndMissingOptionsStillFail(t *testing.T) {
+	for _, args := range [][]string{
+		nil,
+		{"--unknown"},
+		{"--descriptor", "d.json"},
+		{"--descriptor", "d.json", "--output", "o", "--approved-endpoint", "https://x.example", "extra"},
+	} {
+		var output bytes.Buffer
+		if err := run(context.Background(), args, &output, nil); err == nil || output.Len() != 0 {
+			t.Fatalf("%v: expected failure with no output", args)
+		}
+	}
+}
+
 // The descriptor is produced by the real registry from metadata, rather than a client-shaped fixture.
 func exportedDescriptor(ctx context.Context, t *testing.T, endpoint string) []byte {
 	t.Helper()
