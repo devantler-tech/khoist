@@ -552,6 +552,27 @@ func TestCommandUsesRegularDescriptorAndPublishesValidatedJSON(t *testing.T) {
 	}
 }
 
+// Asking for the flags must not require a descriptor or contact any endpoint.
+func TestHelpPrintsUsageWithoutAccess(t *testing.T) {
+	for _, flag := range []string{"--help", "-h"} {
+		var output bytes.Buffer
+		if err := run(context.Background(), []string{flag}, &output, http.DefaultClient); err != nil {
+			t.Fatalf("%s failed: %v", flag, err)
+		}
+		if !strings.Contains(output.String(), "--descriptor") ||
+			!strings.Contains(output.String(), "--approved-endpoint") {
+			t.Fatalf("%s did not print usage: %q", flag, output.String())
+		}
+	}
+	for _, args := range [][]string{{"--unknown"}, {"--descriptor", "x"}, {}} {
+		var output bytes.Buffer
+		if err := run(context.Background(), args, &output, http.DefaultClient); err == nil ||
+			output.Len() != 0 {
+			t.Fatalf("invalid arguments accepted: %v", args)
+		}
+	}
+}
+
 // The descriptor is produced by the real registry from metadata, rather than a client-shaped fixture.
 func exportedDescriptor(ctx context.Context, t *testing.T, endpoint string) []byte {
 	t.Helper()

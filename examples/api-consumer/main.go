@@ -340,7 +340,13 @@ func run(ctx context.Context, args []string, writer io.Writer, client *http.Clie
 	name := flags.String("output", "", "Named observations output")
 	approved := flags.String("approved-endpoint", "", "Exact independently approved HTTPS URL")
 	station := flags.String("station", "", "Optional station filter")
-	if flags.Parse(args) != nil || flags.NArg() != 0 || *path == "" || *name == "" ||
+	parseErr := flags.Parse(args)
+	if errors.Is(parseErr, flag.ErrHelp) {
+		flags.SetOutput(writer)
+		flags.Usage()
+		return nil
+	}
+	if parseErr != nil || flags.NArg() != 0 || *path == "" || *name == "" ||
 		*approved == "" {
 		return errors.New(
 			"usage: api-consumer --descriptor FILE --output NAME --approved-endpoint HTTPS_URL [--station STATION]",
