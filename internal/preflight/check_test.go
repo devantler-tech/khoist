@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	data "github.com/devantler-tech/khoist/api/v1alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -594,7 +595,6 @@ func TestCustomYAMLTagIsRejected(t *testing.T) {
 func TestCompleteReportBudget(t *testing.T) {
 	// Compile the immutable schema before parallel workload timing. This case exercises
 	// the encoded budget; cancellation is independently exercised by its own regression.
-	// It runs before the parallel tests, so they cannot use up its five seconds.
 	if _, err := loadAdmission(); err != nil {
 		t.Fatal(err)
 	}
@@ -604,11 +604,16 @@ func TestCompleteReportBudget(t *testing.T) {
 		p.Spec.Description = strings.Repeat("x", 7300)
 		products = append(products, p)
 	}
-	r := check(t, bundle(t, products...))
-	requireCode(t, r, "PreviewLimit")
-	if r.Valid || len(r.Descriptors) != 0 {
-		t.Fatal("oversized report emitted partial public previews")
-	}
+	selection := bundle(t, products...)
+	// The bubble's clock stands still while the check works, so a slow machine cannot use up
+	// its five seconds.
+	synctest.Test(t, func(t *testing.T) {
+		r := check(t, selection)
+		requireCode(t, r, "PreviewLimit")
+		if r.Valid || len(r.Descriptors) != 0 {
+			t.Fatal("oversized report emitted partial public previews")
+		}
+	})
 }
 
 func TestYAMLScalarPublication(t *testing.T) {
