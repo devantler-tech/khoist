@@ -2,8 +2,15 @@
 # Publish only to our own Kubernetes API server. No nodes or shared kubeconfig.
 set -euo pipefail
 
+product_fixture=website/public/examples/harbour-product.yaml
+crd_path=config/crd/bases
+crd_file=data.devantler.tech_dataproducts.yaml
 prebuilt=false
 if (($# == 0)); then
+	if [[ ! -f go.mod || ! -f $product_fixture || ! -f $crd_path/$crd_file ]]; then
+		echo 'Run bash scripts/quickstart.sh from the KHoist checkout root.' >&2
+		exit 1
+	fi
 	platform="$(go env GOOS)/$(go env GOARCH)"
 elif (($# == 1)) && [[ $1 == --prebuilt ]]; then
 	prebuilt=true
@@ -34,14 +41,12 @@ linux/arm64)
 	;;
 esac
 
-product_fixture=website/public/examples/harbour-product.yaml
-crd_path=config/crd/bases
 if [[ $prebuilt == true ]]; then
 	launcher=$(realpath -e -- "${BASH_SOURCE[0]}")
 	bundle=${launcher%/*}
 	binaries=(khoist quickstart api-consumer product-check)
 	product_fixture="$bundle/$product_fixture"
-	crd_path="$bundle/$crd_path/data.devantler.tech_dataproducts.yaml"
+	crd_path="$bundle/$crd_path/$crd_file"
 
 	require_bundle_file() {
 		local file=$1
