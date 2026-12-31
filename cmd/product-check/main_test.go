@@ -29,8 +29,17 @@ func TestFileArgumentErrors(t *testing.T) {
 		var out bytes.Buffer
 		code, err := run(t.Context(), tc.args, "true", &out)
 		if code != 1 || out.Len() != 0 || err == nil ||
-			!strings.HasPrefix(err.Error(), tc.message+"\nusage: ") || strings.Contains(err.Error(), private) {
-			t.Fatalf("expected %q and usage only, got code=%d stdout=%q err=%v", tc.message, code, out.String(), err)
+			!strings.HasPrefix(
+				err.Error(),
+				tc.message+"\nusage: ",
+			) || strings.Contains(err.Error(), private) {
+			t.Fatalf(
+				"expected %q and usage only, got code=%d stdout=%q err=%v",
+				tc.message,
+				code,
+				out.String(),
+				err,
+			)
 		}
 	}
 }
