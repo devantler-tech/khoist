@@ -1,0 +1,194 @@
+---
+import composition from "../../../docs/examples/composition.yaml?raw";
+import { parseRegistryDemo } from "../lib/registry-demo.mjs";
+
+const products = parseRegistryDemo(composition);
+const names = new Map(products.map(({ id, name }) => [id, name]));
+---
+
+<div class="registry-demo">
+  <nav aria-label="Sample products">
+    <ul class="product-links">
+      {products.map((product) => (
+        <li><a href={`#${product.id}`}>{product.name}</a></li>
+      ))}
+    </ul>
+  </nav>
+
+  {products.map((product) => (
+    <section class="product-card" aria-labelledby={product.id}>
+      <h2 id={product.id} tabindex="-1">{product.name}</h2>
+      <p>{product.description}</p>
+      <dl class="product-metadata">
+        <div>
+          <dt>Owner</dt>
+          <dd>{product.owner}</dd>
+        </div>
+        <div>
+          <dt>Version</dt>
+          <dd><code>{product.version}</code></dd>
+        </div>
+      </dl>
+
+      <h3>Dependencies</h3>
+      {product.inputs.length > 0 ? (
+        <ul class="dependencies">
+          {product.inputs.map((input) => (
+            <li>
+              <a href={`#${input.productId}`}>{names.get(input.productId)}</a>
+              <span class="input-detail">
+                Output <code>{input.output}</code> used as <code>{input.name}</code>
+                {input.protocol && ` · ${input.protocol}`}
+                {input.minimumVersion && <> · Minimum version <code>{input.minimumVersion}</code></>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : <p>None declared.</p>}
+
+      <h3>Outputs</h3>
+      <ul class="outputs">
+        {product.outputs.map((output) => (
+          <li>
+            <code>{output.name}</code>
+            <details>
+              <summary>Example API description</summary>
+              <dl class="api-metadata">
+                <div>
+                  <dt>Protocol</dt>
+                  <dd>{output.protocol}</dd>
+                </div>
+                <div>
+                  <dt>Endpoint path</dt>
+                  <dd><code>{output.endpointPath}</code></dd>
+                </div>
+                <div>
+                  <dt>Contract path</dt>
+                  <dd><code>{output.contractPath}</code></dd>
+                </div>
+              </dl>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
+</div>
+
+<style>
+  .registry-demo {
+    display: grid;
+    gap: 1rem;
+    overflow-wrap: anywhere;
+  }
+
+  .registry-demo > * + * {
+    margin-block-start: 0;
+  }
+
+  .product-links,
+  .dependencies,
+  .outputs {
+    padding: 0;
+    list-style: none;
+  }
+
+  .product-links {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: 0.5rem;
+    margin: 0;
+  }
+
+  .product-links > li {
+    margin: 0;
+  }
+
+  .product-links a {
+    display: block;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: 0.5rem;
+    background: var(--sl-color-gray-6);
+    font-weight: 600;
+  }
+
+  .product-links a:hover,
+  .product-links a:focus-visible {
+    border-color: var(--sl-color-accent);
+    background: var(--sl-color-accent-low);
+  }
+
+  .product-card {
+    min-width: 0;
+    padding: clamp(0.875rem, 3vw, 1.5rem);
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: 0.5rem;
+  }
+
+  .product-card:has(h2:target) {
+    border-color: var(--sl-color-accent);
+  }
+
+  .product-card > h2 {
+    margin: 0;
+    font-size: var(--sl-text-2xl);
+  }
+
+  .product-card > h3 {
+    font-size: var(--sl-text-lg);
+  }
+
+  .product-metadata,
+  .api-metadata {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: 0.5rem 1rem;
+  }
+
+  dt {
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-sm);
+    font-weight: 600;
+  }
+
+  dd {
+    margin: 0;
+  }
+
+  .dependencies > li {
+    padding: 0.5rem 0;
+    border-block-start: 1px solid var(--sl-color-hairline);
+  }
+
+  .input-detail {
+    display: block;
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-sm);
+  }
+
+  .outputs {
+    margin-block-end: 0;
+  }
+
+  .outputs details {
+    margin-block-start: 0.5rem;
+    padding: 0.375rem 0.75rem;
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: 0.5rem;
+    background: var(--sl-color-gray-6);
+  }
+
+  .outputs summary {
+    padding-block: 0.25rem;
+    cursor: pointer;
+  }
+
+  .api-metadata {
+    margin-block: 0.5rem;
+  }
+
+  code {
+    overflow-wrap: anywhere;
+  }
+</style>

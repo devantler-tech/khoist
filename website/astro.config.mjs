@@ -60,6 +60,7 @@ export default defineConfig({
           label: "Start here",
           items: [
             { label: "Overview", link: "/" },
+            { label: "Explore the registry", link: "/start/registry-demo/" },
             { label: "Try a data product", link: "/start/quickstart/" },
             { label: "Install the controller", link: "/start/installation/" },
           ],
