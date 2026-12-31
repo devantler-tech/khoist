@@ -11,10 +11,12 @@ team records who owns it, how to query it and what it depends on. A controller c
 dependencies exist and reports whether the product is ready. A read-only registry lists every
 product for people and for tools.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="website/src/assets/registry-dark.png">
-  <img src="website/src/assets/registry-light.png" width="800" alt="The KHoist registry. A list of three products on the left; on the right, the Coastal summary product with its owner, version, readiness, API links and the two products it depends on.">
-</picture>
+<a href="https://khoist.devantler.tech/start/registry-demo/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="website/src/assets/registry-dark.png">
+    <img src="website/src/assets/registry-light.png" width="800" alt="Explore the KHoist registry sample with three products, including Coastal summary and its dependencies.">
+  </picture>
+</a>
 
 *The registry showing the three products in [`composition.yaml`](docs/examples/composition.yaml),
 with the optional dependency checks switched on. The

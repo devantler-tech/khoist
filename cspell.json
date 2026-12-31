@@ -554,12 +554,23 @@
       ]
     },
     {
+      "filename": "website/tests/registry-demo.test.mjs",
+      "words": ["labelledby"]
+    },
+    {
       "filename": "internal/provider/v1/legacy_reader_test.go",
       "ignoreRegExpList": ["/(?<=\"password\":\")[A-Za-z0-9+/]{12}(?=\")/g"]
     },
     {
       "filename": "cspell.json",
-      "words": ["BootstrapSucceded", "fiel", "inspecti", "sngl", "untt"],
+      "words": [
+        "BootstrapSucceded",
+        "fiel",
+        "inspecti",
+        "labelledby",
+        "sngl",
+        "untt"
+      ],
       "ignoreRegExpList": [
         "/\"\\/(?:[^\"\\\\\\r\\n]|\\\\[^\\r\\n])*\\/[gimu]+\"/g"
       ]
