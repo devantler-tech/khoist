@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check that a reader can open the published guides and download the DataProduct editor schema.
-# Verify the homepage, installation guide and consumer guide by heading, and compare the schema
-# byte for byte with the checked-out public file.
+# Verify the homepage, installation guide, quickstart and consumer guide by heading, and compare
+# the schema byte for byte with the checked-out public file.
 #
 #   verify-documentation.sh [<address>]
 #
@@ -50,7 +50,12 @@ problem() {
 }
 
 failed=0
-for endpoint in "/ index.mdx" "/start/installation/ start/installation.md" "/guides/consume-a-product/ guides/consume-a-product.md" "$schema_path"; do
+for endpoint in \
+	"/ index.mdx" \
+	"/start/installation/ start/installation.md" \
+	"/start/quickstart/ start/quickstart.md" \
+	"/guides/consume-a-product/ guides/consume-a-product.md" \
+	"$schema_path"; do
 	read -r path source <<<"$endpoint"
 	heading=
 	if [[ -n $source ]]; then
