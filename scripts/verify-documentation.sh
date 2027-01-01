@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check that a reader can open the published guides and download the DataProduct editor schema.
-# Verify the homepage, guides and registry demo by heading, check the demo's quickstart link,
-# and compare the schema and Harbour example byte for byte with their checked-out files.
+# Verify the homepage, guides and registry demo by heading, check the installation command
+# and the demo's quickstart link, and compare the schema and Harbour example with their checked-out files.
 # Discovery mode checks the published search metadata for the first-use guides.
 #
 #   verify-documentation.sh [--discovery] [<address>]
@@ -34,6 +34,7 @@ website=$(cd "$(dirname "${BASH_SOURCE[0]}")/../website" && pwd)
 docs=$website/src/content/docs
 schema_path=/schemas/dataproduct-v1alpha1.json
 example_path=/examples/harbour-product.yaml
+harbour_command="kubectl apply -f https://khoist.devantler.tech$example_path"
 body=$(mktemp)
 trap 'rm -f "$body"' EXIT
 
@@ -97,6 +98,14 @@ discovery_problem() {
 	done
 }
 
+has_harbour_command() {
+	# Starlight puts the exact copyable command in the code block's copy button.
+	tr '\n\t\r' '   ' <"$body" |
+		sed -E 's/<!--([^-]|-[^-])*-->//g' |
+		grep -Eo '<button[[:space:]][^>]*>' |
+		grep -F -e " data-code=\"$harbour_command\"" -e " data-code='$harbour_command'" >/dev/null
+}
+
 problem() {
 	local url=$1 heading=$2 link=$3 reason
 	if "$discovery"; then
@@ -118,6 +127,8 @@ problem() {
 		echo "content: the page has no heading \"$heading\""
 	elif [[ -n $link ]] && ! tr '\n\t\r' '   ' <"$body" | grep -Eo '<a[[:space:]][^>]*>' | grep -F -e " href=\"$link\"" -e " href='$link'" >/dev/null; then
 		echo "content: the page has no link to \"$link\""
+	elif [[ $url == "$address/start/installation/" ]] && ! has_harbour_command; then
+		echo "content: the page has no copyable Harbour command"
 	fi
 }
 

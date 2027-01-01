@@ -22,9 +22,14 @@ done
 echo "$url" >>"$CALLS"
 link=''
 asset=''
+copy_button=''
+harbour_command='kubectl apply -f https://khoist.devantler.tech/examples/harbour-product.yaml'
 case "$url" in
   https://khoist.devantler.tech/) heading='Data products on Kubernetes' ;;
-  https://khoist.devantler.tech/start/installation/) heading='Install the controller' ;;
+  https://khoist.devantler.tech/start/installation/)
+    heading='Install the controller'
+    copy_button="<button title=\"Copy to clipboard\" data-code=\"$harbour_command\"><div></div></button>"
+    ;;
   https://khoist.devantler.tech/start/quickstart/) heading='Try a data product' ;;
   https://khoist.devantler.tech/guides/consume-a-product/) heading='Consume a product' ;;
   https://khoist.devantler.tech/start/registry-demo/)
@@ -45,6 +50,18 @@ if (($(wc -l <"$CALLS") <= FAILURES)) && [[ $url == *"$ONLY" ]]; then
     missing) printf '%s' "$page" >"$output" && printf 404 && exit 0 ;;
     parked) printf '<title>%s</title><h1>This domain is for sale</h1>%s' "$heading" "$link" >"$output" && printf 200 && exit 0 ;;
     empty) : >"$output" && printf 200 && exit 0 ;;
+    missing-harbour-command) printf '%s' "$page" >"$output" && printf 200 && exit 0 ;;
+    wrong-harbour-command)
+      printf '%s\n' "$page" \
+        '<button title="Copy to clipboard" data-code="kubectl apply -f https://khoist.devantler.tech/examples/harbour-observations.yaml"><div></div></button>' >"$output"
+      printf 200 && exit 0
+      ;;
+    harbour-command-decoys)
+      printf '%s\n' "$page" \
+        "<span data-code=\"$harbour_command\"></span>" \
+        "<button data-code=\"$harbour_command.bak\"><div></div></button>" >"$output"
+      printf 200 && exit 0
+      ;;
     missing-link)
       printf '%s\n' "$page" \
         '<span href="/start/quickstart/">Quickstart</span>' \
@@ -58,7 +75,7 @@ fi
 if [[ -n $asset ]]; then
   cat "$asset" >"$output"
 else
-  printf '%s%s' "$page" "$link" >"$output"
+  printf '%s%s%s' "$page" "$link" "$copy_button" >"$output"
 fi
 printf 200
 BASH
@@ -112,6 +129,10 @@ check 1 "FAILED $home: content: " 17 empty 99 /
 # A broken guide is found next to a working homepage, and the report names it.
 check 1 "OK $home: Data products on Kubernetes" 9 missing 99 /installation/
 check 1 "FAILED $guide: response: HTTP status 404 (tried 3 times)" 9 missing 99 /installation/
+check 1 "FAILED $guide: content: the page has no copyable Harbour command (tried 3 times)" 9 missing-harbour-command 99 /installation/
+check 1 "FAILED $guide: content: the page has no copyable Harbour command (tried 3 times)" 9 wrong-harbour-command 99 /installation/
+check 1 "FAILED $guide: content: the page has no copyable Harbour command (tried 3 times)" 9 harbour-command-decoys 99 /installation/
+check 0 "OK $guide: Install the controller" 8 wrong-harbour-command 2 /installation/
 # Both a missing quickstart and a quickstart with the wrong heading fail verification.
 check 1 "FAILED $quickstart: response: HTTP status 404 (tried 3 times)" 9 missing 99 /quickstart/
 check 1 "FAILED $quickstart: content: the page has no heading \"Try a data product\" (tried 3 times)" 9 parked 99 /quickstart/
