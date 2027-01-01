@@ -3,8 +3,9 @@ title: Upgrade an installation
 description: Update CRDs and immutable workloads while preserving product resources.
 ---
 
-Select and verify the new release before changing the installation. Record the current
-chart version, verified image digest and operator-owned values so you have a recovery path.
+Choose and [verify the new release](/start/installation/#choose-and-verify-a-release)
+before changing the installation. Record the current chart version, chart digest,
+verified image digest and operator-owned values so you have a recovery path.
 Review release notes for Kubernetes API and retained compatibility changes.
 The current chart requires Kubernetes **1.35 or newer**. Confirm the selected release's
 `kubeVersion` against your cluster before applying its CRD or upgrading workloads.
@@ -36,13 +37,14 @@ That release retains the field so existing declarations can be removed before th
 Helm installs files in `crds/` on first installation. It does not upgrade or delete
 an existing CRD when you upgrade the chart.
 
-After reviewing the selected release's CRD, replace `<version>` with its number, without the `v`, and apply it before
-upgrading workloads:
+Set the chart reference to the digest you verified, including the `sha256:` prefix.
+Review the selected chart’s CRD, then apply it before upgrading workloads:
 
 ```bash
-helm show crds oci://ghcr.io/devantler-tech/charts/khoist \
-  --version '<version>' | kubectl apply -f -
-kubectl wait crd/dataproducts.data.devantler.tech --for=condition=Established --timeout=60s
+set -o pipefail
+chart_ref='oci://ghcr.io/devantler-tech/charts/khoist@<verified-chart-digest>'
+helm show crds "$chart_ref" | kubectl apply -f - && \
+  kubectl wait crd/dataproducts.data.devantler.tech --for=condition=Established --timeout=60s
 ```
 
 For v10 or later, read the installed CRD and confirm that the served `v1alpha1`
@@ -50,12 +52,11 @@ schema omits `spec.ui` and that `status.storedVersions` is still `["v1alpha1"]`.
 
 ## Upgrade workloads
 
-Use the selected new version and verified digest with your reviewed operator values:
+Use the same verified chart reference with the verified image digest and your reviewed operator values:
 
 ```bash
-helm upgrade '<existing-release>' oci://ghcr.io/devantler-tech/charts/khoist \
+helm upgrade '<existing-release>' "$chart_ref" \
   --namespace '<existing-namespace>' \
-  --version '<version>' \
   --values '<reviewed-operator-values.yaml>' \
   --set-string image.digest='<verified-image-digest>'
 ```

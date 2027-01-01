@@ -74,21 +74,32 @@ You can now [publish your own API](/guides/publish-an-api/).
 
 ## Choose and verify a release
 
-For a cluster that others depend on, choose the release yourself and check it first.
-Add `--version` to the install command with the number of a
-[release](https://github.com/devantler-tech/khoist/releases), without its `v`: release `v11.5.0` is
-`--version 11.5.0`. To see a chart's details before installing it:
+Choose a [release](https://github.com/devantler-tech/khoist/releases) and verify its chart and
+controller image against the same release tag using the
+[released artifact verification procedure](https://github.com/devantler-tech/khoist/blob/main/docs/release-acceptance.md#check-one-signature-by-hand).
+Releases up to v6.0.1 use the original signing identities and the `charts/data-product-controller`
+path in place of `charts/khoist`.
+
+Use the verified chart digest, including its `sha256:` prefix, to inspect and render the chart.
+Set `--kube-version` to the version of your target cluster. Charts before v11.0.1 use an image tag
+by default. For those releases, add `--set-string image.digest='<verified-image-digest>'` to both
+`helm template` and `helm install`, including the `sha256:` prefix in the image digest.
 
 ```bash
-helm show chart oci://ghcr.io/devantler-tech/charts/khoist --version 11.5.0
+chart_ref='oci://ghcr.io/devantler-tech/charts/khoist@<verified-chart-digest>'
+helm show chart "$chart_ref"
+helm template data-product-controller "$chart_ref" \
+  --namespace data-product-system --kube-version '<target-kubernetes-version>'
 ```
 
-Then follow the [released artifact verification procedure](https://github.com/devantler-tech/khoist/blob/main/docs/release-acceptance.md).
-Controller images and charts have different signing identities; verifying one does not verify the other.
+Check that the chart's `kubeVersion` supports your cluster and that the rendered controller image
+matches the verified image repository and digest. Then install using the same chart reference.
 
-Charts before v11.0.1 name their image by version. To install the image you verified with one of those,
-also set `image.digest` to its complete digest, including the `sha256:` prefix. Releases up to v6.0.1 keep
-the earlier `data-product-controller` name: replace `charts/khoist` with `charts/data-product-controller`.
+```bash
+helm install data-product-controller "$chart_ref" \
+  --namespace data-product-system --create-namespace \
+  --wait --timeout 5m
+```
 
 ## Make the registry public
 
