@@ -17,12 +17,12 @@ cd "$root"
 os=$(go env GOOS)
 arch=$(go env GOARCH)
 case "$os/$arch" in
-	darwin/arm64) checksum=(shasum -a 256) ;;
-	linux/amd64 | linux/arm64) checksum=(sha256sum) ;;
-	*)
-		echo 'Build the product-check download for darwin/arm64, linux/amd64 or linux/arm64.' >&2
-		exit 1
-		;;
+darwin/arm64) checksum=(shasum -a 256) ;;
+linux/amd64 | linux/arm64) checksum=(sha256sum) ;;
+*)
+	echo 'Build the product-check download for darwin/arm64, linux/amd64 or linux/arm64.' >&2
+	exit 1
+	;;
 esac
 
 name=khoist-product-check
