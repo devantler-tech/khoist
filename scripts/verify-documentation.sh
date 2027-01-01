@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check that a reader can open the published guides and download the DataProduct editor schema.
-# Verify the homepage, guides and registry demo by heading. Check that the homepage
-# and demo link to the quickstart, and compare the schema and Harbour example byte for byte with their source files.
+# Verify the homepage, guides and registry demo by heading, check the demo's quickstart link,
+# and compare the schema and Harbour example byte for byte with their checked-out files.
 # Discovery mode checks the published search metadata for the first-use guides.
 #
 #   verify-documentation.sh [--discovery] [<address>]

@@ -23,10 +23,7 @@ echo "$url" >>"$CALLS"
 link=''
 asset=''
 case "$url" in
-  https://khoist.devantler.tech/)
-    heading='Data products on Kubernetes'
-    link='<a href="/start/quickstart/">Try a data product</a>'
-    ;;
+  https://khoist.devantler.tech/) heading='Data products on Kubernetes' ;;
   https://khoist.devantler.tech/start/installation/) heading='Install the controller' ;;
   https://khoist.devantler.tech/start/quickstart/) heading='Try a data product' ;;
   https://khoist.devantler.tech/guides/consume-a-product/) heading='Consume a product' ;;
@@ -38,6 +35,9 @@ case "$url" in
   https://khoist.devantler.tech/examples/harbour-product.yaml) heading=''; asset=$EXAMPLE ;;
   *) exit 90 ;;
 esac
+if [[ $url == https://khoist.devantler.tech/ ]]; then
+  link='<a href="/start/quickstart/">Try a data product</a>'
+fi
 page="<!doctype html><title>$heading | KHoist</title><h1 id=\"_top\">
   $heading </h1>"
 if (($(wc -l <"$CALLS") <= FAILURES)) && [[ $url == *"$ONLY" ]]; then
