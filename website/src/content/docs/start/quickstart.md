@@ -108,8 +108,11 @@ The first response contains only Nordhavn. The second describes the
 
 ## Check a product declaration
 
-On a Mac with Apple Silicon, [download and run the released checker](/guides/check-declarations/#check-files-on-a-mac-without-go)
-to check a declaration without Go.
+To check a declaration without installing Go, follow the download instructions for your system.
+
+- [Mac with Apple Silicon](/guides/check-declarations/#check-files-on-a-mac-without-go)
+- [Linux amd64 or arm64](/guides/check-declarations/#check-files-on-linux-without-go)
+- [Windows amd64](/guides/check-declarations/#check-files-on-windows-without-go)
 
 From a source checkout, press `Ctrl+C` in the first terminal if the example
 HTTP server is running. Run the command from the `khoist` directory.
