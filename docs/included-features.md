@@ -18,7 +18,7 @@ The current foundation provides:
 - default-off [bounded discovery](registry-discovery.md) with a versioned descriptor schema, exact product lookup, namespace-scoped pages, public health dimensions, shared product links and offline descriptor handoff;
 - default-off [dependency traces](dependency-traces.md) with transitive input diagnosis, separate contract and readiness states, upstream navigation and portable JSON export;
 - a default-off DCAT 3 JSON-LD catalog at `/api/v1/catalog`, with explicit publisher opt-in and stable dataset, distribution, and service identities;
-- a default-off [offline DSP catalog exporter](dsp-catalog.md) that combines DCAT snapshots with explicit provider services, transfer formats and offers;
+- an [offline DSP catalog exporter](dsp-catalog.md) that combines DCAT snapshots with explicit provider services, transfer formats and offers and needs no feature flag in v12.0.0 or later;
 - a default-off [publisher preflight command](publisher-preflight.md) that validates local manifests and previews public descriptors before GitOps publication;
 - an API-only registry workspace that inspects public descriptors and exposes explicit standard interface links;
 - inert validation of bounded legacy UI metadata, with no product-session runtime;
