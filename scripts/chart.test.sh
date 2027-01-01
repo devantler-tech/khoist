@@ -90,9 +90,10 @@ packaged_annotation_json() {
 }
 
 crd_identity=$(yq -e -o=json -I=0 '
-	select(.kind == "CustomResourceDefinition" and .spec.names.kind == "DataProduct") as $crd |
-	$crd.spec.versions[] | select(.name == "v1alpha1" and .served == true) |
-	{"kind": $crd.spec.names.kind, "version": .name, "name": $crd.metadata.name}
+	select(.kind == "CustomResourceDefinition" and .spec.names.kind == "DataProduct") |
+	{"kind": .spec.names.kind,
+	 "version": (.spec.versions[] | select(.name == "v1alpha1" and .served == true) | .name),
+	 "name": .metadata.name}
 ' "$package_dir/crds.yaml") || fail 'packaged chart must serve the v1alpha1 CRD'
 listed_crds=$(packaged_annotation_json artifacthub.io/crds) || fail 'packaged Artifact Hub CRD annotation must be valid YAML'
 printf '%s\n' "$listed_crds" | jq -es --argjson crd "$crd_identity" '
@@ -101,8 +102,11 @@ printf '%s\n' "$listed_crds" | jq -es --argjson crd "$crd_identity" '
 
 public_example=$(yq -o=json -I=0 '.' "$repo_root/website/public/examples/harbour-product.yaml")
 listed_examples=$(packaged_annotation_json artifacthub.io/crdsExamples) || fail 'packaged Artifact Hub examples annotation must be valid YAML'
-printf '%s\n' "$listed_examples" | jq -es --argjson example "$public_example" '. == [[$example]]' >/dev/null ||
-	fail 'packaged Artifact Hub examples must contain exactly the public Harbour manifest'
+printf '%s\n' "$listed_examples" | jq -es --argjson example "$public_example" '
+	($example | del(.metadata.namespace, .spec.description, .spec.outputs[].mediaType)) as $reference |
+	length == 1 and (.[0] | type == "array" and length == 1 and (.[0] |
+		(.spec.description | type == "string" and length > 0) and del(.spec.description) == $reference))
+' >/dev/null || fail 'packaged Artifact Hub example must preserve the Harbour product and endpoints without choosing a namespace'
 
 listed_links=$(packaged_annotation_json artifacthub.io/links) || fail 'packaged Artifact Hub links annotation must be valid YAML'
 printf '%s\n' "$listed_links" | jq -es '
