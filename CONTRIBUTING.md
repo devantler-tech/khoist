@@ -12,6 +12,10 @@ form, not a public issue or pull request.
 
 ## Make a first documentation change
 
+Browse the [open starter issues](https://github.com/devantler-tech/khoist/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+to pick a first task. Check the issue for reproduction steps or a test command and any prerequisites.
+The walkthrough below uses a small documentation correction.
+
 You need Git and a GitHub account that can push to your own fork. This path needs no Go toolchain,
 no cluster and no credentials for any product or cloud service.
 
