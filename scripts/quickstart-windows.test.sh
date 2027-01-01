@@ -32,7 +32,7 @@ POWERSHELL
 cleanup() {
 	local status=$?
 	if [[ -n $demo ]] && ! stop_demo; then status=1; fi
-	if (( status != 0 )) && [[ -f $work/demo.log ]]; then cat "$work/demo.log" >&2; fi
+	if ((status != 0)) && [[ -f $work/demo.log ]]; then cat "$work/demo.log" >&2; fi
 	rm -rf -- "$work"
 	exit "$status"
 }
@@ -75,7 +75,7 @@ for ((attempt = 0; attempt < 30; attempt++)); do
 	if curl.exe --max-time 1 --silent --fail http://127.0.0.1:18080/healthz >/dev/null; then break; fi
 	sleep 1
 done
-(( attempt < 30 )) || fail 'the demo did not become ready at 127.0.0.1:18080.'
+((attempt < 30)) || fail 'the demo did not become ready at 127.0.0.1:18080.'
 
 run_request() {
 	printf '+ %s\n' "$1" >&2
