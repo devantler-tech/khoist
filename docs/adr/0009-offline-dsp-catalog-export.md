@@ -13,9 +13,10 @@ values would make a catalog misleading to independent consumers.
 
 ## Decision
 
-Ship a standalone `dsp-catalog` command in the release image, behind the
-default-off OpenFeature `dsp-catalog-export` flag. It accepts local regular files:
-a snapshot of this controller's DCAT profile and versioned provider bindings.
+Ship a standalone `dsp-catalog` command in the release image. The initial
+release used the default-off OpenFeature `dsp-catalog-export` flag. The command
+accepts local regular files: a snapshot of this controller's DCAT profile and
+versioned provider bindings.
 It has no listener, Kubernetes client, network loader, credentials or connector
 management API. All validation precedes output; a failed export writes no JSON.
 
@@ -55,7 +56,12 @@ administration API is assumed. Production controller behavior is unchanged.
 
 Offline tests use unmodified pinned official schemas and contexts, an independent
 JSON Schema validator and JSON-LD expansion. Documentation includes runnable
-examples and [adoption/flag-retirement issue #126](https://github.com/devantler-tech/khoist/issues/126), with its review scheduled for 2026-10-30.
+examples. The authenticated reference transfer in
+[#389](https://github.com/devantler-tech/khoist/issues/389) satisfied the
+prerequisite for removing the temporary flag in
+[#126](https://github.com/devantler-tech/khoist/issues/126). The exporter runs
+when the caller supplies both input files. The catalog profile and the
+compatibility claim above still apply.
 
 ## References
 

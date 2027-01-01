@@ -2,7 +2,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -13,21 +12,20 @@ import (
 	"syscall"
 
 	"github.com/devantler-tech/khoist/internal/dataspace"
-	"github.com/devantler-tech/khoist/pkg/featureflag"
 )
 
 var optionName = regexp.MustCompile(`^-[A-Za-z][A-Za-z0-9-]{0,62}$`)
 
 // main reports errors separately from catalog output and returns a failing exit status.
 func main() {
-	if err := run(os.Args[1:], os.Getenv("DSP_CATALOG_EXPORT_ENABLED"), os.Stdout); err != nil {
+	if err := run(os.Args[1:], os.Stdout); err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-// run parses flags, evaluates the OpenFeature gate before opening inputs, and writes only a complete export.
-func run(args []string, setting string, out io.Writer) error {
+// run parses flags, validates the selected inputs, and writes only a complete export.
+func run(args []string, out io.Writer) error {
 	const usage = "usage: dsp-catalog --catalog FILE --bindings FILE"
 	flags := flag.NewFlagSet("dsp-catalog", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -52,21 +50,6 @@ func run(args []string, setting string, out io.Writer) error {
 			return fmt.Errorf("%w\n%s", err, usage)
 		}
 		return errors.New(usage)
-	}
-	if setting != "" && setting != "false" && setting != "true" {
-		return errors.New("DSP_CATALOG_EXPORT_ENABLED must be true or false")
-	}
-	client, err := featureflag.NewClient(
-		"dsp-catalog",
-		featureflag.NewProvider(map[string]bool{"dsp-catalog-export": setting == "true"}),
-	)
-	if err != nil {
-		return fmt.Errorf("configure DSP export flag: %w", err)
-	}
-	if !featureflag.Enabled(context.Background(), client, "dsp-catalog-export") {
-		return errors.New(
-			"DSP catalog export is disabled; set DSP_CATALOG_EXPORT_ENABLED=true to opt in",
-		)
 	}
 	var missing []string
 	if *catalog == "" {

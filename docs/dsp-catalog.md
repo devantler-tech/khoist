@@ -15,15 +15,13 @@ Listing an offer does not grant access or prove that a service is available.
 
 ## Run the example
 
-The OpenFeature `dsp-catalog-export` flag defaults off. Set
-`DSP_CATALOG_EXPORT_ENABLED=true` explicitly for each invocation. Unset or `false`
-refuses the export before opening either input. Other values are errors.
+Run `dsp-catalog` with both input paths to request an export.
 
 From a checkout:
 
 ```bash
 go build -o /tmp/dsp-catalog ./cmd/dsp-catalog
-DSP_CATALOG_EXPORT_ENABLED=true /tmp/dsp-catalog \
+/tmp/dsp-catalog \
   --catalog docs/examples/dsp-catalog/catalog.json \
   --bindings docs/examples/dsp-catalog/bindings.json > /tmp/dsp-catalog.json
 ```
@@ -32,7 +30,6 @@ For the release image, replace `RELEASE_DIGEST` with its verified immutable dige
 
 ```bash
 docker run --rm --network none --read-only \
-  -e DSP_CATALOG_EXPORT_ENABLED=true \
   -v "$PWD/docs/examples/dsp-catalog:/input:ro" \
   --entrypoint /dsp-catalog \
   ghcr.io/devantler-tech/khoist@RELEASE_DIGEST \
@@ -47,6 +44,14 @@ catalog bytes. A downstream output-device failure can still interrupt writing;
 check the exit status before publishing the file. Shell redirection truncates its
 destination before execution, so write to a new temporary file and move it into
 place only after success when replacing a published catalog.
+
+### Upgrade or roll back
+
+Remove `DSP_CATALOG_EXPORT_ENABLED` from jobs that invoke the exporter. If a
+job used `false` to suppress exports, make the job skip the command instead.
+To roll back, pin the previous verified image digest for the standalone
+exporter and follow that release's instructions. Signed v4.0.0, for example,
+requires `DSP_CATALOG_EXPORT_ENABLED=true` to run the export.
 
 ## Prepare real inputs
 
@@ -137,8 +142,9 @@ checks establishes a provider's runtime interoperability or enforcement.
 
 The hosted Kubernetes integration job also runs `tests/source/dsp-catalog.sh`
 against the exact image it builds, with networking disabled. This checks the
-packaged command, default-off behavior, enabled example and empty output on
-invalid bindings before the controller's cluster lifecycle tests proceed.
+packaged command with no environment opt-in, plus empty output when a required
+input is missing or the bindings are invalid, before the controller's cluster
+lifecycle tests proceed.
 After publication, the release workflow verifies the image signature against the
 pinned publisher and this repository's exact release tag and commit, checks the
 image's source revision, and runs the same smoke test against its immutable digest.
@@ -157,5 +163,5 @@ Harbour still lacks typed output identity. See the
 
 [ADR 0009](adr/0009-offline-dsp-catalog-export.md) records the design.
 [Adoption and flag retirement #126](https://github.com/devantler-tech/khoist/issues/126)
-has an owner and a review on **2026-10-30**. Enabling or removing the flag requires
-that follow-up's provider/consumer evidence; the date itself changes no behavior.
+tracks the rollout. The authenticated reference transfer and negative controls
+are recorded in [#389](https://github.com/devantler-tech/khoist/issues/389).

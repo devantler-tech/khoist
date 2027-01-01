@@ -116,8 +116,9 @@ asset or changing catalog formats to make the test pass.
 - [#389][integration] and [#126][adoption] retain their complete acceptance,
   including provider confirmation of identities, rules and formats. No
   compatibility claim is broadened here.
-- The exporter remains offline and default-off under `dsp-catalog-export`; its input,
-  context, policy and output bounds are unchanged. No runtime or exporter code ships.
+- The signed exporter used for the proof was offline and default-off under
+  `dsp-catalog-export`. Its input, context, policy and output bounds are unchanged
+  by the later flag retirement in [#126][adoption].
 - Gate retirement, exporter removal, DID support and production trust/adoption are
   separate decisions. A review date does not activate or retire a feature.
 

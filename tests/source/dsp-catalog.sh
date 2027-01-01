@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Run the actual release-image command with networking disabled. A missing
-# binary must fail the disabled check too, rather than masquerade as flag-off.
+# Run the packaged command with networking disabled and local inputs.
 repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 image=${1:?provide the locally built controller image}
+input_mount="type=bind,src=$repo_root/docs/examples/dsp-catalog,dst=/input,readonly"
 evidence=$(mktemp -d)
 trap 'rm -rf "$evidence"' EXIT
 
@@ -14,16 +14,21 @@ run_export() {
 		--entrypoint /dsp-catalog "$@"
 }
 
-if run_export "$image" --catalog /missing --bindings /missing \
-	>"$evidence/disabled.json" 2>"$evidence/disabled.log"; then
-	echo 'DSP exporter unexpectedly enabled by default' >&2
-	exit 1
-fi
-[[ ! -s "$evidence/disabled.json" ]]
-grep -F 'DSP catalog export is disabled' "$evidence/disabled.log"
+check_missing() {
+	local input=$1
+	shift
+	if run_export --mount "$input_mount" "$image" "$@" \
+		>"$evidence/missing.json" 2>"$evidence/missing.log"; then
+		echo "DSP exporter accepted a missing $input file" >&2
+		exit 1
+	fi
+	[[ ! -s "$evidence/missing.json" ]]
+	grep -Fx -- "--$input: open input: unable to read file" "$evidence/missing.log"
+}
+check_missing catalog --catalog /missing --bindings /input/bindings.json
+check_missing bindings --catalog /input/catalog.json --bindings /missing
 
-run_export --env DSP_CATALOG_EXPORT_ENABLED=true \
-	--mount "type=bind,src=$repo_root/docs/examples/dsp-catalog,dst=/input,readonly" \
+run_export --mount "$input_mount" \
 	"$image" --catalog /input/catalog.json --bindings /input/bindings.json \
 	>"$evidence/catalog.json"
 jq -e '
@@ -35,13 +40,12 @@ jq -e '
   .service[0].endpointURL == "https://connector.example/dsp"
 ' "$evidence/catalog.json" >/dev/null
 
-if run_export --env DSP_CATALOG_EXPORT_ENABLED=true \
-	--mount "type=bind,src=$repo_root/docs/examples/dsp-catalog,dst=/input,readonly" \
+if run_export --mount "$input_mount" \
 	"$image" --catalog /input/catalog.json --bindings /input/catalog.json \
 	>"$evidence/invalid.json" 2>"$evidence/invalid.log"; then
 	echo 'DSP exporter accepted an invalid binding document' >&2
 	exit 1
 fi
 [[ ! -s "$evidence/invalid.json" ]]
-grep -F 'bindings:' "$evidence/invalid.log"
-echo 'PASS: packaged DSP exporter is default-off, works offline, and fails without partial output'
+grep -E '^bindings: ' "$evidence/invalid.log"
+echo 'PASS: packaged DSP exporter works offline and fails without partial output'
