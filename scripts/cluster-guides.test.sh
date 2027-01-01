@@ -20,7 +20,8 @@ publish=()
 read_bash_blocks install website/src/content/docs/start/installation.md
 read_bash_blocks publish website/src/content/docs/guides/publish-an-api.md
 
-verified_chart_steps=$(cat <<'GUIDE'
+verified_chart_steps=$(
+	cat <<'GUIDE'
 chart_ref='oci://ghcr.io/devantler-tech/charts/khoist@<verified-chart-digest>'
 helm show chart "$chart_ref"
 helm template data-product-controller "$chart_ref"
