@@ -12,4 +12,4 @@ jobs:
       contents: read # Scan the repository source.
       issues: write # Create and update to-do tracking issues (lowercase: the scanner files the uppercase marker).
       id-token: write # lets the shared to-do scanner prove its identity to the GitHub token broker (ADR 0020)
-    uses: devantler-tech/.github/.github/workflows/scan-for-todo-comments.yaml@2396092952d90c75c11cc272cddef8d4a9e98c90 # v28.22.7
+    uses: devantler-tech/.github/.github/workflows/scan-for-todo-comments.yaml@67b688ab70877a621539d65ab3cf9ef4973387f2 # v28.22.11
