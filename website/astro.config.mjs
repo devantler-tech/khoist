@@ -75,6 +75,7 @@ export default defineConfig({
             },
             { label: "Consume a product", link: "/guides/consume-a-product/" },
             { label: "Compose products", link: "/guides/compose-products/" },
+            { label: "Export a dataspace catalog", link: "/guides/export-a-catalog/" },
             {
               label: "Use your AI assistant",
               link: "/guides/use-your-ai-assistant/",
