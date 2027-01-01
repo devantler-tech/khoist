@@ -157,7 +157,7 @@ fi
 
 failed=0
 for endpoint in \
-	"/ index.mdx" \
+	"/ index.mdx /start/quickstart/" \
 	"/start/installation/ start/installation.md" \
 	"/start/quickstart/ start/quickstart.md" \
 	"/guides/consume-a-product/ guides/consume-a-product.md" \

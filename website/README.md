@@ -58,10 +58,10 @@ verified before CRD discovery is enabled on the existing writer. Keep the curren
 TXT ownership, zone filters and routed-service discovery. Do not create a second
 DNS writer or change the shared Gateway's target for this static site.
 After each publication, the documentation workflow checks the public homepage,
-guides and editor schema. It also opens the registry demo and checks its link to
-the quickstart. It names the page and the reason when a check fails. Run the same check
-with `bash scripts/verify-documentation.sh`. Before calling a new site or domain
-live, also read the tutorial and try the search yourself.
+guides, editor schema and Harbour example. It verifies links to the quickstart
+from the homepage and registry demo. It names the page and the reason when a check
+fails. Run the same check with `bash scripts/verify-documentation.sh`. Before calling a
+new site or domain live, also read the tutorial and try the search yourself.
 
 ## Keep the guides accurate
 

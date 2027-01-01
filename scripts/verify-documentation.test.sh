@@ -40,6 +40,9 @@ case "$url" in
   https://khoist.devantler.tech/examples/harbour-product.yaml) heading=''; asset=$EXAMPLE ;;
   *) exit 90 ;;
 esac
+if [[ $url == https://khoist.devantler.tech/ ]]; then
+  link='<a href="/start/quickstart/">Try a data product</a>'
+fi
 page="<!doctype html><title>$heading | KHoist</title><h1 id=\"_top\">
   $heading </h1>"
 if (($(wc -l <"$CALLS") <= FAILURES)) && [[ $url == *"$ONLY" ]]; then
@@ -126,6 +129,9 @@ check 1 "FAILED $home: connection: curl error 7" 17 refused 99 /
 check 1 "FAILED $home: response: HTTP status 404" 17 missing 99 /
 check 1 'content: the page has no heading "Data products on Kubernetes"' 17 parked 99 /
 check 1 "FAILED $home: content: " 17 empty 99 /
+# The homepage needs a quickstart anchor even when the destination works.
+check 1 "FAILED $home: content: the page has no link to \"/start/quickstart/\" (tried 3 times)" 9 missing-link 99 "$home"
+check 1 "OK $quickstart: Try a data product" 9 missing-link 99 "$home"
 # A broken guide is found next to a working homepage, and the report names it.
 check 1 "OK $home: Data products on Kubernetes" 9 missing 99 /installation/
 check 1 "FAILED $guide: response: HTTP status 404 (tried 3 times)" 9 missing 99 /installation/
