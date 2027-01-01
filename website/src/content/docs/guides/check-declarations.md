@@ -83,39 +83,45 @@ same file or pass its file with another `--file`.
 
 ## Check files on a Mac without Go
 
-On a Mac with Apple Silicon, download the checker with a small example. Your Mac needs no Go
-and no cluster. The first three commands download it and check that the file is intact:
+On a Mac with Apple Silicon, choose a [KHoist release](https://github.com/devantler-tech/khoist/releases)
+that lists both `khoist-product-check-darwin-arm64.tar.gz` and its `.sha256` file.
+Open Bash in an empty folder, paste the whole block and enter that tag when prompted.
 
 ```bash
-curl -fLO https://github.com/devantler-tech/khoist/releases/latest/download/khoist-product-check-darwin-arm64.tar.gz
-curl -fLO https://github.com/devantler-tech/khoist/releases/latest/download/khoist-product-check-darwin-arm64.tar.gz.sha256
-shasum -a 256 --check khoist-product-check-darwin-arm64.tar.gz.sha256
-tar -xzf khoist-product-check-darwin-arm64.tar.gz
-PUBLISHER_PREFLIGHT_ENABLED=true ./khoist-product-check/product-check --file khoist-product-check/harbour-product.yaml
+read -r -p 'KHoist release tag: ' release &&
+  archive=khoist-product-check-darwin-arm64.tar.gz &&
+  base="https://github.com/devantler-tech/khoist/releases/download/$release" &&
+  curl -fLO "$base/$archive" &&
+  curl -fLO "$base/$archive.sha256" &&
+  shasum -a 256 --check "$archive.sha256" &&
+  tar -xzf "$archive" &&
+  PUBLISHER_PREFLIGHT_ENABLED=true ./khoist-product-check/product-check --file khoist-product-check/harbour-product.yaml
 ```
 
-Expect `OK` behind the file name, then `Validated 1 product(s)`. Now change a value in the example,
+Expect `OK` after the archive name, then `Validated 1 product(s)`. Now change a value in the example,
 or name your own file. A mistake is shown with its line and field.
 To uninstall, delete the `khoist-product-check` folder and the two downloaded files.
 
 ## Check files on Linux without Go
 
 Choose a [KHoist release](https://github.com/devantler-tech/khoist/releases) that
-lists the standalone Linux checker and checksum for your architecture. These
-commands use the latest release on amd64. On arm64, replace `amd64` with `arm64`
-in each command. To use a specific release, replace `/latest/download/` with
-`/download/<tag>/` and substitute its tag. You need Bash, curl, tar, gzip and
-sha256sum.
+lists the standalone Linux checker and its `.sha256` file for your architecture.
+On arm64, replace `amd64` with `arm64` in the `archive` assignment. Open Bash in
+an empty folder, paste the whole block and enter the release tag when prompted.
+You need curl, tar, gzip and sha256sum.
 
 ```bash
-curl -fLO https://github.com/devantler-tech/khoist/releases/latest/download/khoist-product-check-linux-amd64.tar.gz
-curl -fLO https://github.com/devantler-tech/khoist/releases/latest/download/khoist-product-check-linux-amd64.tar.gz.sha256
-sha256sum --check khoist-product-check-linux-amd64.tar.gz.sha256
-tar -xzf khoist-product-check-linux-amd64.tar.gz
-PUBLISHER_PREFLIGHT_ENABLED=true ./khoist-product-check/product-check --file khoist-product-check/harbour-product.yaml
+read -r -p 'KHoist release tag: ' release &&
+  archive=khoist-product-check-linux-amd64.tar.gz &&
+  base="https://github.com/devantler-tech/khoist/releases/download/$release" &&
+  curl -fLO "$base/$archive" &&
+  curl -fLO "$base/$archive.sha256" &&
+  sha256sum --check "$archive.sha256" &&
+  tar -xzf "$archive" &&
+  PUBLISHER_PREFLIGHT_ENABLED=true ./khoist-product-check/product-check --file khoist-product-check/harbour-product.yaml
 ```
 
-Expect `OK` behind the archive name, then `Validated 1 product(s)`. Name your own
+Expect `OK` after the archive name, then `Validated 1 product(s)`. Name your own
 declaration with `--file`. To uninstall, delete the `khoist-product-check` folder
 and the two downloaded files.
 

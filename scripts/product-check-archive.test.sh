@@ -21,7 +21,8 @@ if [[ $platform == linux-* ]]; then
 fi
 PRODUCT_CHECK_ARTIFACTS=$(cd -- "$1" && pwd)
 PRODUCT_CHECK_ARCHIVE=khoist-product-check-$platform.tar.gz
-export PRODUCT_CHECK_ARTIFACTS PRODUCT_CHECK_ARCHIVE
+PRODUCT_CHECK_RELEASE_TAG=v0.0.0-ci
+export PRODUCT_CHECK_ARTIFACTS PRODUCT_CHECK_ARCHIVE PRODUCT_CHECK_RELEASE_TAG
 
 work=$(mktemp -d)
 trap 'rm -r -- "$work"' EXIT
@@ -34,8 +35,8 @@ awk -v heading="$heading" -v platform="$platform" '
 		if (platform == "linux-arm64") gsub(/linux-amd64/, platform)
 		print
 	}
-' "$guide" >"$work/steps"
-[[ $(grep -c . "$work/steps") == 5 ]] || fail 'the commands in the guide changed; check the sequence and results'
+' "$guide" >"$work/reader.sh"
+[[ -s $work/reader.sh ]] || fail 'the guide is missing its Bash install block'
 
 cat >"$work/stubs/go" <<'SH'
 #!/usr/bin/env bash
@@ -45,7 +46,7 @@ SH
 # Give the reader the tested archive. Otherwise a pull request could pass with the last release.
 cat >"$work/stubs/curl" <<'SH'
 #!/usr/bin/env bash
-release=https://github.com/devantler-tech/khoist/releases/latest/download/
+release=https://github.com/devantler-tech/khoist/releases/download/$PRODUCT_CHECK_RELEASE_TAG/
 archive_url=$release$PRODUCT_CHECK_ARCHIVE
 [[ $# == 2 && $1 == -fLO && ($2 == "$archive_url" || $2 == "$archive_url.sha256") ]] || { echo 'unexpected download' >&2; exit 1; }
 exec cp -- "$PRODUCT_CHECK_ARTIFACTS/${2#"$release"}" .
@@ -54,10 +55,8 @@ chmod +x "$work/stubs/go" "$work/stubs/curl"
 export PATH="$work/stubs:$PATH"
 
 cd "$work/reader"
-while IFS= read -r step; do
-	printf '+ %s\n' "$step"
-	bash -euc "$step" </dev/null
-done <"$work/steps" | tee "$work/output"
+printf '%s\n' "$PRODUCT_CHECK_RELEASE_TAG" | bash -eu "$work/reader.sh" | tee "$work/output"
+[[ -f $PRODUCT_CHECK_ARCHIVE && -f $PRODUCT_CHECK_ARCHIVE.sha256 ]] || fail 'the guide did not download both release files'
 grep -F 'Validated 1 product(s)' "$work/output" >/dev/null || fail 'the example was not validated'
 
 checker=khoist-product-check/product-check

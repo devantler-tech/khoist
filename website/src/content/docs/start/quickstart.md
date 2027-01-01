@@ -16,24 +16,25 @@ On a Mac with Apple Silicon, you can jump straight to [checking a declaration](#
 
 ## Publish and query locally
 
-Download the example and check that the file is intact. On arm64, write `arm64` instead
-of `amd64`.
+Choose a tag from the [KHoist releases](https://github.com/devantler-tech/khoist/releases)
+that lists both the quickstart archive and its `.sha256` file. Open Bash in an
+empty folder, paste the whole block and enter that tag when prompted. On arm64,
+change `amd64` to `arm64` in the `archive` line before you paste it.
 
 ```bash
-curl -fLO https://github.com/devantler-tech/khoist/releases/latest/download/khoist-quickstart-linux-amd64.tar.gz
-curl -fLO https://github.com/devantler-tech/khoist/releases/latest/download/khoist-quickstart-linux-amd64.tar.gz.sha256
-sha256sum --check khoist-quickstart-linux-amd64.tar.gz.sha256
+read -r -p 'KHoist release tag: ' release &&
+  archive=khoist-quickstart-linux-amd64.tar.gz &&
+  base="https://github.com/devantler-tech/khoist/releases/download/$release" &&
+  curl -fLO "$base/$archive" &&
+  curl -fLO "$base/$archive.sha256" &&
+  sha256sum --check "$archive.sha256" &&
+  mkdir khoist-quickstart &&
+  tar -xzf "$archive" -C khoist-quickstart &&
+  bash khoist-quickstart/quickstart.sh --prebuilt
 ```
 
-Expect `OK` behind the file name. Then unpack the example and start it.
-
-```bash
-mkdir khoist-quickstart
-tar -xzf khoist-quickstart-linux-amd64.tar.gz -C khoist-quickstart
-bash khoist-quickstart/quickstart.sh --prebuilt
-```
-
-The script downloads and checks kubectl, the Kubernetes API server and etcd.
+Expect `OK` after the archive name before the example starts. The script downloads
+and checks kubectl, the Kubernetes API server and etcd.
 It starts a temporary control plane, the KHoist controller with discovery enabled
 and an HTTPS copy of Harbour. It leaves your Kubernetes contexts alone.
 
