@@ -17,7 +17,10 @@ const (
 
 func TestCommandExportsRealFiles(t *testing.T) {
 	var out bytes.Buffer
-	if err := run([]string{"--catalog", sampleCatalog, "--bindings", sampleBindings}, &out); err != nil {
+	if err := run(
+		[]string{"--catalog", sampleCatalog, "--bindings", sampleBindings},
+		&out,
+	); err != nil {
 		t.Fatalf("real-file export failed: %v", err)
 	}
 	catalog, err := os.ReadFile(sampleCatalog)
