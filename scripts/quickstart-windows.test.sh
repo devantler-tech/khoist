@@ -52,11 +52,15 @@ mapfile -t filtered <"$work/block-2"
 
 export QUICKSTART_WORK
 QUICKSTART_WORK=$(cygpath -aw "$work")
+printf '%s\n' 'Building the demo API'
 go build -o "$(cygpath -aw "$work/demo-product.exe")" ./cmd/demo-product
 if curl.exe --max-time 1 --silent http://127.0.0.1:18080/healthz >/dev/null; then
 	fail 'port 18080 is already serving HTTP.'
 fi
-demo=$(run_powershell <<'POWERSHELL'
+printf '%s\n' 'Starting the demo API'
+# Use a file for the PID so inherited handles cannot keep a command
+# substitution waiting for the background process to exit.
+run_powershell >"$work/demo.pid" <<'POWERSHELL'
 $ErrorActionPreference = 'Stop'
 $process = Start-Process -FilePath (Join-Path $env:QUICKSTART_WORK 'demo-product.exe') `
     -ArgumentList '--listen-address', '127.0.0.1:18080' -NoNewWindow -PassThru `
@@ -64,7 +68,7 @@ $process = Start-Process -FilePath (Join-Path $env:QUICKSTART_WORK 'demo-product
     -RedirectStandardError (Join-Path $env:QUICKSTART_WORK 'demo.log')
 $process.Id
 POWERSHELL
-)
+demo=$(<"$work/demo.pid")
 demo=${demo%$'\r'}
 [[ $demo =~ ^[0-9]+$ ]] || fail 'Windows PowerShell did not report the demo process ID.'
 for ((attempt = 0; attempt < 30; attempt++)); do
@@ -88,6 +92,7 @@ stop_demo
 demo=
 
 # Seed a disabled flag so the guide must both enable and restore it.
+printf '%s\n' 'Checking the declaration in Windows PowerShell'
 {
 	cat <<'POWERSHELL'
 $ErrorActionPreference = 'Stop'
