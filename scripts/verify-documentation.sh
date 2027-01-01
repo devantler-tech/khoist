@@ -2,14 +2,20 @@
 # Check that a reader can open the published guides and download the DataProduct editor schema.
 # Verify the homepage, guides and registry demo by heading, check the demo's quickstart link,
 # and compare the schema byte for byte with the checked-out public file.
+# Discovery mode checks the published search metadata for the first-use guides.
 #
-#   verify-documentation.sh [<address>]
+#   verify-documentation.sh [--discovery] [<address>]
 #
 # The headings come from the page sources in website/src/content/docs. DOCS_ATTEMPTS and
 # DOCS_DELAY set how often and how many seconds apart an endpoint is tried while GitHub Pages
 # rolls out a deployment.
 set -euo pipefail
 
+discovery=false
+if [[ ${1-} == --discovery ]]; then
+	discovery=true
+	shift
+fi
 address=${1:-https://khoist.devantler.tech}
 address=${address%/}
 attempts=${DOCS_ATTEMPTS:-10}
@@ -30,10 +36,11 @@ schema_path=/schemas/dataproduct-v1alpha1.json
 body=$(mktemp)
 trap 'rm -f "$body"' EXIT
 
-# Say why the response can't be used, or nothing when it can. Only HTML responses need a heading.
-problem() {
-	local url=$1 heading=$2 link=$3 status=0 code
-	code=$(curl --silent --location --max-time 20 --output "$body" --write-out '%{http_code}' "$url") || status=$?
+# Say why the response can't be used, or nothing when it can.
+fetch_problem() {
+	local url=$1 status=0 code
+	shift
+	code=$(curl "$@" --silent --max-time 20 --output "$body" --write-out '%{http_code}' -- "$url") || status=$?
 	case "$status" in
 	0) ;;
 	6) echo "DNS: the name can't be resolved" && return ;;
@@ -42,6 +49,68 @@ problem() {
 	esac
 	if [[ $code != 200 ]]; then
 		echo "response: HTTP status $code"
+	fi
+}
+
+# The Astro generator emits plain loc elements inside sitemap and url elements.
+# Match those pairs so a comment or a secondary link cannot stand in for the canonical entry.
+sitemap_locations() {
+	local root=$1 element=$2 xml root_pattern
+	xml=$(tr '\n\r\t' '   ' <"$body" | sed -E 's/<!--([^-]|-[^-])*-->//g')
+	root_pattern="^[[:space:]]*(<\\?xml[^?]*\\?>[[:space:]]*)?<$root([[:space:]][^>]*)?>.*</$root>[[:space:]]*$"
+	[[ $xml =~ $root_pattern ]] || return 1
+	printf '%s\n' "$xml" |
+		grep -oE "<$element>[[:space:]]*<loc>[[:space:]]*[^<]+</loc>" |
+		sed -E 's@^.*<loc>[[:space:]]*@@; s@[[:space:]]*</loc>$@@'
+}
+
+discovery_problem() {
+	local path=$1 locations expected url
+	case "$path" in
+	/robots.txt)
+		locations=$(awk 'tolower($0) ~ /^[[:space:]]*sitemap[[:space:]]*:/ {
+			sub(/^[^:]*:[[:space:]]*/, ""); sub(/[[:space:]]*(#.*)?$/, ""); print
+		}' "$body")
+		expected=(/sitemap-index.xml)
+		;;
+	/sitemap-index.xml)
+		locations=$(sitemap_locations sitemapindex sitemap) || true
+		expected=(/sitemap-0.xml)
+		;;
+	/sitemap-0.xml)
+		locations=$(sitemap_locations urlset url) || true
+		expected=(/start/installation/ /start/quickstart/ /guides/consume-a-product/)
+		;;
+	esac
+	while IFS= read -r url; do
+		if [[ -n $url && $url != "$address/"* ]]; then
+			echo 'content: a sitemap or page URL is outside the configured documentation origin'
+			return
+		fi
+	done <<<"$locations"
+	for path in "${expected[@]}"; do
+		if ! grep -Fx -- "$address$path" <<<"$locations" >/dev/null; then
+			echo "content: missing canonical URL $address$path"
+			return
+		fi
+	done
+}
+
+problem() {
+	local url=$1 heading=$2 link=$3 reason
+	if "$discovery"; then
+		# Fetch only the known endpoints, without following server redirects or remote URLs.
+		reason=$(fetch_problem "$url" --disable --globoff)
+		if [[ -n $reason ]]; then
+			echo "$reason"
+		else
+			discovery_problem "${url#"$address"}"
+		fi
+		return
+	fi
+	reason=$(fetch_problem "$url" --location)
+	if [[ -n $reason ]]; then
+		echo "$reason"
 	elif [[ -z $heading ]]; then
 		cmp -s "$body" "$website/public$schema_path" || echo "content: the schema differs from the checked-out file"
 	elif ! tr '\n' ' ' <"$body" | grep -Eo '<h1[^>]*>[^<]*</h1>' | sed 's/<[^>]*>//g; s/^ *//; s/ *$//' | grep -Fx -- "$heading" >/dev/null; then
@@ -50,6 +119,29 @@ problem() {
 		echo "content: the page has no link to \"$link\""
 	fi
 }
+
+verify_endpoint() {
+	local url=$1 label=$2 heading=${3-} link=${4-} attempt reason
+	for ((attempt = 1; ; attempt++)); do
+		reason=$(problem "$url" "$heading" "$link")
+		if [[ -z $reason ]]; then
+			echo "OK $url: $label"
+			return
+		fi
+		if ((attempt >= attempts)); then
+			echo "FAILED $url: $reason (tried $attempts times)" >&2
+			return 1
+		fi
+		sleep "$delay"
+	done
+}
+
+if "$discovery"; then
+	for path in /robots.txt /sitemap-index.xml /sitemap-0.xml; do
+		verify_endpoint "$address$path" 'search discovery metadata' || exit 1
+	done
+	exit 0
+fi
 
 failed=0
 for endpoint in \
@@ -68,19 +160,6 @@ for endpoint in \
 			exit 2
 		}
 	fi
-	url=$address$path
-	for ((attempt = 1; ; attempt++)); do
-		reason=$(problem "$url" "$heading" "$link")
-		if [[ -z $reason ]]; then
-			echo "OK $url: ${heading:-DataProduct editor schema}"
-			break
-		fi
-		if ((attempt >= attempts)); then
-			echo "FAILED $url: $reason (tried $attempts times)" >&2
-			failed=1
-			break
-		fi
-		sleep "$delay"
-	done
+	verify_endpoint "$address$path" "${heading:-DataProduct editor schema}" "$heading" "$link" || failed=1
 done
 exit "$failed"

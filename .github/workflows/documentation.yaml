@@ -63,8 +63,8 @@ jobs:
   verify:
     needs: deploy
     runs-on: ubuntu-latest
-    # Four endpoints, each tried ten times for up to 20 seconds with nine 15-second waits: 22m 20s.
-    timeout-minutes: 25
+    # Nine endpoints with up to 335 seconds of retries each, plus runner setup.
+    timeout-minutes: 55
     permissions:
       contents: read
     steps:
@@ -74,3 +74,5 @@ jobs:
           persist-credentials: false
       - name: Verify the published guides and editor schema
         run: bash scripts/verify-documentation.sh
+      - name: Verify published search discovery metadata
+        run: bash scripts/verify-documentation.sh --discovery

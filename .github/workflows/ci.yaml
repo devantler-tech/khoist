@@ -246,6 +246,7 @@ jobs:
           bash scripts/verify-release-artifacts.test.sh
           bash scripts/observe-rollout.test.sh
           bash scripts/verify-documentation.test.sh
+          bash scripts/verify-doc-discovery.test.sh
           bash tests/source/helm-lifecycle.test.sh
           bash tests/source/edc-release.test.sh
           bash tests/source/suite.test.sh
