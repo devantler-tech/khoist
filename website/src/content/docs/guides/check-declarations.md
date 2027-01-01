@@ -37,6 +37,50 @@ The command is default-off. Set `PUBLISHER_PREFLIGHT_ENABLED=true` explicitly.
 For more than one file, repeat `--file`; this is useful when producers and their
 consumer are stored separately.
 
+## Check declarations in pull requests
+
+Put the [example declaration](/examples/harbour-product.yaml) in your repository
+at `products/harbour-product.yaml`, or change the file path below to point to a
+declaration you already keep there. Save this job in
+`.github/workflows/check-data-products.yaml`:
+
+```yaml
+name: Check data products
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  declarations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: declarations
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: devantler-tech/khoist
+          ref: d66696bb2db4b32eb43e254694215907fd3d80da # v12.0.0
+          path: khoist
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: khoist/go.mod
+          cache-dependency-path: khoist/go.sum
+      - name: Validate data products
+        working-directory: khoist
+        env:
+          GOWORK: 'off'
+          PUBLISHER_PREFLIGHT_ENABLED: 'true'
+        run: go run -mod=readonly ./cmd/product-check --file "$GITHUB_WORKSPACE/declarations/products/harbour-product.yaml"
+```
+
+The job builds the checker from the pinned KHoist release and reads your YAML as
+input. It needs no cluster or Kubernetes credentials. Expect `Validated 1 product(s)`
+for the example. Invalid declarations and unresolved dependencies fail the job.
+If the declaration names another product as an input, supply that product in the
+same file or pass its file with another `--file`.
+
 ## Check files on a Mac without Go
 
 On a Mac with Apple Silicon, download the checker with a small example. Your Mac needs no Go
