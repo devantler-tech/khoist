@@ -20,11 +20,19 @@ publish=()
 read_bash_blocks install website/src/content/docs/start/installation.md
 read_bash_blocks publish website/src/content/docs/guides/publish-an-api.md
 
-if [[ ${#install[@]} != 7 || ${#publish[@]} != 3 ||
+verified_chart_steps=$(cat <<'GUIDE'
+chart_ref='oci://ghcr.io/devantler-tech/charts/khoist@<verified-chart-digest>'
+helm show chart "$chart_ref"
+helm template data-product-controller "$chart_ref"
+GUIDE
+)
+
+if [[ ${#install[@]} != 8 || ${#publish[@]} != 3 ||
 	${install[0]} != 'helm install '* || ${install[1]} != 'helm uninstall '* ||
 	${install[2]} != kubectl*'port-forward '* || ${install[3]} != 'kubectl create namespace '* ||
 	${install[4]} != 'kubectl apply '* || ${install[5]} != kubectl*'delete dataproduct '* ||
-	${install[6]} != 'helm show chart '* ||
+	${install[6]} != "$verified_chart_steps "* ||
+	${install[7]} != "helm install data-product-controller \"\$chart_ref\" "* ||
 	${publish[0]} != 'PUBLISHER_PREFLIGHT_ENABLED=true go run '* ||
 	${publish[1]} != 'kubectl apply '* || ${publish[2]} != kubectl*'delete dataproduct '* ]]; then
 	echo 'The guide commands changed. Check the sequence and expected results.' >&2
