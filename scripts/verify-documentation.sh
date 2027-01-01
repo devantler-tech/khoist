@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check that a reader can open the published guides and download the DataProduct editor schema.
-# Verify the homepage, installation guide, quickstart and consumer guide by heading, and compare
-# the schema byte for byte with the checked-out public file.
+# Verify the homepage, guides and registry demo by heading, check the demo's quickstart link,
+# and compare the schema byte for byte with the checked-out public file.
 #
 #   verify-documentation.sh [<address>]
 #
@@ -32,7 +32,7 @@ trap 'rm -f "$body"' EXIT
 
 # Say why the response can't be used, or nothing when it can. Only HTML responses need a heading.
 problem() {
-	local url=$1 heading=$2 status=0 code
+	local url=$1 heading=$2 link=$3 status=0 code
 	code=$(curl --silent --location --max-time 20 --output "$body" --write-out '%{http_code}' "$url") || status=$?
 	case "$status" in
 	0) ;;
@@ -46,6 +46,8 @@ problem() {
 		cmp -s "$body" "$website/public$schema_path" || echo "content: the schema differs from the checked-out file"
 	elif ! tr '\n' ' ' <"$body" | grep -Eo '<h1[^>]*>[^<]*</h1>' | sed 's/<[^>]*>//g; s/^ *//; s/ *$//' | grep -Fx -- "$heading" >/dev/null; then
 		echo "content: the page has no heading \"$heading\""
+	elif [[ -n $link ]] && ! tr '\n\t\r' '   ' <"$body" | grep -Eo '<a[[:space:]][^>]*>' | grep -F -e " href=\"$link\"" -e " href='$link'" >/dev/null; then
+		echo "content: the page has no link to \"$link\""
 	fi
 }
 
@@ -55,8 +57,9 @@ for endpoint in \
 	"/start/installation/ start/installation.md" \
 	"/start/quickstart/ start/quickstart.md" \
 	"/guides/consume-a-product/ guides/consume-a-product.md" \
+	"/start/registry-demo/ start/registry-demo.mdx /start/quickstart/" \
 	"$schema_path"; do
-	read -r path source <<<"$endpoint"
+	read -r path source link <<<"$endpoint"
 	heading=
 	if [[ -n $source ]]; then
 		heading=$(sed -n 's/^title: *//p' "$docs/$source" | head -n 1)
@@ -67,7 +70,7 @@ for endpoint in \
 	fi
 	url=$address$path
 	for ((attempt = 1; ; attempt++)); do
-		reason=$(problem "$url" "$heading")
+		reason=$(problem "$url" "$heading" "$link")
 		if [[ -z $reason ]]; then
 			echo "OK $url: ${heading:-DataProduct editor schema}"
 			break
