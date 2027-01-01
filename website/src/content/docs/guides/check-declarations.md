@@ -119,6 +119,52 @@ Expect `OK` behind the archive name, then `Validated 1 product(s)`. Name your ow
 declaration with `--file`. To uninstall, delete the `khoist-product-check` folder
 and the two downloaded files.
 
+## Check files on Windows without Go
+
+On Windows x64 (amd64), choose a [KHoist release](https://github.com/devantler-tech/khoist/releases)
+that lists both `khoist-product-check-windows-amd64.tar.gz` and its `.sha256`
+file. Open PowerShell in an empty folder and enter that release's tag when prompted.
+
+```powershell
+$tag = Read-Host 'Tag of the chosen KHoist release'
+$archive = 'khoist-product-check-windows-amd64.tar.gz'
+$release = "https://github.com/devantler-tech/khoist/releases/download/$tag"
+Invoke-WebRequest -UseBasicParsing -Uri "$release/$archive" -OutFile $archive
+Invoke-WebRequest -UseBasicParsing -Uri "$release/$archive.sha256" -OutFile "$archive.sha256"
+```
+
+Paste the next block to verify the archive, unpack it with `tar.exe` and check
+the bundled declaration.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $archive = 'khoist-product-check-windows-amd64.tar.gz'
+    $pattern = '^([a-fA-F0-9]{64})[ \t]+\*?' + [regex]::Escape($archive) + '$'
+    $checksum = [regex]::Match((Get-Content -LiteralPath "$archive.sha256" -Raw).Trim(), $pattern)
+    if (-not $checksum.Success -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $checksum.Groups[1].Value) {
+        throw "SHA-256 verification failed for $archive."
+    }
+    Write-Output "$($archive): OK"
+    tar.exe -xzf $archive
+    if ($LASTEXITCODE -ne 0) { throw "Could not unpack $archive." }
+
+    $previousPreflight = $env:PUBLISHER_PREFLIGHT_ENABLED
+    try {
+        $env:PUBLISHER_PREFLIGHT_ENABLED = 'true'
+        .\khoist-product-check\product-check.exe --file .\khoist-product-check\harbour-product.yaml
+        if ($LASTEXITCODE -ne 0) { throw 'Declaration check failed.' }
+    } finally {
+        $env:PUBLISHER_PREFLIGHT_ENABLED = $previousPreflight
+    }
+}
+```
+
+Expect `OK` after the archive name, then `Validated 1 product(s)`. To check your
+own declaration, put its path after `--file`. An unsupported `protocol` value
+produces a finding for that field and exits with status `1`. To uninstall,
+delete the `khoist-product-check` folder and the two downloaded files.
+
 ## Check a composition
 
 The repository includes three products: two producers and a consumer with named inputs.

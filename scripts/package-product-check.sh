@@ -16,11 +16,16 @@ cd "$root"
 
 os=$(go env GOOS)
 arch=$(go env GOARCH)
+binary=product-check
 case "$os/$arch" in
 darwin/arm64) checksum=(shasum -a 256) ;;
 linux/amd64 | linux/arm64) checksum=(sha256sum) ;;
+windows/amd64)
+	checksum=(sha256sum)
+	binary=product-check.exe
+	;;
 *)
-	echo 'Build the product-check download for darwin/arm64, linux/amd64 or linux/arm64.' >&2
+	echo 'Build the product-check download for darwin/arm64, linux/amd64, linux/arm64 or windows/amd64.' >&2
 	exit 1
 	;;
 esac
@@ -44,7 +49,7 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir "$work/$name"
-CGO_ENABLED=0 go build -trimpath -o "$work/$name/" ./cmd/product-check
+CGO_ENABLED=0 go build -trimpath -o "$work/$name/$binary" ./cmd/product-check
 install -m 0644 website/public/examples/harbour-product.yaml LICENSE "$work/$name/"
 
 tar -czf "$work/$archive" -C "$work" "$name"

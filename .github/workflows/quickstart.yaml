@@ -46,6 +46,13 @@ jobs:
         working-directory: khoist
         shell: bash
         run: bash scripts/quickstart-windows.test.sh
+      - name: Build and try the standalone Windows checker
+        working-directory: khoist
+        shell: bash
+        run: |
+          output="$(cygpath -u "$RUNNER_TEMP")/product-check"
+          bash scripts/package-product-check.sh "$output"
+          bash scripts/product-check-windows-archive.test.sh "$output"
 
   prebuilt-quickstart:
     name: Publish and query Harbour without Go (${{ matrix.arch }})

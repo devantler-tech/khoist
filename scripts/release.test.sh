@@ -32,7 +32,7 @@ yq -e '.jobs.release.permissions | ((.contents == "write") and (."id-token" == "
 # downloads before it publishes. One half without the other leaves every release unfinished.
 yq -p json -o yaml -e '[.plugins[] | select(tag == "!!seq" and .[0] == "@semantic-release/github") | .[1].draftRelease] | (length == 1 and .[0] == true)' "$repo_root/.releaserc" >/dev/null ||
 	fail 'release must create a draft, so that its downloads can be attached'
-yq -e '.jobs."publish-release" | (((.needs | sort | join(" ")) == "mac-product-check quickstart-bundle") and (.permissions | (length == 1 and .contents == "write")))' "$workflow" >/dev/null ||
+yq -e '.jobs."publish-release" | (((.needs | sort | join(" ")) == "mac-product-check quickstart-bundle windows-product-check") and (.permissions | (length == 1 and .contents == "write")))' "$workflow" >/dev/null ||
 	fail 'CD must publish the draft release after its downloads, with contents access only'
 yq -e '[.jobs."publish-release".steps[] | select(.run != null) | .run | select(test("gh release upload") and test("draft=false"))] | length == 1' "$workflow" >/dev/null ||
 	fail 'CD must attach the bundle and publish the draft in one step'
@@ -40,13 +40,17 @@ yq -e '.jobs."quickstart-bundle".permissions | (length == 1 and .contents == "re
 	fail 'CD must build the quickstart bundle without write access'
 yq -e '.jobs."mac-product-check".permissions | (length == 1 and .contents == "read")' "$workflow" >/dev/null ||
 	fail 'CD must build the checker for Mac without write access'
+yq -e '.jobs."windows-product-check" | (.runs-on == "windows-latest" and (.permissions | (length == 1 and .contents == "read")))' "$workflow" >/dev/null ||
+	fail 'CD must build the checker on Windows without write access'
 archives=$(yq -r '.jobs."publish-release".env.ARCHIVES' "$workflow")
-expected_archives=$(printf '%s\n' khoist-product-check-darwin-arm64 khoist-product-check-linux-amd64 khoist-product-check-linux-arm64 khoist-quickstart-linux-amd64 khoist-quickstart-linux-arm64)
+expected_archives=$(printf '%s\n' khoist-product-check-darwin-arm64 khoist-product-check-linux-amd64 khoist-product-check-linux-arm64 khoist-product-check-windows-amd64 khoist-quickstart-linux-amd64 khoist-quickstart-linux-arm64)
 [ "$(printf '%s\n' "$archives" | tr ' ' '\n' | LC_ALL=C sort)" = "$expected_archives" ] ||
-	fail 'CD must publish the Linux and Mac checker archives and both quickstart bundles'
+	fail 'CD must publish the Linux, Mac and Windows checker archives and both quickstart bundles'
 # shellcheck disable=SC2016 # Literal GitHub matrix expression.
 yq -e '.jobs."quickstart-bundle".steps | [.[] | select((.run // "" | test("scripts/product-check-archive[.]test[.]sh")) or (.with.name == "khoist-product-check-linux-${{ matrix.arch }}"))] | (length == 2 and (.[0].run != null) and (.[1].with.name != null))' "$workflow" >/dev/null ||
 	fail 'CD must test the Linux checker archive before handing it to the release'
+yq -e '.jobs."windows-product-check".steps | [.[] | select((.run // "" | test("scripts/product-check-windows-archive[.]test[.]sh")) or (.with.name == "khoist-product-check-windows-amd64"))] | (length == 2 and (.[0].shell == "bash") and (.[1].with.name != null))' "$workflow" >/dev/null ||
+	fail 'CD must test the Windows checker archive in PowerShell before handing it to the release'
 
 # Releases are signed as this repository's own cd.yaml on the release tag
 # (devantler-tech/monorepo ADR 0017): the publish action must run directly in

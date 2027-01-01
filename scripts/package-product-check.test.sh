@@ -31,9 +31,6 @@ while [[ $# -ge 2 && $1 != -o ]]; do
 done
 [[ $# -ge 2 ]] || exit 91
 target=$2
-if [[ -d $target ]]; then
-	target=${target%/}/product-check
-fi
 cp -- "$KHOIST_PACKAGE_TEST_BINARY" "$target"
 chmod +x "$target"
 SH
@@ -63,7 +60,7 @@ SH
 cat >"$work/stubs/sha256sum" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
-[[ $KHOIST_PACKAGE_TEST_GOOS == linux && $# == 1 ]] || exit 95
+[[ ($KHOIST_PACKAGE_TEST_GOOS == linux || $KHOIST_PACKAGE_TEST_GOOS == windows) && $# == 1 ]] || exit 95
 if [[ $KHOIST_PACKAGE_TEST_FAILURE == checksum ]]; then
 	printf 'partial checksum\n'
 	exit 44
@@ -100,8 +97,12 @@ run() {
 }
 
 name=khoist-product-check
-expected_entries=$(printf '%s\n' "$name/" "$name/LICENSE" "$name/harbour-product.yaml" "$name/product-check")
-for platform in darwin-arm64 linux-amd64 linux-arm64; do
+for platform in darwin-arm64 linux-amd64 linux-arm64 windows-amd64; do
+	binary=product-check
+	if [[ $platform == windows-amd64 ]]; then
+		binary=product-check.exe
+	fi
+	expected_entries=$(printf '%s\n' "$name/" "$name/LICENSE" "$name/harbour-product.yaml" "$name/$binary")
 	destination="package output $platform"
 	run build 42 "$destination" "$platform"
 	[[ ! -e $destination && ! -L $destination ]] || fail 'build failure left the destination behind'
@@ -122,8 +123,8 @@ for platform in darwin-arm64 linux-amd64 linux-arm64; do
 	mkdir "$work/$platform"
 	"$KHOIST_PACKAGE_TEST_TAR" -xzf "$destination/$archive" -C "$work/$platform"
 	unpacked="$work/$platform/$name"
-	[[ -x $unpacked/product-check ]] || fail 'the packaged checker must be executable'
-	cmp "$KHOIST_PACKAGE_TEST_BINARY" "$unpacked/product-check" || fail 'the checker does not match the build'
+	[[ -x $unpacked/$binary ]] || fail 'the packaged checker must be executable'
+	cmp "$KHOIST_PACKAGE_TEST_BINARY" "$unpacked/$binary" || fail 'the checker does not match the build'
 	cmp "$root/website/public/examples/harbour-product.yaml" "$unpacked/harbour-product.yaml" || fail 'the packaged example changed'
 	cmp "$root/LICENSE" "$unpacked/LICENSE" || fail 'the packaged license changed'
 
@@ -138,3 +139,5 @@ done
 
 run unsupported 1 'unsupported output' linux-386
 [[ ! -e 'unsupported output' && ! -L 'unsupported output' ]] || fail 'unsupported platform left a destination behind'
+run unsupported 1 'unsupported Windows output' windows-arm64
+[[ ! -e 'unsupported Windows output' && ! -L 'unsupported Windows output' ]] || fail 'unsupported Windows platform left a destination behind'
