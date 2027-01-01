@@ -81,6 +81,39 @@ if tar -tzf "$package_dir"/*.tgz | grep -E '^[^/]+/(tests/|\.helmignore$)' >/dev
 	fail 'packaged chart must exclude development-only files'
 fi
 
+# Artifact Hub reads YAML stored inside the packaged chart's annotation strings.
+helm show chart "$package_dir"/*.tgz >"$package_dir/Chart.yaml"
+helm show crds "$package_dir"/*.tgz >"$package_dir/crds.yaml"
+packaged_annotation_json() {
+	annotation=$(ANNOTATION="$1" yq -er '.annotations[strenv(ANNOTATION)]' "$package_dir/Chart.yaml") || return 1
+	printf '%s\n' "$annotation" | yq -o=json -I=0 '.' -
+}
+
+crd_identity=$(yq -e -o=json -I=0 '
+	select(.kind == "CustomResourceDefinition" and .spec.names.kind == "DataProduct") |
+	{"kind": .spec.names.kind,
+	 "version": (.spec.versions[] | select(.name == "v1alpha1" and .served == true) | .name),
+	 "name": .metadata.name}
+' "$package_dir/crds.yaml") || fail 'packaged chart must serve the v1alpha1 CRD'
+listed_crds=$(packaged_annotation_json artifacthub.io/crds) || fail 'packaged Artifact Hub CRD annotation must be valid YAML'
+printf '%s\n' "$listed_crds" | jq -es --argjson crd "$crd_identity" '
+	length == 1 and (.[0] | type == "array" and length == 1 and (.[0] | {kind, version, name} == $crd))
+' >/dev/null || fail 'packaged Artifact Hub CRD annotation must identify the served v1alpha1 CRD'
+
+public_example=$(yq -o=json -I=0 '.' "$repo_root/website/public/examples/harbour-product.yaml")
+listed_examples=$(packaged_annotation_json artifacthub.io/crdsExamples) || fail 'packaged Artifact Hub examples annotation must be valid YAML'
+printf '%s\n' "$listed_examples" | jq -es --argjson example "$public_example" '
+	($example | del(.metadata.namespace, .spec.description, .spec.outputs[].mediaType)) as $reference |
+	length == 1 and (.[0] | type == "array" and length == 1 and (.[0] |
+		(.spec.description | type == "string" and length > 0) and del(.spec.description) == $reference))
+' >/dev/null || fail 'packaged Artifact Hub example must preserve the Harbour product and endpoints without choosing a namespace'
+
+listed_links=$(packaged_annotation_json artifacthub.io/links) || fail 'packaged Artifact Hub links annotation must be valid YAML'
+printf '%s\n' "$listed_links" | jq -es '
+	length == 1 and (.[0] | type == "array" and any(.[];
+		.name == "Install the controller" and .url == "https://khoist.devantler.tech/start/installation/"))
+' >/dev/null || fail 'packaged Artifact Hub links must include the controller installation guide'
+
 # The documented connector observer grant stays minimal and product-scoped.
 rbac="$repo_root/docs/examples/connector-observer-rbac.yaml"
 grant=$(yq ea 'select(.kind == "Role") | .rules' "$rbac" -o=json -I=0)
