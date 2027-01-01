@@ -30,7 +30,14 @@ Never include passwords, access tokens, connection strings or records in the res
 
 ## Validate before applying
 
-From a source checkout, after saving your edited declaration as `product.yaml`:
+Save your edited declaration as `product.yaml`. You can use the released checker for
+[Linux](/guides/check-declarations/#check-files-on-linux-without-go),
+[Apple Silicon](/guides/check-declarations/#check-files-on-a-mac-without-go), or
+[Windows x64](/guides/check-declarations/#check-files-on-windows-without-go).
+Follow the download and checksum steps for your system, then point the example command's
+`--file` argument at your saved `product.yaml`.
+
+From a source checkout, you can also run the checker with Go:
 
 ```bash
 PUBLISHER_PREFLIGHT_ENABLED=true go run ./cmd/product-check --file product.yaml
