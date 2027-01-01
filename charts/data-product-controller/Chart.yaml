@@ -10,6 +10,32 @@ keywords:
   - kubernetes
 annotations:
   artifacthub.io/license: Apache-2.0
+  artifacthub.io/crds: |
+    - kind: DataProduct
+      version: v1alpha1
+      name: dataproducts.data.devantler.tech
+      displayName: Data Product
+      description: Describes who owns a data product and how to consume its published outputs.
+  artifacthub.io/crdsExamples: |
+    - apiVersion: data.devantler.tech/v1alpha1
+      kind: DataProduct
+      metadata:
+        name: harbour-observations
+      spec:
+        id: https://products.example.com/harbour
+        name: Harbour observations
+        description: Water temperature and salinity readings from the harbour.
+        outputs:
+          - name: observations
+            protocol: OpenAPI
+            url: https://api.example.com/observations
+            contractUrl: https://api.example.com/openapi.json
+        version: v1.0.0
+        owner:
+          name: Harbour team
+  artifacthub.io/links: |
+    - name: Install the controller
+      url: https://khoist.devantler.tech/start/installation/
 type: application
 version: 0.1.0
 appVersion: 0.1.0
