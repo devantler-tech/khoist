@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check that a reader can open the published guides and download the DataProduct editor schema.
 # Verify the homepage, guides and registry demo by heading, check the demo's quickstart link,
-# and compare the schema byte for byte with the checked-out public file.
+# and compare the schema and Harbour example byte for byte with their checked-out files.
 # Discovery mode checks the published search metadata for the first-use guides.
 #
 #   verify-documentation.sh [--discovery] [<address>]
@@ -33,6 +33,7 @@ fi
 website=$(cd "$(dirname "${BASH_SOURCE[0]}")/../website" && pwd)
 docs=$website/src/content/docs
 schema_path=/schemas/dataproduct-v1alpha1.json
+example_path=/examples/harbour-product.yaml
 body=$(mktemp)
 trap 'rm -f "$body"' EXIT
 
@@ -111,8 +112,8 @@ problem() {
 	reason=$(fetch_problem "$url" --location)
 	if [[ -n $reason ]]; then
 		echo "$reason"
-	elif [[ -z $heading ]]; then
-		cmp -s "$body" "$website/public$schema_path" || echo "content: the schema differs from the checked-out file"
+	elif [[ $url == "$address$schema_path" || $url == "$address$example_path" ]]; then
+		cmp -s "$body" "$website/public${url#"$address"}" || echo "content: the ${heading:-schema} differs from the checked-out file"
 	elif ! tr '\n' ' ' <"$body" | grep -Eo '<h1[^>]*>[^<]*</h1>' | sed 's/<[^>]*>//g; s/^ *//; s/ *$//' | grep -Fx -- "$heading" >/dev/null; then
 		echo "content: the page has no heading \"$heading\""
 	elif [[ -n $link ]] && ! tr '\n\t\r' '   ' <"$body" | grep -Eo '<a[[:space:]][^>]*>' | grep -F -e " href=\"$link\"" -e " href='$link'" >/dev/null; then
@@ -150,7 +151,8 @@ for endpoint in \
 	"/start/quickstart/ start/quickstart.md" \
 	"/guides/consume-a-product/ guides/consume-a-product.md" \
 	"/start/registry-demo/ start/registry-demo.mdx /start/quickstart/" \
-	"$schema_path"; do
+	"$schema_path" \
+	"$example_path"; do
 	read -r path source link <<<"$endpoint"
 	heading=
 	if [[ -n $source ]]; then
@@ -159,6 +161,8 @@ for endpoint in \
 			echo "No title in $source" >&2
 			exit 2
 		}
+	elif [[ $path == "$example_path" ]]; then
+		heading='Harbour example'
 	fi
 	verify_endpoint "$address$path" "${heading:-DataProduct editor schema}" "$heading" "$link" || failed=1
 done
