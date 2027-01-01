@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "astro dev",
     "test": "node --test tests/statistics-consent.test.mjs",
-    "build": "npm test && astro build && node --test tests/registry-demo.test.mjs",
+    "build": "npm test && astro build && node --test tests/registry-demo.test.mjs tests/documentation-index.test.mjs",
     "preview": "astro preview"
   },
   "dependencies": {

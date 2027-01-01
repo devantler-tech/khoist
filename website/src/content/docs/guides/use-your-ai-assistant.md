@@ -40,6 +40,9 @@ npx skills add devantler-tech/agent-plugins --skill khoist --agent cursor
 For VS Code and other tools, see the
 [installation guide](https://github.com/devantler-tech/agent-plugins/blob/main/docs/installation.md).
 
+If your assistant can open web links, give it the
+[plain-text KHoist documentation index](/llms.txt) to find the current setup, publishing and API guides.
+
 ## Try it
 
 Start in an empty folder, and describe your API in your own words. For example:
