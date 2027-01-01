@@ -58,6 +58,9 @@ Without an independent connector or contract observer, readiness is a metadata
 observation. It does not mean KHoist queried the service successfully.
 Use the [readiness troubleshooting guide](/troubleshooting/) to interpret conditions.
 
+If your team needs to share public metadata with a dataspace provider, see how to
+[export an offline catalog](/guides/export-a-catalog/) from a local catalog snapshot.
+
 ## Update or withdraw
 
 Update the declaration through your normal reviewed deployment workflow.
