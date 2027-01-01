@@ -21,7 +21,7 @@ The [quickstart](/start/quickstart/) uses synthetic data and no external account
 | Declared composition and lineage           | Default-off; checks declared contracts and observations, never executes transformations |
 | Descriptor discovery and dependency traces | Default-off; publishes bounded public metadata, not data access                         |
 | DCAT catalogue publication                 | Default-off; requires explicit dataset annotation and catalogue identity                |
-| DSP catalogue export                       | Offline command, available without a flag in v12.0.0 and later. Exports metadata only.    |
+| DSP catalogue export                       | Offline command, available without a flag in v12.0.0 and later. Exports metadata only.  |
 | Publisher preflight                        | Default-off local command and report viewer; validates declarations only                |
 
 Use [configuration](/reference/configuration/) to locate the exact controls.
