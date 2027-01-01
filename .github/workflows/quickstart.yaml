@@ -80,6 +80,13 @@ jobs:
           name: khoist-quickstart-linux-${{ matrix.arch }}
           path: ${{ runner.temp }}/khoist-quickstart-artifacts/
           if-no-files-found: error
+      - name: Build and try the standalone checker
+        working-directory: khoist
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          bash scripts/package-product-check.sh "$RUNNER_TEMP/khoist-product-check-artifacts"
+          bash scripts/product-check-archive.test.sh "$RUNNER_TEMP/khoist-product-check-artifacts" "linux-$ARCH"
 
   mac-product-check:
     name: Check a declaration on a Mac without Go

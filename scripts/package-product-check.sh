@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the product-check download for the current Apple Silicon Mac.
+# Build the product-check download for the current platform.
 set -euo pipefail
 
 if [[ $# != 1 || -e $1 || -L $1 ]]; then
@@ -14,13 +14,19 @@ if [[ $output != /* ]]; then
 fi
 cd "$root"
 
-if [[ $(go env GOOS)/$(go env GOARCH) != darwin/arm64 ]]; then
-	echo 'Build the product-check download on an Apple Silicon Mac.' >&2
-	exit 1
-fi
+os=$(go env GOOS)
+arch=$(go env GOARCH)
+case "$os/$arch" in
+	darwin/arm64) checksum=(shasum -a 256) ;;
+	linux/amd64 | linux/arm64) checksum=(sha256sum) ;;
+	*)
+		echo 'Build the product-check download for darwin/arm64, linux/amd64 or linux/arm64.' >&2
+		exit 1
+		;;
+esac
 
 name=khoist-product-check
-archive=$name-darwin-arm64.tar.gz
+archive=$name-$os-$arch.tar.gz
 work=$(mktemp -d)
 output_created=false
 cleanup() {
@@ -42,7 +48,7 @@ CGO_ENABLED=0 go build -trimpath -o "$work/$name/" ./cmd/product-check
 install -m 0644 website/public/examples/harbour-product.yaml LICENSE "$work/$name/"
 
 tar -czf "$work/$archive" -C "$work" "$name"
-(cd "$work" && shasum -a 256 "$archive" >"$archive.sha256")
+(cd "$work" && "${checksum[@]}" "$archive" >"$archive.sha256")
 
 # Claim the destination only after both files are ready. A competing run
 # or an existing directory makes mkdir fail before anything is copied.

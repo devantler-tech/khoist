@@ -54,6 +54,27 @@ Expect `OK` behind the file name, then `Validated 1 product(s)`. Now change a va
 or name your own file. A mistake is shown with its line and field.
 To uninstall, delete the `khoist-product-check` folder and the two downloaded files.
 
+## Check files on Linux without Go
+
+Choose a [KHoist release](https://github.com/devantler-tech/khoist/releases) that
+lists the standalone Linux checker and checksum for your architecture. These
+commands use the latest release on amd64. On arm64, replace `amd64` with `arm64`
+in each command. To use a specific release, replace `/latest/download/` with
+`/download/<tag>/` and substitute its tag. You need Bash, curl, tar, gzip and
+sha256sum.
+
+```bash
+curl -fLO https://github.com/devantler-tech/khoist/releases/latest/download/khoist-product-check-linux-amd64.tar.gz
+curl -fLO https://github.com/devantler-tech/khoist/releases/latest/download/khoist-product-check-linux-amd64.tar.gz.sha256
+sha256sum --check khoist-product-check-linux-amd64.tar.gz.sha256
+tar -xzf khoist-product-check-linux-amd64.tar.gz
+PUBLISHER_PREFLIGHT_ENABLED=true ./khoist-product-check/product-check --file khoist-product-check/harbour-product.yaml
+```
+
+Expect `OK` behind the archive name, then `Validated 1 product(s)`. Name your own
+declaration with `--file`. To uninstall, delete the `khoist-product-check` folder
+and the two downloaded files.
+
 ## Check a composition
 
 The repository includes three products: two producers and a consumer with named inputs.

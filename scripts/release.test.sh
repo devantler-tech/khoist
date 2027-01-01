@@ -40,6 +40,13 @@ yq -e '.jobs."quickstart-bundle".permissions | (length == 1 and .contents == "re
 	fail 'CD must build the quickstart bundle without write access'
 yq -e '.jobs."mac-product-check".permissions | (length == 1 and .contents == "read")' "$workflow" >/dev/null ||
 	fail 'CD must build the checker for Mac without write access'
+archives=$(yq -r '.jobs."publish-release".env.ARCHIVES' "$workflow")
+expected_archives=$(printf '%s\n' khoist-product-check-darwin-arm64 khoist-product-check-linux-amd64 khoist-product-check-linux-arm64 khoist-quickstart-linux-amd64 khoist-quickstart-linux-arm64)
+[ "$(printf '%s\n' "$archives" | tr ' ' '\n' | LC_ALL=C sort)" = "$expected_archives" ] ||
+	fail 'CD must publish the Linux and Mac checker archives and both quickstart bundles'
+# shellcheck disable=SC2016 # Literal GitHub matrix expression.
+yq -e '.jobs."quickstart-bundle".steps | [.[] | select((.run // "" | test("scripts/product-check-archive[.]test[.]sh")) or (.with.name == "khoist-product-check-linux-${{ matrix.arch }}"))] | (length == 2 and (.[0].run != null) and (.[1].with.name != null))' "$workflow" >/dev/null ||
+	fail 'CD must test the Linux checker archive before handing it to the release'
 
 # Releases are signed as this repository's own cd.yaml on the release tag
 # (devantler-tech/monorepo ADR 0017): the publish action must run directly in
