@@ -6,35 +6,34 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/devantler-tech/khoist/internal/dataspace"
 )
 
-// TestCommandGateAndRealFiles proves default-off behavior precedes file access.
-func TestCommandGateAndRealFiles(t *testing.T) {
-	// OpenFeature registration is process-wide; exercise these sequentially.
-	for _, setting := range []string{"", "false", "invalid", " true "} {
-		var out bytes.Buffer
-		err := run(
-			[]string{"--catalog", "does-not-exist", "--bindings", "does-not-exist"},
-			setting,
-			&out,
-		)
-		if err == nil || out.Len() != 0 || strings.Contains(err.Error(), "open input") {
-			t.Fatalf("setting %q accessed input or emitted output: %v", setting, err)
-		}
-	}
+const (
+	sampleCatalog  = "../../docs/examples/dsp-catalog/catalog.json"
+	sampleBindings = "../../docs/examples/dsp-catalog/bindings.json"
+)
+
+func TestCommandExportsRealFiles(t *testing.T) {
 	var out bytes.Buffer
-	err := run(
-		[]string{
-			"--catalog",
-			"../../docs/examples/dsp-catalog/catalog.json",
-			"--bindings",
-			"../../docs/examples/dsp-catalog/bindings.json",
-		},
-		"true",
-		&out,
-	)
-	if err != nil || !strings.Contains(out.String(), `"participantId":"urn:example:provider"`) {
-		t.Fatalf("enabled real-file command failed: %v, %s", err, &out)
+	if err := run([]string{"--catalog", sampleCatalog, "--bindings", sampleBindings}, &out); err != nil {
+		t.Fatalf("real-file export failed: %v", err)
+	}
+	catalog, err := os.ReadFile(sampleCatalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bindings, err := os.ReadFile(sampleBindings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := dataspace.Export(bytes.NewReader(catalog), bytes.NewReader(bindings))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(out.Bytes(), want) {
+		t.Fatalf("export = %q, want %q", out.Bytes(), want)
 	}
 }
 
@@ -49,12 +48,12 @@ func TestCommandErrorsWriteNoOutput(t *testing.T) {
 		{},
 		{"--catalog", bad},
 		{"--catalog", dir, "--bindings", bad},
-		{"--catalog", "../../docs/examples/dsp-catalog/catalog.json", "--bindings", bad},
+		{"--catalog", sampleCatalog, "--bindings", bad},
 		{"--catalog", "missing", "--bindings", bad},
 		{"--catalog", bad, "--bindings", bad, "extra"},
 	} {
 		var out bytes.Buffer
-		err := run(args, "true", &out)
+		err := run(args, &out)
 		if err == nil || out.Len() != 0 || strings.Contains(err.Error(), "do-not-disclose") {
 			t.Fatalf("bad invocation emitted output or leaked value: %v, %s", err, &out)
 		}
@@ -74,31 +73,31 @@ func TestCommandNamesUnreadableInput(t *testing.T) {
 		{
 			name:     "missing catalog",
 			catalog:  missing,
-			bindings: "../../docs/examples/dsp-catalog/bindings.json",
+			bindings: sampleBindings,
 			want:     "--catalog: open input: unable to read file",
 		},
 		{
 			name:     "catalog directory",
 			catalog:  dir,
-			bindings: "../../docs/examples/dsp-catalog/bindings.json",
+			bindings: sampleBindings,
 			want:     "--catalog: open input: provide a readable regular file",
 		},
 		{
 			name:     "missing bindings",
-			catalog:  "../../docs/examples/dsp-catalog/catalog.json",
+			catalog:  sampleCatalog,
 			bindings: missing,
 			want:     "--bindings: open input: unable to read file",
 		},
 		{
 			name:     "bindings directory",
-			catalog:  "../../docs/examples/dsp-catalog/catalog.json",
+			catalog:  sampleCatalog,
 			bindings: dir,
 			want:     "--bindings: open input: provide a readable regular file",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			err := run([]string{"--catalog", tc.catalog, "--bindings", tc.bindings}, "true", &out)
+			err := run([]string{"--catalog", tc.catalog, "--bindings", tc.bindings}, &out)
 			if err == nil || err.Error() != tc.want {
 				t.Errorf("error = %v, want %q", err, tc.want)
 			}
@@ -109,24 +108,16 @@ func TestCommandNamesUnreadableInput(t *testing.T) {
 	}
 }
 
-// TestCommandHelpAndFlagHandling verifies help works regardless of export opt-in while preserving errors.
+// TestCommandHelpAndFlagHandling verifies help and the errors for malformed invocations.
 func TestCommandHelpAndFlagHandling(t *testing.T) {
-	for _, setting := range []string{"", "false", "true", "invalid"} {
-		for _, flagArg := range []string{"-h", "--help"} {
-			var out bytes.Buffer
-			err := run([]string{flagArg}, setting, &out)
-			if err != nil {
-				t.Fatalf("setting %q flag %q returned unexpected error: %v", setting, flagArg, err)
-			}
-			got := out.String()
-			if !strings.Contains(got, "-catalog") || !strings.Contains(got, "-bindings") {
-				t.Fatalf(
-					"setting %q flag %q did not list catalog and bindings flags: %q",
-					setting,
-					flagArg,
-					got,
-				)
-			}
+	for _, flagArg := range []string{"-h", "--help"} {
+		var out bytes.Buffer
+		if err := run([]string{flagArg}, &out); err != nil {
+			t.Fatalf("flag %q returned unexpected error: %v", flagArg, err)
+		}
+		got := out.String()
+		if !strings.Contains(got, "-catalog") || !strings.Contains(got, "-bindings") {
+			t.Fatalf("flag %q did not list catalog and bindings flags: %q", flagArg, got)
 		}
 	}
 	const usage = "usage: dsp-catalog --catalog FILE --bindings FILE"
@@ -140,50 +131,21 @@ func TestCommandHelpAndFlagHandling(t *testing.T) {
 	}{
 		{args: nil, want: "--catalog and --bindings required\n" + usage},
 		{args: []string{"--bindings", missing}, want: "--catalog required\n" + usage},
-		{args: []string{"--catalog", "../../docs/examples/dsp-catalog/catalog.json"}, want: "--bindings required\n" + usage},
+		{args: []string{"--catalog", sampleCatalog}, want: "--bindings required\n" + usage},
+		{args: []string{"--catalog-path", "catalog.json"}, want: unknown},
+		{args: []string{"--catalog", missing, "--bindings", missing, "--catalog-path=PRIVATE_VALUE"}, want: unknown},
+		{args: []string{"---catalog-path=PRIVATE_VALUE"}, want: usage},
+		{args: []string{"--catalog"}, want: catalogFile},
+		{args: []string{"--bindings"}, want: bindingsFile},
+		{args: []string{"--bindings", missing, "--catalog"}, want: catalogFile},
+		{args: []string{"--catalog", missing, "--bindings"}, want: bindingsFile},
+		{args: []string{"--catalog", "-h", "--bindings", missing}, want: "--catalog: open input: unable to read file"},
+		{args: []string{"--catalog", sampleCatalog, "--bindings", sampleBindings, "extra"}, want: usage},
 	} {
 		var out bytes.Buffer
-		err := run(tc.args, "true", &out)
+		err := run(tc.args, &out)
 		if err == nil || err.Error() != tc.want || out.Len() != 0 {
 			t.Errorf("args %q: err=%v out=%q", tc.args, err, &out)
-		}
-	}
-	for _, setting := range []string{"", "false", "true", "invalid"} {
-		for _, tc := range []struct {
-			args []string
-			want string
-		}{
-			{args: []string{"--catalog-path", "catalog.json"}, want: unknown},
-			{args: []string{"--catalog", missing, "--bindings", missing, "--catalog-path=PRIVATE_VALUE"}, want: unknown},
-			{args: []string{"---catalog-path=PRIVATE_VALUE"}, want: usage},
-			{args: []string{"--catalog"}, want: catalogFile},
-			{args: []string{"--bindings"}, want: bindingsFile},
-			{args: []string{"--bindings", missing, "--catalog"}, want: catalogFile},
-			{args: []string{"--catalog", missing, "--bindings"}, want: bindingsFile},
-		} {
-			var out bytes.Buffer
-			err := run(tc.args, setting, &out)
-			if err == nil || err.Error() != tc.want || out.Len() != 0 {
-				t.Errorf("setting %q args %q: err=%v out=%q", setting, tc.args, err, &out)
-			}
-		}
-	}
-	for _, setting := range []string{"", "false"} {
-		for _, args := range [][]string{
-			{"--catalog", "does-not-exist", "--bindings", "does-not-exist"},
-			{"--catalog", "-h", "--bindings", "does-not-exist"},
-		} {
-			var out bytes.Buffer
-			err := run(args, setting, &out)
-			if err == nil || out.Len() != 0 || !strings.Contains(err.Error(), "disabled") {
-				t.Fatalf(
-					"setting %q args %v did not require opt-in: err=%v out=%q",
-					setting,
-					args,
-					err,
-					&out,
-				)
-			}
 		}
 	}
 }

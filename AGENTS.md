@@ -98,8 +98,8 @@ Do not copy instructions into them; `scripts/validate-agent-shims.test.sh` enfor
   1,024 outputs, 16-KiB fields, 1-MiB retained public metadata and 2-MiB encoded responses.
   Never fetch contexts, contracts or data in the controller. See `docs/dcat-catalog.md`.
 - `v1alpha1` is intentionally small and may change while real provisioned, integrated, and composed products validate the model. Never claim unimplemented roadmap capabilities.
-- DSP export uses the `dsp-catalog-export` OpenFeature gate. Preserve explicit provider/assigner
-  identity, target-free offers and rule semantics, exact dataset/output selection, distinct DSP
+- DSP export is an offline command that reads explicitly selected local files. Preserve explicit
+  provider/assigner identity, target-free offers and rule semantics, exact dataset/output selection, distinct DSP
   service/distribution identities, strict contexts and input/output bounds. Never infer permissions,
   transfer formats or connector services from query metadata. Compatibility covers the catalog
   data model only; see `docs/dsp-catalog.md`.
