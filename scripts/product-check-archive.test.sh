@@ -3,8 +3,8 @@
 # It runs with the Bash 3.2 of macOS.
 set -euo pipefail
 
-if [[ $# != 1 || ! -d $1 ]]; then
-	echo 'Usage: product-check-archive.test.sh <directory with the archive>' >&2
+if [[ $# -lt 1 || $# -gt 2 || ! -d $1 || ($# == 2 && $2 != linux-amd64 && $2 != linux-arm64) ]]; then
+	echo 'Usage: product-check-archive.test.sh <directory with the archive> [linux-amd64|linux-arm64]' >&2
 	exit 2
 fi
 
@@ -14,17 +14,26 @@ fail() {
 }
 
 guide=$(cd -- "$(dirname -- "$0")/.." && pwd)/website/src/content/docs/guides/check-declarations.md
+platform=${2:-darwin-arm64}
+heading='## Check files on a Mac without Go'
+if [[ $platform == linux-* ]]; then
+	heading='## Check files on Linux without Go'
+fi
 PRODUCT_CHECK_ARTIFACTS=$(cd -- "$1" && pwd)
-export PRODUCT_CHECK_ARTIFACTS
+PRODUCT_CHECK_ARCHIVE=khoist-product-check-$platform.tar.gz
+export PRODUCT_CHECK_ARTIFACTS PRODUCT_CHECK_ARCHIVE
 
 work=$(mktemp -d)
 trap 'rm -r -- "$work"' EXIT
 mkdir "$work/stubs" "$work/reader"
-awk '
+awk -v heading="$heading" -v platform="$platform" '
 	/^## / { section = $0 }
 	/^```bash$/ { code = 1; next }
 	/^```$/ { code = 0 }
-	code && NF && section == "## Check files on a Mac without Go" { print }
+	code && NF && section == heading {
+		if (platform == "linux-arm64") gsub(/linux-amd64/, platform)
+		print
+	}
 ' "$guide" >"$work/steps"
 [[ $(grep -c . "$work/steps") == 5 ]] || fail 'the commands in the guide changed; check the sequence and results'
 
@@ -37,7 +46,8 @@ SH
 cat >"$work/stubs/curl" <<'SH'
 #!/usr/bin/env bash
 release=https://github.com/devantler-tech/khoist/releases/latest/download/
-[[ $# == 2 && $* == "-fLO $release"* ]] || { echo 'unexpected download' >&2; exit 1; }
+archive_url=$release$PRODUCT_CHECK_ARCHIVE
+[[ $# == 2 && $1 == -fLO && ($2 == "$archive_url" || $2 == "$archive_url.sha256") ]] || { echo 'unexpected download' >&2; exit 1; }
 exec cp -- "$PRODUCT_CHECK_ARTIFACTS/${2#"$release"}" .
 SH
 chmod +x "$work/stubs/go" "$work/stubs/curl"

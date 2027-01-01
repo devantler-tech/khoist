@@ -285,6 +285,18 @@ jobs:
           name: khoist-quickstart-linux-${{ matrix.arch }}
           path: ${{ runner.temp }}/quickstart/
           if-no-files-found: error
+      - name: Build the standalone checker download
+        run: bash scripts/package-product-check.sh "$RUNNER_TEMP/product-check"
+      - name: Check declarations from the standalone archive
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: bash scripts/product-check-archive.test.sh "$RUNNER_TEMP/product-check" "linux-$ARCH"
+      - name: Hand the checker to the release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: khoist-product-check-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/product-check/
+          if-no-files-found: error
 
   mac-product-check:
     name: Build and try the checker for Apple Silicon
@@ -317,7 +329,9 @@ jobs:
     permissions:
       contents: write # Attach the files and publish the draft release.
     env:
-      ARCHIVES: khoist-quickstart-linux-amd64 khoist-quickstart-linux-arm64 khoist-product-check-darwin-arm64
+      ARCHIVES: >-
+        khoist-quickstart-linux-amd64 khoist-quickstart-linux-arm64
+        khoist-product-check-darwin-arm64 khoist-product-check-linux-amd64 khoist-product-check-linux-arm64
     steps:
       - name: Download the tested archives
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
