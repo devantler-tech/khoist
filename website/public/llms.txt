@@ -1,0 +1,25 @@
+# KHoist
+
+> Publish, discover and compose data products on Kubernetes through standard APIs.
+
+## Start here
+
+- [Overview](https://khoist.devantler.tech/): What KHoist does and where to start.
+- [Explore the registry](https://khoist.devantler.tech/start/registry-demo/): Walk through an example catalogue in the browser.
+- [Try a data product](https://khoist.devantler.tech/start/quickstart/): Follow the quickstart and see a product in the registry.
+- [Install the controller](https://khoist.devantler.tech/start/installation/): Set up KHoist on Kubernetes.
+
+## Guides
+
+- [Check declarations](https://khoist.devantler.tech/guides/check-declarations/): Validate a data product before publishing it.
+- [Publish an API](https://khoist.devantler.tech/guides/publish-an-api/): Describe and publish an API as a data product.
+- [Consume a product](https://khoist.devantler.tech/guides/consume-a-product/): Find a published product and connect to it.
+- [Compose products](https://khoist.devantler.tech/guides/compose-products/): Declare how one product depends on another.
+- [Use your AI assistant](https://khoist.devantler.tech/guides/use-your-ai-assistant/): Set up the KHoist skill and check its first declaration.
+
+## Reference
+
+- [DataProduct](https://khoist.devantler.tech/reference/dataproduct/): The Kubernetes resource and its fields.
+- [Registry HTTP API](https://khoist.devantler.tech/reference/registry-api/): Discover products and read their published interfaces.
+- [Configuration](https://khoist.devantler.tech/reference/configuration/): Controller settings.
+- [Troubleshooting](https://khoist.devantler.tech/troubleshooting/): Diagnose installation, declaration and registry problems.

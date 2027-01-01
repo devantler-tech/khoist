@@ -248,6 +248,7 @@
     "linecap",
     "linejoin",
     "listtype",
+    "llms",
     "logcollector",
     "loggable",
     "logr",
