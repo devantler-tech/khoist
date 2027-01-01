@@ -69,8 +69,13 @@ in the first terminal to stop the example.
 
 ### Check a product description
 
-You can check product descriptions before any cluster is involved. From the `khoist` folder, this
-command reads the file behind the picture above:
+You can check product descriptions before any cluster is involved. Use the released checker on
+[Linux](https://khoist.devantler.tech/guides/check-declarations/#check-files-on-linux-without-go),
+[a Mac with Apple Silicon](https://khoist.devantler.tech/guides/check-declarations/#check-files-on-a-mac-without-go),
+or [Windows](https://khoist.devantler.tech/guides/check-declarations/#check-files-on-windows-without-go)
+without installing Go.
+
+If you are working from source, run this from the `khoist` folder to check the file behind the picture above:
 
 ```bash
 PUBLISHER_PREFLIGHT_ENABLED=true go run ./cmd/product-check \
@@ -85,8 +90,6 @@ Required operational features: composition
 A pass says that the descriptions are well formed and fit together, not that the products are running
 or reachable. The [publisher guide](docs/publisher-preflight.md) covers the released command,
 namespace selection and exit codes.
-
-On a Mac with Apple Silicon, [run the released checker without Go](https://khoist.devantler.tech/guides/check-declarations/#check-files-on-a-mac-without-go).
 
 ### Publish and query locally
 
