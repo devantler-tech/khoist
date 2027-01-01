@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# Exercise the packaging and retry paths without a Mac or a Go build.
+set -euo pipefail
+
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
+work=$(mktemp -d)
+trap 'rm -r -- "$work"' EXIT
+mkdir "$work/stubs" "$work/unpacked"
+
+KHOIST_PACKAGE_TEST_TAR=$(command -v tar)
+KHOIST_PACKAGE_TEST_SHASUM=$(command -v shasum)
+KHOIST_PACKAGE_TEST_MV=$(command -v mv)
+KHOIST_PACKAGE_TEST_BINARY="$work/fake-product-check"
+export KHOIST_PACKAGE_TEST_TAR KHOIST_PACKAGE_TEST_SHASUM KHOIST_PACKAGE_TEST_MV KHOIST_PACKAGE_TEST_BINARY
+printf '#!/bin/sh\necho packaged-product-check\n' >"$KHOIST_PACKAGE_TEST_BINARY"
+chmod +x "$KHOIST_PACKAGE_TEST_BINARY"
+
+cat >"$work/stubs/go" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+case "$*" in
+'env GOOS') printf 'darwin\n'; exit ;;
+'env GOARCH') printf 'arm64\n'; exit ;;
+esac
+[[ $1 == build && ${!#} == ./cmd/product-check ]] || exit 90
+if [[ $KHOIST_PACKAGE_TEST_FAILURE == build ]]; then
+	exit 42
+fi
+while [[ $# -ge 2 && $1 != -o ]]; do
+	shift
+done
+[[ $# -ge 2 ]] || exit 91
+target=$2
+if [[ -d $target ]]; then
+	target=${target%/}/product-check
+fi
+cp -- "$KHOIST_PACKAGE_TEST_BINARY" "$target"
+chmod +x "$target"
+SH
+
+cat >"$work/stubs/tar" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $KHOIST_PACKAGE_TEST_FAILURE == archive ]]; then
+	[[ $1 == -czf ]] || exit 92
+	printf 'partial archive\n' >"$2"
+	exit 43
+fi
+exec "$KHOIST_PACKAGE_TEST_TAR" "$@"
+SH
+
+cat >"$work/stubs/shasum" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $KHOIST_PACKAGE_TEST_FAILURE == checksum ]]; then
+	printf 'partial checksum\n'
+	exit 44
+fi
+exec "$KHOIST_PACKAGE_TEST_SHASUM" "$@"
+SH
+
+cat >"$work/stubs/mv" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $KHOIST_PACKAGE_TEST_FAILURE == publish ]]; then
+	[[ $# == 4 && $1 == -- ]] || exit 93
+	"$KHOIST_PACKAGE_TEST_MV" -- "$2" "$4"
+	exit 45
+fi
+exec "$KHOIST_PACKAGE_TEST_MV" "$@"
+SH
+
+chmod +x "$work/stubs/"*
+export PATH="$work/stubs:$PATH"
+cd -- "$work"
+
+fail() {
+	printf 'package-product-check: %s\n%s\n' "$1" "$output" >&2
+	exit 1
+}
+
+run() {
+	local stage=$1 expected=$2 destination=$3 status=0
+	output=$(KHOIST_PACKAGE_TEST_FAILURE="$stage" bash "$root/scripts/package-product-check.sh" "$destination" 2>&1) || status=$?
+	[[ $status == "$expected" ]] || fail "$stage at '$destination' exited $status, expected $expected"
+}
+
+destination='package output'
+run build 42 "$destination"
+[[ ! -e $destination && ! -L $destination ]] || fail 'build failure left the destination behind'
+run archive 43 "$destination"
+[[ ! -e $destination && ! -L $destination ]] || fail 'archive failure left the destination behind'
+run checksum 44 "$destination"
+[[ ! -e $destination && ! -L $destination ]] || fail 'checksum failure left the destination behind'
+run publish 45 "$destination"
+[[ ! -e $destination && ! -L $destination ]] || fail 'partial publication left the destination behind'
+run success 0 "$destination"
+
+name=khoist-product-check
+archive=$name-darwin-arm64.tar.gz
+[[ -s $destination/$archive && -s $destination/$archive.sha256 ]] || fail 'archive and checksum must both be present'
+checksum=$(cd -- "$destination" && "$KHOIST_PACKAGE_TEST_SHASUM" -a 256 "$archive")
+[[ $(cat -- "$destination/$archive.sha256") == "$checksum" ]] || fail 'checksum does not match the archive'
+entries=$("$KHOIST_PACKAGE_TEST_TAR" -tzf "$destination/$archive" | LC_ALL=C sort)
+expected_entries=$(printf '%s\n' "$name/" "$name/LICENSE" "$name/harbour-product.yaml" "$name/product-check")
+[[ $entries == "$expected_entries" ]] || fail 'the archive has unexpected contents'
+"$KHOIST_PACKAGE_TEST_TAR" -xzf "$destination/$archive" -C "$work/unpacked"
+unpacked="$work/unpacked/$name"
+[[ -x $unpacked/product-check ]] || fail 'the packaged checker must be executable'
+cmp "$KHOIST_PACKAGE_TEST_BINARY" "$unpacked/product-check" || fail 'the checker does not match the build'
+cmp "$root/website/public/examples/harbour-product.yaml" "$unpacked/harbour-product.yaml" || fail 'the packaged example changed'
+cmp "$root/LICENSE" "$unpacked/LICENSE" || fail 'the packaged license changed'
+
+existing='existing output'
+mkdir -- "$existing"
+printf 'caller-owned file\n' >"$existing/$archive"
+run denied 2 "$existing"
+[[ $(cat -- "$existing/$archive") == 'caller-owned file' && ! -e $existing/$archive.sha256 ]] ||
+	fail 'packaging changed an existing destination'
+
+echo 'PASS: product-check packaging retries and preserves an existing destination'

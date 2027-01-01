@@ -242,6 +242,7 @@ jobs:
         run: |
           sh scripts/release.test.sh
           sh scripts/age-release.test.sh
+          bash scripts/package-product-check.test.sh
           bash scripts/verify-release-artifacts.test.sh
           bash scripts/observe-rollout.test.sh
           bash scripts/verify-documentation.test.sh
