@@ -153,7 +153,8 @@ if [[ $prebuilt == false ]]; then
 	echo 'Building the controller, demo and consumer…'
 	go build -o "$dir/" . ./examples/quickstart ./examples/api-consumer ./cmd/product-check
 fi
-(cd "$dir" && exec ./quickstart) &
+# Give the API server its one-minute request drain before envtest sends SIGKILL.
+(cd "$dir" && KUBEBUILDER_CONTROLPLANE_STOP_TIMEOUT="${KUBEBUILDER_CONTROLPLANE_STOP_TIMEOUT:-75s}" exec ./quickstart) &
 helper=$!
 for ((i = 0; i < 180; i++)); do
 	[[ -s $dir/state/url ]] && break
