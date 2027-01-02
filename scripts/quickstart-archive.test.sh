@@ -15,7 +15,7 @@ QUICKSTART_CURL=$(command -v curl)
 QUICKSTART_ARCHIVE=khoist-quickstart-linux-$arch.tar.gz
 
 archive=$QUICKSTART_ARTIFACTS/$QUICKSTART_ARCHIVE
-if ! license_entry=$(tar -tvzf "$archive" --no-recursion -- LICENSE) ||
+if ! license_entry=$(tar --list --verbose --gzip --file "$archive" --no-recursion -- LICENSE) ||
 	[[ $license_entry != -*' LICENSE' || $license_entry == *$'\n'* ]] ||
 	! tar -xOzf "$archive" -- LICENSE | cmp -s -- "$root/LICENSE" -; then
 	echo 'The quickstart archive must contain the repository LICENSE as a regular file at its root.' >&2
