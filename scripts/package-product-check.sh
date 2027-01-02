@@ -2,7 +2,7 @@
 # Build the product-check download for the current platform.
 set -euo pipefail
 
-description='Build the product-check download for darwin/arm64, linux/amd64, linux/arm64 or windows/amd64.'
+description='Build the product-check download for amd64 or arm64 on Darwin, Linux or Windows.'
 usage() {
 	printf '%s\n' 'Usage: package-product-check.sh <new output directory>' "$description"
 }
@@ -27,14 +27,14 @@ os=$(go env GOOS)
 arch=$(go env GOARCH)
 binary=product-check
 case "$os/$arch" in
-darwin/arm64) checksum=(shasum -a 256) ;;
+darwin/amd64 | darwin/arm64) checksum=(shasum -a 256) ;;
 linux/amd64 | linux/arm64) checksum=(sha256sum) ;;
-windows/amd64)
+windows/amd64 | windows/arm64)
 	checksum=(sha256sum)
 	binary=product-check.exe
 	;;
 *)
-	printf '%s\n' "$description" >&2
+	echo 'Build the product-check download for amd64 or arm64 on Darwin, Linux or Windows.' >&2
 	exit 1
 	;;
 esac
