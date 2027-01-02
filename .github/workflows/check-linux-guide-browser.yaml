@@ -1,0 +1,40 @@
+---
+name: Linux Guide Browser Verification
+
+on:
+  push:
+    branches:
+      - kagent/docs-linux-architecture-browser-1045
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the merged guides and trial
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Build the merged guides
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 206e28ddbb87d6c24808128d163d2582b3dbb313
+          git diff --exit-code HEAD^ HEAD -- website
+          npm ci --prefix website
+          npm run build --prefix website
+      - name: Verify the two guides in Chrome
+        run: |
+          set -euo pipefail
+          chrome=$(command -v google-chrome || command -v chromium)
+          trial_dir="$RUNNER_TEMP/khoist-guide-browser"
+          npm install --prefix "$trial_dir" --no-audit --no-fund --ignore-scripts puppeteer-core@26.3.0
+          cp .github/scripts/check-linux-guide-browser.mjs "$trial_dir/check.mjs"
+          node "$trial_dir/check.mjs" "$GITHUB_WORKSPACE/website/dist" "$chrome"
