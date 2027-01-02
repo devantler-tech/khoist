@@ -5,6 +5,7 @@ repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 workflow="$repo_root/.github/workflows/cd.yaml"
 release_workflow="$repo_root/.github/workflows/release.yaml"
 quickstart_workflow="$repo_root/.github/workflows/quickstart.yaml"
+windows_workflow="$repo_root/.github/workflows/windows-product-check.yaml"
 deployment="$repo_root/deploy/deployment.yaml"
 deploy_kustomization="$repo_root/deploy/kustomization.yaml"
 deploy_namespace="$repo_root/deploy/namespace.yaml"
@@ -41,24 +42,29 @@ yq -e '.jobs."quickstart-bundle".permissions | (length == 1 and .contents == "re
 	fail 'CD must build the quickstart bundle without write access'
 yq -e '.jobs."mac-product-check".permissions | (length == 1 and .contents == "read")' "$workflow" >/dev/null ||
 	fail 'CD must build the checker for Mac without write access'
-check_windows_matrix() {
-	# shellcheck disable=SC2016 # Literal GitHub matrix expression.
-	WINDOWS_JOB="$2" yq -e '
-		.jobs[strenv(WINDOWS_JOB)] | [
-			((.strategy.matrix.include | [.[] | [.arch, .runner, .setup_arch] | join(":")] | sort | join(" "))
-				== "amd64:windows-latest:x64 arm64:windows-11-arm:arm64"),
-			(.runs-on == "${{ matrix.runner }}"),
-			(.permissions | (length == 1 and .contents == "read")),
-			([.steps[] | select(.with.architecture == "${{ matrix.setup_arch }}")] | length == 1),
-			([.steps[] | select(.shell == "bash" and .env.ARCH == "${{ matrix.arch }}"
-				and ((.run // "") | contains("scripts/product-check-windows-archive.test.sh \"$output\" \"$ARCH\"")))] | length == 1)
-		] | all
-	' "$1" >/dev/null
-}
-if ! check_windows_matrix "$workflow" windows-product-check ||
-	! check_windows_matrix "$quickstart_workflow" windows-quickstart; then
-	fail 'CD and the quickstart must both test the Windows checker on native x64 and Arm64 with read-only access'
-fi
+yq -e '.jobs."windows-product-check" | [
+	(.uses == "./.github/workflows/windows-product-check.yaml"),
+	(.permissions | (length == 1 and .contents == "read")),
+	(.with.release-archive == true)
+] | all' "$workflow" >/dev/null ||
+	fail 'CD must run the shared Windows check and request tested archives'
+yq -e '.jobs."windows-quickstart" | [
+	(.uses == "./.github/workflows/windows-product-check.yaml"),
+	(.permissions | (length == 1 and .contents == "read")),
+	((.with.release-archive // false) == false)
+] | all' "$quickstart_workflow" >/dev/null ||
+	fail 'the quickstart must run the same Windows check without uploading release archives'
+
+# shellcheck disable=SC2016 # Literal GitHub matrix and workflow expressions.
+yq -e '.jobs.check | [
+	((.strategy.matrix.include | [.[] | [.arch, .runner, .setup_arch] | join(":")] | sort | join(" "))
+		== "amd64:windows-latest:x64 arm64:windows-11-arm:arm64"),
+	(.runs-on == "${{ matrix.runner }}"),
+	(.permissions | (length == 1 and .contents == "read")),
+	([.steps[] | select(.with.architecture == "${{ matrix.setup_arch }}")] | length == 1),
+	([.steps[] | select(.if == "${{ !inputs.release-archive }}" and .run == "bash scripts/quickstart-windows.test.sh")] | length == 1)
+] | all' "$windows_workflow" >/dev/null ||
+	fail 'the Windows workflow must test both native architectures and exercise the guide in CI'
 archives=$(yq -r '.jobs."publish-release".env.ARCHIVES' "$workflow")
 expected_archives=$(printf '%s\n' khoist-product-check-darwin-amd64 khoist-product-check-darwin-arm64 khoist-product-check-linux-amd64 khoist-product-check-linux-arm64 khoist-product-check-windows-amd64 khoist-product-check-windows-arm64 khoist-quickstart-linux-amd64 khoist-quickstart-linux-arm64)
 [ "$(printf '%s\n' "$archives" | tr ' ' '\n' | LC_ALL=C sort)" = "$expected_archives" ] ||
@@ -73,8 +79,16 @@ yq -e '.jobs."mac-product-check".steps | [.[] | select((.run // "" | test("scrip
 # shellcheck disable=SC2016 # Literal GitHub matrix expression.
 yq -e '.jobs."quickstart-bundle".steps | [.[] | select((.run // "" | test("scripts/product-check-archive[.]test[.]sh")) or (.with.name == "khoist-product-check-linux-${{ matrix.arch }}"))] | (length == 2 and (.[0].run != null) and (.[1].with.name != null))' "$workflow" >/dev/null ||
 	fail 'CD must test the Linux checker archive before handing it to the release'
-# shellcheck disable=SC2016 # Literal GitHub matrix expression.
-yq -e '.jobs."windows-product-check".steps | [.[] | select((.run // "" | test("scripts/product-check-windows-archive[.]test[.]sh")) or (.with.name == "khoist-product-check-windows-${{ matrix.arch }}"))] | (length == 2 and (.[0].shell == "bash") and (.[1].with.name != null))' "$workflow" >/dev/null ||
+# shellcheck disable=SC2016 # Literal GitHub matrix and workflow expressions.
+yq -e '.jobs.check.steps | [.[] | select(
+	(.shell == "bash" and .env.ARCH == "${{ matrix.arch }}"
+		and ((.run // "") | contains("scripts/product-check-windows-archive.test.sh \"$output\" \"$ARCH\"")))
+	or (.with.name == "khoist-product-check-windows-${{ matrix.arch }}")
+)] | [
+	(length == 2),
+	(.[0].run != null and .[0].if == null),
+	(.[1].if == "${{ inputs.release-archive }}" and .[1].with.if-no-files-found == "error")
+] | all' "$windows_workflow" >/dev/null ||
 	fail 'CD must test each Windows checker archive in PowerShell before handing it to the release'
 
 # Releases are signed as this repository's own cd.yaml on the release tag

@@ -34,43 +34,9 @@ jobs:
         run: bash scripts/quickstart.test.sh
 
   windows-quickstart:
-    name: Query Harbour and check its declaration in Windows PowerShell (${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: windows-latest
-            setup_arch: x64
-          - arch: arm64
-            runner: windows-11-arm
-            setup_arch: arm64
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    uses: ./.github/workflows/windows-product-check.yaml
     permissions:
       contents: read
-    steps:
-      - *checkout
-      - name: Install native Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          architecture: ${{ matrix.setup_arch }}
-          go-version-file: khoist/go.mod
-          cache: false
-      - name: Follow the Windows PowerShell commands in the guide
-        working-directory: khoist
-        shell: bash
-        run: bash scripts/quickstart-windows.test.sh
-      - name: Build and try the standalone Windows checker
-        working-directory: khoist
-        shell: bash
-        env:
-          ARCH: ${{ matrix.arch }}
-        run: |
-          [[ "$(go env GOOS)/$(go env GOARCH)" == "windows/$ARCH" ]]
-          output="$(cygpath -u "$RUNNER_TEMP")/product-check"
-          bash scripts/package-product-check.sh "$output"
-          bash scripts/product-check-windows-archive.test.sh "$output" "$ARCH"
 
   prebuilt-quickstart:
     name: Publish and query Harbour without Go (${{ matrix.arch }})

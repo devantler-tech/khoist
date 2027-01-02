@@ -1,0 +1,61 @@
+---
+name: Validate the Windows checker
+
+on:
+  workflow_call:
+    inputs:
+      release-archive:
+        description: Upload the tested archives for the tagged release
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  check:
+    name: Check declarations on Windows (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: windows-latest
+            setup_arch: x64
+          - arch: arm64
+            runner: windows-11-arm
+            setup_arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ inputs.release-archive && 20 || 15 }}
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the tested revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install native Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          architecture: ${{ matrix.setup_arch }}
+          go-version-file: go.mod
+          cache: false
+      - name: Follow the Windows PowerShell commands in the guide
+        if: ${{ !inputs.release-archive }}
+        shell: bash
+        run: bash scripts/quickstart-windows.test.sh
+      - name: Build and try the standalone Windows checker
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          [[ "$(go env GOOS)/$(go env GOARCH)" == "windows/$ARCH" ]]
+          output="$(cygpath -u "$RUNNER_TEMP")/product-check"
+          bash scripts/package-product-check.sh "$output"
+          bash scripts/product-check-windows-archive.test.sh "$output" "$ARCH"
+      - name: Hand the download to the release
+        if: ${{ inputs.release-archive }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: khoist-product-check-windows-${{ matrix.arch }}
+          path: ${{ runner.temp }}/product-check/
+          if-no-files-found: error
