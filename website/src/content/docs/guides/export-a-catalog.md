@@ -5,6 +5,39 @@ description: Export a Dataspace Protocol catalog from a local KHoist snapshot an
 
 ## Export the example
 
+### With the released image
+
+In a new working directory, create an `inputs` folder. Save the v12.2.1
+[snapshot](https://raw.githubusercontent.com/devantler-tech/khoist/v12.2.1/docs/examples/dsp-catalog/catalog.json)
+as `inputs/catalog.json` and the matching
+[bindings](https://raw.githubusercontent.com/devantler-tech/khoist/v12.2.1/docs/examples/dsp-catalog/bindings.json)
+as `inputs/bindings.json`.
+
+With Docker and Cosign available, verify the signature on the v12.2.1 image digest,
+then run its exporter with networking disabled and the inputs mounted read-only.
+
+```bash
+(
+  set -e
+  image=ghcr.io/devantler-tech/khoist@sha256:8e63486da09644b158a30cdbfafe13f9ef7d5e1973e610e478d0bb391989ab86
+  cosign verify \
+    --certificate-identity https://github.com/devantler-tech/khoist/.github/workflows/cd.yaml@refs/tags/v12.2.1 \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+    "$image" >/dev/null
+  output=$(mktemp ./dsp-catalog.XXXXXX)
+  trap 'rm -f -- "$output"' EXIT
+  docker run --rm --network none --read-only \
+    --mount "type=bind,src=$PWD/inputs,dst=/input,readonly" \
+    --entrypoint /dsp-catalog "$image" \
+    --catalog /input/catalog.json --bindings /input/bindings.json > "$output"
+  mv -- "$output" dsp-catalog.json
+)
+```
+
+The command saves `dsp-catalog.json` only after a successful export.
+
+### From a source checkout
+
 Use a checkout of KHoist v12.0.0 or newer and the Go version specified in its
 `go.mod`. To check out v12.0.0, run
 
