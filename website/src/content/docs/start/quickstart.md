@@ -18,19 +18,30 @@ On a Mac with Apple Silicon, you can jump straight to [checking a declaration](#
 
 Choose a tag from the [KHoist releases](https://github.com/devantler-tech/khoist/releases)
 that lists both the quickstart archive and its `.sha256` file. Open Bash in an
-empty folder, paste the whole block and enter that tag when prompted. On arm64,
-change `amd64` to `arm64` in the `archive` line before you paste it.
+empty folder, paste the whole block and enter that tag when prompted.
+The block selects the archive for your Linux machine.
 
 ```bash
-read -r -p 'KHoist release tag: ' release &&
-  archive=khoist-quickstart-linux-amd64.tar.gz &&
-  base="https://github.com/devantler-tech/khoist/releases/download/$release" &&
-  curl -fLO "$base/$archive" &&
-  curl -fLO "$base/$archive.sha256" &&
-  sha256sum --check "$archive.sha256" &&
-  mkdir khoist-quickstart &&
-  tar -xzf "$archive" -C khoist-quickstart &&
+(
+  set -e
+  case "$(uname -sm)" in
+    'Linux x86_64') architecture=amd64 ;;
+    'Linux aarch64') architecture=arm64 ;;
+    *)
+      printf '%s\n' 'The prebuilt quickstart needs Linux amd64 or arm64. Try the source example below.' >&2
+      exit 1
+      ;;
+  esac
+  read -r -p 'KHoist release tag: ' release
+  archive="khoist-quickstart-linux-${architecture}.tar.gz"
+  base="https://github.com/devantler-tech/khoist/releases/download/$release"
+  curl -fLO "$base/$archive"
+  curl -fLO "$base/$archive.sha256"
+  sha256sum --check "$archive.sha256"
+  mkdir khoist-quickstart
+  tar -xzf "$archive" -C khoist-quickstart
   bash khoist-quickstart/quickstart.sh --prebuilt
+)
 ```
 
 Expect `OK` after the archive name before the example starts. The script downloads
