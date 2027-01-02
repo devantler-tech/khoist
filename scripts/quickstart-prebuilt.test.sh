@@ -166,8 +166,8 @@ if grep -q 'KHOIST_QUICKSTART_REGISTRY_PORT' "$quickstart_doc"; then
 	if ((major < 12 || (major == 12 && minor < 2) || (major == 12 && minor == 2 && patch < 2))); then
 		fail "quickstart.md pins $doc_release, which predates KHOIST_QUICKSTART_REGISTRY_PORT (v12.2.2)"
 	fi
-	check_line=$(grep -nF "sha256sum --check \"\$archive.sha256\"" "$quickstart_doc" | head -n1 | cut -d: -f1)
-	extract_line=$(grep -nF "tar -xzf \"\$archive\"" "$quickstart_doc" | head -n1 | cut -d: -f1)
+	check_line=$(grep -nE "^[[:space:]]*sha256sum --check \"\\\$archive\\.sha256\"[[:space:]]*$" "$quickstart_doc" | head -n1 | cut -d: -f1)
+	extract_line=$(grep -nE "^[[:space:]]*tar -xzf \"\\\$archive\"[[:space:]]*$" "$quickstart_doc" | head -n1 | cut -d: -f1)
 	[[ -n $check_line && -n $extract_line && $check_line -lt $extract_line ]] ||
 		fail 'quickstart.md must verify archive checksum before extracting'
 fi
