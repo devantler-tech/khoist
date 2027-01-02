@@ -23,10 +23,9 @@ import (
 
 func controlPlane(dir string) *envtest.Environment {
 	apiServer := &envtest.APIServer{Path: filepath.Join(dir, "kube-apiserver")}
-	// This local API serves a small example. Bound request draining on exit,
-	// and keep graceful-shutdown messages available in the launcher log.
-	apiServer.Configure().Set("request-timeout", "15s")
-	apiServer.Configure().Set("v", "1")
+	// This example runs one API server. Kubernetes 1.35 puts the hostname in
+	// its identity lease, which retries during shutdown if the label is too long.
+	apiServer.Configure().Set("feature-gates", "APIServerIdentity=false")
 
 	return &envtest.Environment{
 		UseExistingCluster: new(bool),

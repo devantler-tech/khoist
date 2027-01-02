@@ -158,7 +158,6 @@ if [[ $prebuilt == false ]]; then
 fi
 (
 	cd "$dir"
-	export KUBEBUILDER_CONTROLPLANE_STOP_TIMEOUT="${KUBEBUILDER_CONTROLPLANE_STOP_TIMEOUT:-75s}"
 	export KUBEBUILDER_ATTACH_CONTROL_PLANE_OUTPUT="${KUBEBUILDER_ATTACH_CONTROL_PLANE_OUTPUT:-true}"
 	exec ./quickstart
 ) >"$dir/control-plane.log" 2>&1 &
