@@ -165,11 +165,14 @@ kill -0 "$controller"
 curl --fail --silent --show-error --max-time 10 --max-filesize 65536 --noproxy '*' \
 	"http://$registry/api/v2/products/products/harbour-observations" >"$dir/descriptor.json"
 
-# Trust only the endpoint we started. The descriptor must match it.
-query() {
-	SSL_CERT_FILE="$dir/state/ca.crt" "$dir/api-consumer" --descriptor "$dir/descriptor.json" \
+# Use a relative certificate directory because Go splits SSL_CERT_DIR on colons.
+query() (
+	cd -- "$dir"
+	SSL_CERT_FILE="$dir/state/ca.crt" SSL_CERT_DIR=empty-certs \
+		exec ./api-consumer --descriptor "$dir/descriptor.json" \
 		--output observations --approved-endpoint "$base/api/observations" --station "$1"
-}
+)
+mkdir -- "$dir/empty-certs"
 echo "Published products/harbour-observations. Open http://$registry while this runs."
 query nordhavn
 while read -r -p 'Station (nordhavn or refshaleoen, Enter to quit): ' station && [[ -n $station ]]; do
