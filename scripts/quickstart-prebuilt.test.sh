@@ -3,7 +3,14 @@ set -euo pipefail
 
 scripts=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 work=$(mktemp -d)
-trap 'rm -r -- "$work"' EXIT
+cleanup() {
+	if [[ -n ${listener_pid:-} ]]; then
+		kill "$listener_pid" 2>/dev/null || true
+		wait "$listener_pid" || true
+	fi
+	rm -r -- "$work"
+}
+trap cleanup EXIT
 bundle="$work/quickstart bundle"
 crd="$bundle/config/crd/bases/data.devantler.tech_dataproducts.yaml"
 product="$bundle/website/public/examples/harbour-product.yaml"
@@ -42,6 +49,7 @@ exec "$QUICKSTART_TEST_MKTEMP" "$@"
 SH
 chmod +x "$work/stubs/"*
 QUICKSTART_TEST_MKTEMP=$(command -v mktemp)
+test_go=$(command -v go)
 export QUICKSTART_TEST_MKTEMP
 export PATH="$work/stubs:$PATH" TMPDIR="$work/tmp" QUICKSTART_TEST_WORK="$work"
 export QUICKSTART_TEST_PLATFORM='Linux x86_64'
@@ -155,6 +163,87 @@ for port in 1 65535 00008; do
 	KHOIST_QUICKSTART_REGISTRY_PORT="$port" run_prebuilt 67 --prebuilt
 	expect_download amd64
 done
+
+"$test_go" build -o "$work/listener" "$scripts/testdata/loopback-listener.go"
+"$work/listener" 127.0.0.1:0 "$work/listener.port" &
+listener_pid=$!
+for ((i = 0; i < 100; i++)); do
+	[[ -s $work/listener.port ]] && break
+	kill -0 "$listener_pid" || fail 'the existing listener exited before binding'
+	sleep 0.02
+done
+[[ -s $work/listener.port ]] || fail 'the existing listener did not bind'
+port=$(<"$work/listener.port")
+
+# Mock downloads and the local Kubernetes API, while the registry attempts a real bind.
+cat >"$work/stubs/curl" <<'SH'
+#!/usr/bin/env bash
+if [[ ${*: -2:1} == -o ]]; then
+	output=${*: -1}
+	if [[ $output == */kubectl ]]; then
+		cp "$QUICKSTART_TEST_WORK/kubectl" "$output"
+	else
+		: >"$output"
+	fi
+else
+	touch "$QUICKSTART_TEST_WORK/registry-query"
+	exit 1
+fi
+SH
+cat >"$work/stubs/tar" <<'SH'
+#!/usr/bin/env bash
+while (($#)); do
+	if [[ $1 == -C ]]; then
+		: >"$2/etcd"
+		exit 0
+	fi
+	shift
+done
+exit 2
+SH
+cat >"$work/stubs/sha256sum" <<'SH'
+#!/usr/bin/env bash
+[[ $* == --check ]]
+SH
+cat >"$bundle/bin/quickstart" <<'SH'
+#!/usr/bin/env bash
+mkdir state
+printf 'https://127.0.0.1:1\n' >state/url
+trap 'exit 0' TERM
+while true; do sleep 0.05; done
+SH
+cat >"$bundle/bin/product-check" <<'SH'
+#!/usr/bin/env bash
+exit 0
+SH
+cat >"$bundle/bin/khoist" <<'SH'
+#!/usr/bin/env bash
+while [[ ${1:-} != --registry-bind-address ]]; do shift || exit 2; done
+exec "$QUICKSTART_TEST_WORK/listener" "$2" "$QUICKSTART_TEST_WORK/controller.port"
+SH
+# The downloaded kubectl waits for the controller's actual bind attempt. A failed
+# bind prevents the controller from making Harbour ready.
+cat >"$work/kubectl" <<'SH'
+#!/usr/bin/env bash
+if [[ $* == *--for=condition=Ready* ]]; then
+	for ((i = 0; i < 100; i++)); do
+		[[ ! -f $QUICKSTART_TEST_WORK/controller.port.failed ]] || exit 1
+		sleep 0.02
+	done
+	exit 2
+fi
+SH
+chmod +x "$work/stubs/tar" "$work/stubs/sha256sum"
+
+KHOIST_QUICKSTART_REGISTRY_PORT="$port" run_prebuilt 1 --prebuilt
+[[ $output == *'address already in use'* && -f $work/controller.port.failed ]] ||
+	fail 'expected the registry bind error from the controller'
+[[ $output != *'Published products/harbour-observations'* && ! -e $work/registry-query ]] ||
+	fail 'attempted to use the occupied port as the Harbour registry'
+kill -0 "$listener_pid" || fail 'the quickstart stopped the existing listener'
+(: </dev/tcp/127.0.0.1/"$port") ||
+	fail 'the quickstart stopped the existing listener'
+[[ -z $(ls -A -- "$TMPDIR") ]] || fail 'the occupied port left temporary files behind'
 
 quickstart_doc="${scripts%/*}/website/src/content/docs/start/quickstart.md"
 if grep -q 'KHOIST_QUICKSTART_REGISTRY_PORT' "$quickstart_doc"; then
