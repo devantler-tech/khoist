@@ -69,7 +69,9 @@ in the first terminal to stop the example.
 
 ### Check a product description
 
-You can check product descriptions before any cluster is involved. Use the released checker on
+You can check product descriptions before any cluster is involved. Install the checker with
+[Homebrew on macOS or Linux](https://khoist.devantler.tech/guides/check-declarations/#check-files-with-homebrew),
+or download a released archive for
 [Linux](https://khoist.devantler.tech/guides/check-declarations/#check-files-on-linux-without-go),
 [a Mac with Intel or Apple Silicon](https://khoist.devantler.tech/guides/check-declarations/#check-files-on-a-mac-without-go),
 or [Windows](https://khoist.devantler.tech/guides/check-declarations/#check-files-on-windows-without-go)
