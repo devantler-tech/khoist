@@ -55,29 +55,33 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: declarations
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: devantler-tech/khoist
-          ref: d66696bb2db4b32eb43e254694215907fd3d80da # v12.0.0
-          path: khoist
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: khoist/go.mod
-          cache-dependency-path: khoist/go.sum
       - name: Validate data products
-        working-directory: khoist
+        shell: bash
         env:
-          GOWORK: 'off'
           PUBLISHER_PREFLIGHT_ENABLED: 'true'
-        run: go run -mod=readonly ./cmd/product-check --file "$GITHUB_WORKSPACE/declarations/products/harbour-product.yaml"
+        run: |
+          set -euo pipefail
+          release=v12.2.1
+          archive=khoist-product-check-linux-amd64.tar.gz
+          sha256=ab26d556498bc2146abbf1dbef439abe2da65c576d7145cb84baaa4c485b3fb7
+          work=$(mktemp -d "$RUNNER_TEMP/khoist-check.XXXXXX")
+          trap 'rm -r -- "$work"' EXIT
+          cd "$work"
+          curl --fail --silent --show-error --location \
+            "https://github.com/devantler-tech/khoist/releases/download/$release/$archive" \
+            --output "$archive"
+          printf '%s  %s\n' "$sha256" "$archive" | sha256sum --check
+          tar -xzf "$archive"
+          ./khoist-product-check/product-check --file "$GITHUB_WORKSPACE/products/harbour-product.yaml"
 ```
 
-The job builds the checker from the pinned KHoist release and reads your YAML as
-input. It needs no cluster or Kubernetes credentials. Expect `Validated 1 product(s)`
-for the example. Invalid declarations and unresolved dependencies fail the job.
+The job uses the published Linux amd64 checker from KHoist v12.2.1. It checks the
+archive's pinned SHA-256 digest before running the binary. When updating the
+checker, update the release tag and the digest from the matching Linux amd64
+archive together. The job needs no Go installation, cluster or Kubernetes
+credentials. Expect `Validated 1 product(s)` for the example. Invalid declarations
+and unresolved dependencies fail the job.
 If the declaration names another product as an input, supply that product in the
 same file or pass its file with another `--file`.
 
