@@ -37,6 +37,33 @@ The command is default-off. Set `PUBLISHER_PREFLIGHT_ENABLED=true` explicitly.
 For more than one file, repeat `--file`; this is useful when producers and their
 consumer are stored separately.
 
+## Check files with Homebrew
+
+If you use Homebrew on macOS or Linux with an x86-64 or Arm64 processor,
+add the public Devantler Tech tap.
+
+```bash
+brew tap devantler-tech/tap
+```
+
+Review the [public `khoist` cask definition](https://github.com/devantler-tech/homebrew-tap/blob/main/Casks/khoist.rb)
+before trusting it. The trust command allows this individual cask to run its Ruby
+code with your user privileges.
+
+```bash
+brew trust --cask devantler-tech/tap/khoist
+brew install --cask devantler-tech/tap/khoist
+```
+
+Save the [example declaration](/examples/harbour-product.yaml) as
+`harbour-product.yaml` and run the installed checker from the folder where you saved it.
+
+```bash
+PUBLISHER_PREFLIGHT_ENABLED=true khoist-product-check --file harbour-product.yaml
+```
+
+Expect `Validated 1 product(s)`. To check your own declaration, pass its local path to `--file`.
+
 ## Check declarations in pull requests
 
 Put the [example declaration](/examples/harbour-product.yaml) in your repository
