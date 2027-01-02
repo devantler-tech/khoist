@@ -163,7 +163,7 @@ if grep -q 'KHOIST_QUICKSTART_REGISTRY_PORT' "$quickstart_doc"; then
 	major=${BASH_REMATCH[1]}
 	minor=${BASH_REMATCH[2]}
 	patch=${BASH_REMATCH[3]}
-	if (( major < 12 || (major == 12 && minor < 2) || (major == 12 && minor == 2 && patch < 2) )); then
+	if ((major < 12 || (major == 12 && minor < 2) || (major == 12 && minor == 2 && patch < 2))); then
 		fail "quickstart.md pins $doc_release, which predates KHOIST_QUICKSTART_REGISTRY_PORT (v12.2.2)"
 	fi
 	check_line=$(grep -nF "sha256sum --check \"\$archive.sha256\"" "$quickstart_doc" | head -n1 | cut -d: -f1)
