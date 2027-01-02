@@ -71,7 +71,7 @@ in the first terminal to stop the example.
 
 You can check product descriptions before any cluster is involved. Use the released checker on
 [Linux](https://khoist.devantler.tech/guides/check-declarations/#check-files-on-linux-without-go),
-[a Mac with Apple Silicon](https://khoist.devantler.tech/guides/check-declarations/#check-files-on-a-mac-without-go),
+[a Mac with Intel or Apple Silicon](https://khoist.devantler.tech/guides/check-declarations/#check-files-on-a-mac-without-go),
 or [Windows](https://khoist.devantler.tech/guides/check-declarations/#check-files-on-windows-without-go)
 without installing Go.
 
