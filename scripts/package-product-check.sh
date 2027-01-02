@@ -7,7 +7,7 @@ usage() {
 	printf '%s\n' 'Usage: package-product-check.sh <new output directory>' "$description"
 }
 
-if [[ $# == 1 && ( $1 == --help || $1 == -h ) ]]; then
+if [[ $# == 1 && ($1 == --help || $1 == -h) ]]; then
 	usage
 	exit 0
 fi
