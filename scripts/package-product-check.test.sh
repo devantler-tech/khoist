@@ -97,9 +97,9 @@ run() {
 }
 
 name=khoist-product-check
-for platform in darwin-amd64 darwin-arm64 linux-amd64 linux-arm64 windows-amd64; do
+for platform in darwin-amd64 darwin-arm64 linux-amd64 linux-arm64 windows-amd64 windows-arm64; do
 	binary=product-check
-	if [[ $platform == windows-amd64 ]]; then
+	if [[ $platform == windows-* ]]; then
 		binary=product-check.exe
 	fi
 	expected_entries=$(printf '%s\n' "$name/" "$name/LICENSE" "$name/harbour-product.yaml" "$name/$binary")
@@ -139,5 +139,5 @@ done
 
 run unsupported 1 'unsupported output' linux-386
 [[ ! -e 'unsupported output' && ! -L 'unsupported output' ]] || fail 'unsupported platform left a destination behind'
-run unsupported 1 'unsupported Windows output' windows-arm64
+run unsupported 1 'unsupported Windows output' windows-386
 [[ ! -e 'unsupported Windows output' && ! -L 'unsupported Windows output' ]] || fail 'unsupported Windows platform left a destination behind'

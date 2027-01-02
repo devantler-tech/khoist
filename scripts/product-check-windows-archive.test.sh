@@ -2,14 +2,22 @@
 # Use Git Bash for the harness and Windows PowerShell for the guide commands.
 set -euo pipefail
 
-if [[ $# != 1 || ! -d $1 ]]; then
-	echo 'Usage: product-check-windows-archive.test.sh <directory with the archive>' >&2
+usage() {
+	echo 'Usage: product-check-windows-archive.test.sh <directory with the archive> [amd64|arm64]' >&2
 	exit 2
-fi
+}
+
+[[ $# -ge 1 && $# -le 2 && -d $1 ]] || usage
+
+architecture=${2-amd64}
+case "$architecture" in
+amd64 | arm64) ;;
+*) usage ;;
+esac
 
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 guide="$root/website/src/content/docs/guides/check-declarations.md"
-archive=khoist-product-check-windows-amd64.tar.gz
+archive="khoist-product-check-windows-$architecture.tar.gz"
 work=$(mktemp -d)
 trap 'rm -r -- "$work"' EXIT
 cp -- "$1/$archive" "$1/$archive.sha256" "$work/"
@@ -35,6 +43,7 @@ run_powershell() {
 
 cd -- "$work"
 {
+	printf "\$archive = '%s'\n" "$archive"
 	cat <<'POWERSHELL'
 $ErrorActionPreference = 'Stop'
 $previousPath = $env:PATH

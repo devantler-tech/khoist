@@ -34,25 +34,9 @@ jobs:
         run: bash scripts/quickstart.test.sh
 
   windows-quickstart:
-    name: Query Harbour and check its declaration in Windows PowerShell
-    runs-on: windows-latest
-    timeout-minutes: 15
+    uses: ./.github/workflows/windows-product-check.yaml
     permissions:
       contents: read
-    steps:
-      - *checkout
-      - *setup-go
-      - name: Follow the Windows PowerShell commands in the guide
-        working-directory: khoist
-        shell: bash
-        run: bash scripts/quickstart-windows.test.sh
-      - name: Build and try the standalone Windows checker
-        working-directory: khoist
-        shell: bash
-        run: |
-          output="$(cygpath -u "$RUNNER_TEMP")/product-check"
-          bash scripts/package-product-check.sh "$output"
-          bash scripts/product-check-windows-archive.test.sh "$output"
 
   prebuilt-quickstart:
     name: Publish and query Harbour without Go (${{ matrix.arch }})

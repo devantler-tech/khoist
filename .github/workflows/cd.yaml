@@ -329,30 +329,13 @@ jobs:
           if-no-files-found: error
 
   windows-product-check:
-    name: Build and try the checker for Windows amd64
     if: ${{ !startsWith(github.ref_name, 'v0.0.0-age-proof.') }}
-    runs-on: windows-latest
-    timeout-minutes: 20
+    uses: ./.github/workflows/windows-product-check.yaml
     permissions:
-      contents: read # Build the tagged release source.
-    steps:
-      - *release-source
-      - *release-go
-      - name: Build and try the standalone Windows checker
-        shell: bash
-        run: |
-          output="$(cygpath -u "$RUNNER_TEMP")/product-check"
-          bash scripts/package-product-check.sh "$output"
-          bash scripts/product-check-windows-archive.test.sh "$output"
-      - name: Hand the download to the release
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: khoist-product-check-windows-amd64
-          path: ${{ runner.temp }}/product-check/
-          if-no-files-found: error
+      contents: read
+    with:
+      release-archive: true
 
-  # Releases are immutable once published, so release.yaml only creates a draft. The files are
-  # attached here first. A failed run leaves the draft; run the failed jobs again to finish it.
   publish-release:
     name: Publish the release with its downloads
     needs: [quickstart-bundle, mac-product-check, windows-product-check]
@@ -365,7 +348,7 @@ jobs:
         khoist-quickstart-linux-amd64 khoist-quickstart-linux-arm64
         khoist-product-check-darwin-amd64 khoist-product-check-darwin-arm64
         khoist-product-check-linux-amd64 khoist-product-check-linux-arm64
-        khoist-product-check-windows-amd64
+        khoist-product-check-windows-amd64 khoist-product-check-windows-arm64
     steps:
       - name: Download the tested archives
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
