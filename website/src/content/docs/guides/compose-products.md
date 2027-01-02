@@ -28,6 +28,16 @@ rejected; discovering a product does not authorise a cross-namespace dependency.
 
 ## Validate the graph
 
+On Linux, follow the [standalone checker instructions](/guides/check-declarations/#check-files-on-linux-without-go)
+and enter `v12.2.1` as the release tag. Download the [composition example from that release](https://raw.githubusercontent.com/devantler-tech/khoist/v12.2.1/docs/examples/composition.yaml)
+as `composition.yaml` in the same folder that contains the extracted `khoist-product-check` folder.
+From that folder, run:
+
+```bash
+PUBLISHER_PREFLIGHT_ENABLED=true ./khoist-product-check/product-check \
+  --file composition.yaml
+```
+
 From a source checkout:
 
 ```bash
@@ -35,7 +45,7 @@ PUBLISHER_PREFLIGHT_ENABLED=true go run ./cmd/product-check \
   --file docs/examples/composition.yaml
 ```
 
-This checks a three-product example and reports the required `composition` feature.
+Expect `Validated 3 product(s)` and `Required operational features: composition`.
 For a deployed graph with declared contract requirements, the operator must explicitly
 enable `composition.enabled`. A successful offline check does not enable it.
 
