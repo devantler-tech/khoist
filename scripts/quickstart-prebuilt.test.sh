@@ -156,5 +156,25 @@ for port in 1 65535 00008; do
 	expect_download amd64
 done
 
+quickstart_doc="${scripts%/*}/website/src/content/docs/start/quickstart.md"
+if grep -q 'KHOIST_QUICKSTART_REGISTRY_PORT' "$quickstart_doc"; then
+	doc_release=$(sed -n 's/^[[:space:]]*release=\(v[0-9][0-9.]*\)$/\1/p' "$quickstart_doc")
+	[[ -n $doc_release ]] || fail 'missing pinned quickstart release in quickstart.md'
+	[[ $doc_release != v12.2.1 ]] ||
+		fail 'quickstart.md still pins v12.2.1 while advertising KHOIST_QUICKSTART_REGISTRY_PORT'
+	[[ $doc_release =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] ||
+		fail "unexpected quickstart release tag: $doc_release"
+	major=${BASH_REMATCH[1]}
+	minor=${BASH_REMATCH[2]}
+	patch=${BASH_REMATCH[3]}
+	if ((major < 12 || (major == 12 && minor < 2) || (major == 12 && minor == 2 && patch < 2))); then
+		fail "quickstart.md pins $doc_release, which predates KHOIST_QUICKSTART_REGISTRY_PORT (v12.2.2)"
+	fi
+	check_line=$(grep -nE "^[[:space:]]*sha256sum --check \"\\\$archive\\.sha256\"[[:space:]]*$" "$quickstart_doc" | head -n1 | cut -d: -f1)
+	extract_line=$(grep -nE "^[[:space:]]*tar -xzf \"\\\$archive\"[[:space:]]*$" "$quickstart_doc" | head -n1 | cut -d: -f1)
+	[[ -n $check_line && -n $extract_line && $check_line -lt $extract_line ]] ||
+		fail 'quickstart.md must verify archive checksum before extracting'
+fi
+
 [[ -z $(ls -A -- "$TMPDIR") ]] || fail 'left temporary files behind'
 echo 'PASS: quickstart preflight'
