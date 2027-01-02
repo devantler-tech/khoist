@@ -3,10 +3,19 @@
 # It runs with the Bash 3.2 of macOS.
 set -euo pipefail
 
-if [[ $# -lt 1 || $# -gt 2 || ! -d $1 || ($# == 2 && $2 != linux-amd64 && $2 != linux-arm64) ]]; then
-	echo 'Usage: product-check-archive.test.sh <directory with the archive> [linux-amd64|linux-arm64]' >&2
+usage() {
+	echo 'Usage: product-check-archive.test.sh <directory with the archive> [darwin-amd64|darwin-arm64|linux-amd64|linux-arm64]' >&2
 	exit 2
-fi
+}
+
+[[ $# -ge 1 && $# -le 2 && -d $1 ]] || usage
+
+platform=${2:-darwin-arm64}
+case "$platform" in
+darwin-amd64 | darwin-arm64) heading='## Check files on a Mac without Go' ;;
+linux-amd64 | linux-arm64) heading='## Check files on Linux without Go' ;;
+*) usage ;;
+esac
 
 fail() {
 	printf 'product-check download: %s\n' "$*" >&2
@@ -14,11 +23,6 @@ fail() {
 }
 
 guide=$(cd -- "$(dirname -- "$0")/.." && pwd)/website/src/content/docs/guides/check-declarations.md
-platform=${2:-darwin-arm64}
-heading='## Check files on a Mac without Go'
-if [[ $platform == linux-* ]]; then
-	heading='## Check files on Linux without Go'
-fi
 PRODUCT_CHECK_ARTIFACTS=$(cd -- "$1" && pwd)
 PRODUCT_CHECK_ARCHIVE=khoist-product-check-$platform.tar.gz
 PRODUCT_CHECK_RELEASE_TAG=v0.0.0-ci

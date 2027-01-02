@@ -87,19 +87,37 @@ same file or pass its file with another `--file`.
 
 ## Check files on a Mac without Go
 
-On a Mac with Apple Silicon, choose a [KHoist release](https://github.com/devantler-tech/khoist/releases)
-that lists both `khoist-product-check-darwin-arm64.tar.gz` and its `.sha256` file.
-Open Bash in an empty folder, paste the whole block and enter that tag when prompted.
+Choose a [KHoist release](https://github.com/devantler-tech/khoist/releases) that lists the archive
+for your Mac and its matching `.sha256` file. Look for `khoist-product-check-darwin-arm64.tar.gz`
+on Apple Silicon or `khoist-product-check-darwin-amd64.tar.gz` on Intel. If no release lists both
+files for your Mac, [run the checker from source](#check-files).
+Open Bash in an empty folder, paste the whole block and enter the chosen release tag when prompted.
 
 ```bash
-read -r -p 'KHoist release tag: ' release &&
-  archive=khoist-product-check-darwin-arm64.tar.gz &&
-  base="https://github.com/devantler-tech/khoist/releases/download/$release" &&
-  curl -fLO "$base/$archive" &&
-  curl -fLO "$base/$archive.sha256" &&
-  shasum -a 256 --check "$archive.sha256" &&
-  tar -xzf "$archive" &&
+(
+  set -e
+  case "$(uname -sm)" in
+    'Darwin arm64') architecture=arm64 ;;
+    'Darwin x86_64')
+      architecture=amd64
+      if [ "$(sysctl -in sysctl.proc_translated)" = 1 ]; then
+        architecture=arm64
+      fi
+      ;;
+    *)
+      printf '%s\n' 'Use a Mac with Apple Silicon or Intel, or run the checker from source with Go.' >&2
+      exit 1
+      ;;
+  esac
+  read -r -p 'KHoist release tag: ' release
+  archive="khoist-product-check-darwin-${architecture}.tar.gz"
+  base="https://github.com/devantler-tech/khoist/releases/download/$release"
+  curl -fLO "$base/$archive"
+  curl -fLO "$base/$archive.sha256"
+  shasum -a 256 --check "$archive.sha256"
+  tar -xzf "$archive"
   PUBLISHER_PREFLIGHT_ENABLED=true ./khoist-product-check/product-check --file khoist-product-check/harbour-product.yaml
+)
 ```
 
 Expect `OK` after the archive name, then `Validated 1 product(s)`. Now change a value in the example,

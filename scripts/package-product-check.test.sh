@@ -97,7 +97,7 @@ run() {
 }
 
 name=khoist-product-check
-for platform in darwin-arm64 linux-amd64 linux-arm64 windows-amd64; do
+for platform in darwin-amd64 darwin-arm64 linux-amd64 linux-arm64 windows-amd64; do
 	binary=product-check
 	if [[ $platform == windows-amd64 ]]; then
 		binary=product-check.exe
