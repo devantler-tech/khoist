@@ -17,7 +17,7 @@ jobs:
       - name: Check out the merged guides and trial
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -26,8 +26,9 @@ jobs:
       - name: Build the merged guides
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 206e28ddbb87d6c24808128d163d2582b3dbb313
-          git diff --exit-code HEAD^ HEAD -- website
+          source=206e28ddbb87d6c24808128d163d2582b3dbb313
+          git merge-base --is-ancestor "$source" HEAD
+          git diff --exit-code "$source" HEAD -- website
           npm ci --prefix website
           npm run build --prefix website
       - name: Verify the two guides in Chrome

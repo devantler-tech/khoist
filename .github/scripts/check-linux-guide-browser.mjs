@@ -37,11 +37,20 @@ try {
   await page.setViewport({ width: 1440, height: 900 });
   await page.goto(origin + '/start/quickstart/');
   await page.keyboard.press('Tab');
-  assert.match(await page.evaluate(() => document.activeElement.textContent), /skip to content/i);
+  const skipLink = await page.evaluate(() => ({
+    text: document.activeElement.textContent,
+    target: document.activeElement.getAttribute('href'),
+  }));
+  assert.match(skipLink.text, /skip to content/i);
+  assert.match(skipLink.target, /^#/);
+  assert.ok(await page.evaluate(target => document.getElementById(target.slice(1)) !== null, skipLink.target));
   await page.keyboard.press('Enter');
-  assert.match(new URL(page.url()).hash, /content/);
-  await page.click('button[aria-label="Search"]');
-  await page.waitForSelector('dialog[open] input');
+  assert.equal(new URL(page.url()).hash, skipLink.target);
+  await page.waitForSelector('button[data-open-modal]:not([disabled])');
+  await page.keyboard.down('Control');
+  await page.keyboard.press('k');
+  await page.keyboard.up('Control');
+  await page.waitForSelector('dialog[open] input', { visible: true });
   await page.type('dialog[open] input', 'Check declarations');
   await page.waitForSelector('dialog[open] a[href="/guides/check-declarations/"]', { timeout: 10000 });
   await Promise.all([
