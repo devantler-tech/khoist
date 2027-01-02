@@ -114,7 +114,7 @@ printf 'kind: DataProduct\n' >"$product"
 QUICKSTART_TEST_PLATFORM='Darwin arm64' reject 1 'Linux (amd64 or arm64)' --prebuilt
 
 mkdir -- "$work/no-checksum"
-for tool in bash install mktemp realpath rm; do
+for tool in bash install mktemp realpath rm touch; do
 	ln -s -- "$(command -v "$tool")" "$work/no-checksum/$tool"
 done
 for tool in curl go uname; do
@@ -136,6 +136,10 @@ run 1 "$scripts/quickstart.sh"
 	fail 'expected checkout root rejection before invoking Go or downloading'
 
 cd "${scripts%/*}"
+PATH="$work/no-checksum" run 1 "$scripts/quickstart.sh"
+[[ $output == *'requires sha256sum'* && ! -e $work/mktemp && ! -e $work/curl ]] ||
+	fail 'expected a checksum diagnostic before temporary work or downloading'
+
 run 67 "$scripts/quickstart.sh"
 expect_download amd64
 
