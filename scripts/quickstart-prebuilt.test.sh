@@ -35,9 +35,17 @@ cat >"$work/stubs/curl" <<'SH'
 printf '%s\n' "$@" >"$QUICKSTART_TEST_WORK/curl"
 exit 67
 SH
+cat >"$work/stubs/mktemp" <<'SH'
+#!/usr/bin/env bash
+touch "$QUICKSTART_TEST_WORK/mktemp"
+exec "$QUICKSTART_TEST_MKTEMP" "$@"
+SH
 chmod +x "$work/stubs/"*
+QUICKSTART_TEST_MKTEMP=$(command -v mktemp)
+export QUICKSTART_TEST_MKTEMP
 export PATH="$work/stubs:$PATH" TMPDIR="$work/tmp" QUICKSTART_TEST_WORK="$work"
 export QUICKSTART_TEST_PLATFORM='Linux x86_64'
+unset KHOIST_QUICKSTART_REGISTRY_PORT
 cd "$work"
 
 fail() {
@@ -48,7 +56,7 @@ fail() {
 run() {
 	local expected=$1 status=0
 	shift
-	rm -f -- "$work/go" "$work/curl"
+	rm -f -- "$work/go" "$work/curl" "$work/mktemp"
 	output=$(bash "$@" 2>&1) || status=$?
 	[[ $status == "$expected" ]] || fail "exit $status, expected $expected"
 }
@@ -65,6 +73,14 @@ reject() {
 	shift 2
 	run_prebuilt "$status" "$@"
 	[[ $output == *"$message"* && ! -e $work/curl ]] || fail "expected preflight rejection for $message"
+}
+
+reject_registry_port() {
+	run 2 "$@"
+	[[ $output == *KHOIST_QUICKSTART_REGISTRY_PORT* && $output == *65535* ]] ||
+		fail 'expected a registry port diagnostic'
+	[[ ! -e $work/go && ! -e $work/curl && ! -e $work/mktemp ]] ||
+		fail 'invalid registry port triggered Go, a download or temporary work'
 }
 
 expect_download() {
@@ -122,6 +138,19 @@ run 1 "$scripts/quickstart.sh"
 cd "${scripts%/*}"
 run 67 "$scripts/quickstart.sh"
 expect_download amd64
+
+for port in '' 0 00000 65536 00065536 18446744073709551617 -1 +1 0x80 1.5 ' 1234' '1234 ' $'1234\n'; do
+	KHOIST_QUICKSTART_REGISTRY_PORT="$port" reject_registry_port "$scripts/quickstart.sh"
+	KHOIST_QUICKSTART_REGISTRY_PORT="$port" reject_registry_port "$bundle/quickstart.sh" --prebuilt
+done
+
+QUICKSTART_TEST_PLATFORM='Linux x86_64'
+for port in 1 65535 00008; do
+	KHOIST_QUICKSTART_REGISTRY_PORT="$port" run 67 "$scripts/quickstart.sh"
+	expect_download amd64
+	KHOIST_QUICKSTART_REGISTRY_PORT="$port" run_prebuilt 67 --prebuilt
+	expect_download amd64
+done
 
 [[ -z $(ls -A -- "$TMPDIR") ]] || fail 'left temporary files behind'
 echo 'PASS: quickstart preflight'

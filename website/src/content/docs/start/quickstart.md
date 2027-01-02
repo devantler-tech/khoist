@@ -9,7 +9,8 @@ product and query it by name. Everything runs locally: you need no cluster and n
 ## Before you start
 
 You need Linux on amd64 or arm64, with Bash, curl, sed, tar, gzip and sha256sum.
-Keep port 18982 free for the registry.
+The registry uses port `18982` on your machine by default. If it is occupied,
+[choose another port](#use-a-different-registry-port).
 
 On another system, [run the example API from source](#run-the-example-api-from-source) instead.
 On a Mac with Apple Silicon, you can jump straight to [checking a declaration](#check-a-product-declaration).
@@ -54,7 +55,7 @@ and an HTTPS copy of Harbour. It leaves your Kubernetes contexts alone.
 
 Look for `Published products/harbour-observations` and a record for the station Nordhavn,
 with temperature `16.8` and salinity `14.2`.
-Open the registry at `http://127.0.0.1:18982` to inspect the product.
+Open the loopback registry address printed by the script to inspect the product.
 At the station prompt, type `refshaleoen` and press Enter. You should get just
 that station. Press Enter on an empty line to stop the processes and remove
 the temporary files.
@@ -69,6 +70,17 @@ the server the script started. It then asked that server for the station.
 
 To keep a product available to others, [install the controller](/start/installation/)
 and [publish an API you operate](/guides/publish-an-api/).
+
+### Use a different registry port
+
+Choose an unused port from `1` to `65535`. For the source quickstart, run
+`KHOIST_QUICKSTART_REGISTRY_PORT=18983 bash scripts/quickstart.sh` from your checkout.
+
+For a downloaded quickstart bundle that supports port selection, run
+`export KHOIST_QUICKSTART_REGISTRY_PORT=18983` in Bash before pasting the download
+block. Bundles without port selection use `18982`. The script prints the address
+to open. Run `unset KHOIST_QUICKSTART_REGISTRY_PORT` to restore the default for
+later runs.
 
 ## Run the example API from source
 

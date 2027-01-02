@@ -5,23 +5,35 @@ set -euo pipefail
 product_fixture=website/public/examples/harbour-product.yaml
 crd_path=config/crd/bases
 crd_file=data.devantler.tech_dataproducts.yaml
-prebuilt=false
 if (($# == 0)); then
-	if [[ ! -f go.mod || ! -f $product_fixture || ! -f $crd_path/$crd_file ]]; then
-		echo 'Run bash scripts/quickstart.sh from the KHoist checkout root.' >&2
-		exit 1
-	fi
-	platform="$(go env GOOS)/$(go env GOARCH)"
+	prebuilt=false
 elif (($# == 1)) && [[ $1 == --prebuilt ]]; then
 	prebuilt=true
+else
+	printf 'Usage: %s [--prebuilt]\n' "$0" >&2
+	exit 2
+fi
+
+registry_port=${KHOIST_QUICKSTART_REGISTRY_PORT-18982}
+if [[ $registry_port =~ ^0*([123456789][0123456789]{0,4})$ ]] && ((BASH_REMATCH[1] <= 65535)); then
+	registry=127.0.0.1:${BASH_REMATCH[1]}
+else
+	echo 'KHOIST_QUICKSTART_REGISTRY_PORT must be a decimal port from 1 to 65535.' >&2
+	exit 2
+fi
+
+if [[ $prebuilt == true ]]; then
 	case "$(uname -sm)" in
 	'Linux x86_64') platform=linux/amd64 ;;
 	'Linux aarch64') platform=linux/arm64 ;;
 	*) platform=unsupported ;;
 	esac
 else
-	printf 'Usage: %s [--prebuilt]\n' "$0" >&2
-	exit 2
+	if [[ ! -f go.mod || ! -f $product_fixture || ! -f $crd_path/$crd_file ]]; then
+		echo 'Run bash scripts/quickstart.sh from the KHoist checkout root.' >&2
+		exit 1
+	fi
+	platform="$(go env GOOS)/$(go env GOARCH)"
 fi
 
 case "$platform" in
@@ -141,7 +153,6 @@ PUBLISHER_PREFLIGHT_ENABLED=true "$dir/product-check" --file "$dir/product.yaml"
 
 "$dir/kubectl" apply -f "$crd_path"
 "$dir/kubectl" wait --for=condition=Established crd/dataproducts.data.devantler.tech --timeout=60s
-registry=127.0.0.1:18982
 REGISTRY_DISCOVERY_ENABLED=true "$dir/khoist" --kubeconfig "$KUBECONFIG" \
 	--registry-bind-address "$registry" --metrics-bind-address 0 --health-probe-bind-address 0 \
 	>"$dir/controller.log" 2>&1 &
