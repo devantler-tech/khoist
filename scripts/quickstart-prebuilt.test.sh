@@ -176,5 +176,52 @@ if grep -q 'KHOIST_QUICKSTART_REGISTRY_PORT' "$quickstart_doc"; then
 		fail 'quickstart.md must verify archive checksum before extracting'
 fi
 
+# Exercise the launcher's query loop with an offline consumer fixture.
+# Use a colon in the demo path to check Go's certificate-directory delimiter.
+query_dir="$work/demo:trust"
+mkdir -p -- "$query_dir/state" "$work/caller-certs"
+printf 'demo CA\n' >"$query_dir/state/ca.crt"
+printf 'caller CA\n' >"$work/caller-ca.crt"
+printf 'extra CA\n' >"$work/caller-certs/extra.crt"
+printf '{}\n' >"$query_dir/descriptor.json"
+cat >"$query_dir/api-consumer" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ ${SSL_CERT_FILE-} != "$dir/state/ca.crt" || ! -s $SSL_CERT_FILE ]]; then
+	echo 'api-consumer must use the generated CA file' >&2
+	exit 1
+fi
+if [[ ${SSL_CERT_DIR-} == *:* ]]; then
+	echo 'api-consumer must receive a single certificate directory' >&2
+	exit 1
+fi
+if [[ $PWD != "$dir" || ${SSL_CERT_DIR-} == /* || ! -d ${SSL_CERT_DIR-} || -n $(ls -A -- "$SSL_CERT_DIR") ]]; then
+	echo 'api-consumer must use an empty demo certificate directory' >&2
+	exit 1
+fi
+[[ $# == 8 && $1 == --descriptor && $2 == "$dir/descriptor.json" &&
+	$3 == --output && $4 == observations && $5 == --approved-endpoint &&
+	$6 == "$base/api/observations" && $7 == --station ]]
+printf 'queried %s\n' "$8"
+SH
+chmod +x "$query_dir/api-consumer"
+{
+	cat <<'SH'
+set -euo pipefail
+caller_dir=$PWD
+SH
+	sed -n '/^query() /,$p' "$bundle/quickstart.sh"
+	cat <<'SH'
+[[ $PWD == "$caller_dir" ]] || { echo 'query changed the caller directory' >&2; exit 1; }
+[[ $SSL_CERT_FILE == "$QUICKSTART_TEST_WORK/caller-ca.crt" &&
+	$SSL_CERT_DIR == "$QUICKSTART_TEST_WORK/caller-certs" ]] ||
+	{ echo 'query changed the caller certificate settings' >&2; exit 1; }
+SH
+} >"$work/query.sh"
+SSL_CERT_FILE="$work/caller-ca.crt" SSL_CERT_DIR="$work/caller-certs" \
+	dir="$query_dir" base=https://127.0.0.1:18080 registry=127.0.0.1:18982 \
+	run 0 "$work/query.sh" <<<'refshaleoen'
+[[ $output == *$'queried nordhavn\nqueried refshaleoen' ]] || fail 'expected both demo queries'
+
 [[ -z $(ls -A -- "$TMPDIR") ]] || fail 'left temporary files behind'
-echo 'PASS: quickstart preflight'
+echo 'PASS: quickstart preflight and query trust'
