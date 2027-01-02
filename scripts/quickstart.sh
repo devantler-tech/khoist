@@ -77,10 +77,11 @@ if [[ $prebuilt == true ]]; then
 	done
 	require_bundle_file "$crd_path"
 	require_bundle_file "$product_fixture"
-	if ! command -v sha256sum >/dev/null; then
-		echo 'The prebuilt quickstart requires sha256sum. Install GNU Coreutils and try again.' >&2
-		exit 1
-	fi
+fi
+
+if ! command -v sha256sum >/dev/null; then
+	echo 'The quickstart requires sha256sum. Install GNU Coreutils and try again.' >&2
+	exit 1
 fi
 
 dir=$(mktemp -d)
