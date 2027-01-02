@@ -171,8 +171,8 @@ Before you change the file, let [your editor suggest fields and mark mistakes](/
 
 ## Publish from source
 
-On Linux, you can also build the programs of the first example yourself. The first build
-downloads the Go dependencies and takes several minutes. In the same terminal, run
+On Linux and Apple Silicon Macs, you can also build the programs of the first example yourself.
+The first build downloads the Go dependencies and takes several minutes. In the same terminal, run
 
 ```bash
 bash scripts/quickstart.sh
