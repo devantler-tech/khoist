@@ -104,21 +104,31 @@ To uninstall, delete the `khoist-product-check` folder and the two downloaded fi
 
 ## Check files on Linux without Go
 
-Choose a [KHoist release](https://github.com/devantler-tech/khoist/releases) that
-lists the standalone Linux checker and its `.sha256` file for your architecture.
-On arm64, replace `amd64` with `arm64` in the `archive` assignment. Open Bash in
-an empty folder, paste the whole block and enter the release tag when prompted.
+On Linux amd64 or arm64, choose a [KHoist release](https://github.com/devantler-tech/khoist/releases)
+that lists the standalone checker and its `.sha256` file for your architecture.
+Open Bash in an empty folder, paste the whole block and enter the release tag when prompted.
 You need curl, tar, gzip and sha256sum.
 
 ```bash
-read -r -p 'KHoist release tag: ' release &&
-  archive=khoist-product-check-linux-amd64.tar.gz &&
-  base="https://github.com/devantler-tech/khoist/releases/download/$release" &&
-  curl -fLO "$base/$archive" &&
-  curl -fLO "$base/$archive.sha256" &&
-  sha256sum --check "$archive.sha256" &&
-  tar -xzf "$archive" &&
+(
+  set -e
+  case "$(uname -sm)" in
+    'Linux x86_64') architecture=amd64 ;;
+    'Linux aarch64') architecture=arm64 ;;
+    *)
+      printf '%s\n' 'Use Linux amd64 or arm64, or run the checker from a source checkout with Go.' >&2
+      exit 1
+      ;;
+  esac
+  read -r -p 'KHoist release tag: ' release
+  archive="khoist-product-check-linux-${architecture}.tar.gz"
+  base="https://github.com/devantler-tech/khoist/releases/download/$release"
+  curl -fLO "$base/$archive"
+  curl -fLO "$base/$archive.sha256"
+  sha256sum --check "$archive.sha256"
+  tar -xzf "$archive"
   PUBLISHER_PREFLIGHT_ENABLED=true ./khoist-product-check/product-check --file khoist-product-check/harbour-product.yaml
+)
 ```
 
 Expect `OK` after the archive name, then `Validated 1 product(s)`. Name your own
