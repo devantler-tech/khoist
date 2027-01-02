@@ -12,8 +12,9 @@ You need Linux on amd64 or arm64, with Bash, curl, sed, tar, gzip and sha256sum.
 The registry uses port `18982` on your machine by default. If it is occupied,
 [choose another port](#use-a-different-registry-port).
 
-On another system, [run the example API from source](#run-the-example-api-from-source) instead.
-On a Mac with Apple Silicon, you can jump straight to [checking a declaration](#check-a-product-declaration).
+If you only want to validate a YAML file, [check a product declaration](#check-a-product-declaration)
+without Go or a cluster on macOS, Linux or Windows. To try the example API on any of those systems,
+[run it from source](#run-the-example-api-from-source).
 
 ## Publish and query locally
 
@@ -137,7 +138,7 @@ The first response contains only Nordhavn. The second describes the
 
 To check a declaration without installing Go, follow the download instructions for your system.
 
-- [Mac with Apple Silicon](/guides/check-declarations/#check-files-on-a-mac-without-go)
+- [Mac with Apple Silicon or Intel](/guides/check-declarations/#check-files-on-a-mac-without-go)
 - [Linux amd64 or arm64](/guides/check-declarations/#check-files-on-linux-without-go)
 - [Windows amd64](/guides/check-declarations/#check-files-on-windows-without-go)
 
