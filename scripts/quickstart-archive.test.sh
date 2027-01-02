@@ -60,6 +60,32 @@ SH
 chmod +x "$work/stubs/go" "$work/stubs/curl"
 export PATH="$work/stubs:$PATH"
 
+# Run the pasted block in ordinary Bash so its own error handling is exercised.
+mkdir "$work/invalid-artifacts" "$work/invalid-reader" "$work/invalid-stubs"
+cp -- "$archive" "$work/invalid-artifacts/"
+printf '%064d  %s\n' 0 "$QUICKSTART_ARCHIVE" >"$work/invalid-artifacts/$QUICKSTART_ARCHIVE.sha256"
+cat >"$work/invalid-stubs/tar" <<'SH'
+#!/usr/bin/env bash
+: >"$QUICKSTART_EXTRACTION_ATTEMPT"
+exit 1
+SH
+chmod +x "$work/invalid-stubs/tar"
+
+checksum_status=0
+(
+	cd "$work/invalid-reader"
+	export PATH="$work/invalid-stubs:$PATH"
+	export QUICKSTART_ARTIFACTS="$work/invalid-artifacts" QUICKSTART_CURL=false
+	export QUICKSTART_EXTRACTION_ATTEMPT="$work/extraction-attempt" LC_ALL=C
+	bash "$work/steps" </dev/null
+) >"$work/invalid-output" 2>&1 || checksum_status=$?
+if ((checksum_status != 1)) || [[ -e "$work/extraction-attempt" ]] ||
+	! grep -Fxq "$QUICKSTART_ARCHIVE: FAILED" "$work/invalid-output"; then
+	cat "$work/invalid-output" >&2
+	echo 'The quickstart must stop at a failed checksum before extracting the archive.' >&2
+	exit 1
+fi
+
 # Exercise both port choices without running the cluster twice on either runner.
 registry_port=18982
 unset KHOIST_QUICKSTART_REGISTRY_PORT
