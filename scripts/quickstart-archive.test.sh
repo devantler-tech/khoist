@@ -11,20 +11,23 @@ arch=$2
 guide=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/website/src/content/docs/start/quickstart.md
 QUICKSTART_ARTIFACTS=$(cd -- "$1" && pwd)
 QUICKSTART_CURL=$(command -v curl)
-QUICKSTART_RELEASE_TAG=v0.0.0-ci
 QUICKSTART_ARCHIVE=khoist-quickstart-linux-$arch.tar.gz
-export QUICKSTART_ARTIFACTS QUICKSTART_CURL QUICKSTART_RELEASE_TAG QUICKSTART_ARCHIVE
 
 work=$(mktemp -d)
 trap 'rm -r -- "$work"' EXIT
 mkdir "$work/stubs" "$work/reader"
-# On arm64, the guide asks the reader to change the archive name.
 awk '
 	/^## / { section = $0 }
 	/^```bash$/ { code = 1; next }
 	/^```$/ { code = 0 }
 	code && NF && section == "## Publish and query locally" { print }
-' "$guide" | sed "s/khoist-quickstart-linux-amd64/khoist-quickstart-linux-$arch/" >"$work/steps"
+' "$guide" >"$work/steps"
+QUICKSTART_RELEASE_TAG=$(sed -n 's/^[[:space:]]*release=//p' "$work/steps")
+if [[ ! $QUICKSTART_RELEASE_TAG =~ ^v[0-9][0-9A-Za-z.+-]*$ ]]; then
+	echo 'The prebuilt quickstart must select one release tag.' >&2
+	exit 1
+fi
+export QUICKSTART_ARTIFACTS QUICKSTART_CURL QUICKSTART_RELEASE_TAG QUICKSTART_ARCHIVE
 
 cat >"$work/stubs/go" <<'SH'
 #!/usr/bin/env bash
@@ -49,7 +52,7 @@ chmod +x "$work/stubs/go" "$work/stubs/curl"
 export PATH="$work/stubs:$PATH"
 
 cd "$work/reader"
-printf '%s\nrefshaleoen\n\n' "$QUICKSTART_RELEASE_TAG" | bash -eu "$work/steps" | tee output
+printf 'refshaleoen\n\n' | bash -eu "$work/steps" | tee output
 grep -F 'Published products/harbour-observations' output
 # The consumer prints one JSON envelope for each query.
 grep '^{' output | jq -es 'length == 2 and

@@ -16,10 +16,9 @@ On a Mac with Apple Silicon, you can jump straight to [checking a declaration](#
 
 ## Publish and query locally
 
-Choose a tag from the [KHoist releases](https://github.com/devantler-tech/khoist/releases)
-that lists both the quickstart archive and its `.sha256` file. Open Bash in an
-empty folder, paste the whole block and enter that tag when prompted.
-The block selects the archive for your Linux machine.
+Paste the whole block into Bash. It selects the archive for your Linux machine
+from the pinned release. To use a different [KHoist release](https://github.com/devantler-tech/khoist/releases),
+change `release` to a tag that includes both the archive and its `.sha256` file.
 
 ```bash
 (
@@ -32,20 +31,24 @@ The block selects the archive for your Linux machine.
       exit 1
       ;;
   esac
-  read -r -p 'KHoist release tag: ' release
+  release=v12.2.1
   archive="khoist-quickstart-linux-${architecture}.tar.gz"
   base="https://github.com/devantler-tech/khoist/releases/download/$release"
+
+  work=$(mktemp -d)
+  trap 'rm -r -- "$work"' EXIT
+  cd "$work"
   curl -fLO "$base/$archive"
   curl -fLO "$base/$archive.sha256"
   sha256sum --check "$archive.sha256"
-  mkdir khoist-quickstart
-  tar -xzf "$archive" -C khoist-quickstart
-  bash khoist-quickstart/quickstart.sh --prebuilt
+  tar -xzf "$archive"
+  bash quickstart.sh --prebuilt
 )
 ```
 
-Expect `OK` after the archive name before the example starts. The script downloads
-and checks kubectl, the Kubernetes API server and etcd.
+Expect `OK` after the archive name. If the check fails, the block exits before
+unpacking the archive. The block removes its downloads and extracted files when
+it exits. The script downloads and checks kubectl, the Kubernetes API server and etcd.
 It starts a temporary control plane, the KHoist controller with discovery enabled
 and an HTTPS copy of Harbour. It leaves your Kubernetes contexts alone.
 
