@@ -299,9 +299,16 @@ jobs:
           if-no-files-found: error
 
   mac-product-check:
-    name: Build and try the checker for Apple Silicon
+    name: Build and try the Mac checker (${{ matrix.arch }})
     if: ${{ !startsWith(github.ref_name, 'v0.0.0-age-proof.') }}
-    runs-on: macos-latest
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: macos-15-intel
+          - arch: arm64
+            runner: macos-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     permissions:
       contents: read # Build the tagged release source.
@@ -311,11 +318,13 @@ jobs:
       - name: Build the download
         run: bash scripts/package-product-check.sh "$RUNNER_TEMP/product-check"
       - name: Follow the guide with the download
-        run: bash scripts/product-check-archive.test.sh "$RUNNER_TEMP/product-check"
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: bash scripts/product-check-archive.test.sh "$RUNNER_TEMP/product-check" "darwin-$ARCH"
       - name: Hand the download to the release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: khoist-product-check-darwin-arm64
+          name: khoist-product-check-darwin-${{ matrix.arch }}
           path: ${{ runner.temp }}/product-check/
           if-no-files-found: error
 
@@ -354,7 +363,8 @@ jobs:
     env:
       ARCHIVES: >-
         khoist-quickstart-linux-amd64 khoist-quickstart-linux-arm64
-        khoist-product-check-darwin-arm64 khoist-product-check-linux-amd64 khoist-product-check-linux-arm64
+        khoist-product-check-darwin-amd64 khoist-product-check-darwin-arm64
+        khoist-product-check-linux-amd64 khoist-product-check-linux-arm64
         khoist-product-check-windows-amd64
     steps:
       - name: Download the tested archives

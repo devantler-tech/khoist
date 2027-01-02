@@ -4,6 +4,7 @@ set -eu
 repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 workflow="$repo_root/.github/workflows/cd.yaml"
 release_workflow="$repo_root/.github/workflows/release.yaml"
+quickstart_workflow="$repo_root/.github/workflows/quickstart.yaml"
 deployment="$repo_root/deploy/deployment.yaml"
 deploy_kustomization="$repo_root/deploy/kustomization.yaml"
 deploy_namespace="$repo_root/deploy/namespace.yaml"
@@ -43,9 +44,16 @@ yq -e '.jobs."mac-product-check".permissions | (length == 1 and .contents == "re
 yq -e '.jobs."windows-product-check" | (.runs-on == "windows-latest" and (.permissions | (length == 1 and .contents == "read")))' "$workflow" >/dev/null ||
 	fail 'CD must build the checker on Windows without write access'
 archives=$(yq -r '.jobs."publish-release".env.ARCHIVES' "$workflow")
-expected_archives=$(printf '%s\n' khoist-product-check-darwin-arm64 khoist-product-check-linux-amd64 khoist-product-check-linux-arm64 khoist-product-check-windows-amd64 khoist-quickstart-linux-amd64 khoist-quickstart-linux-arm64)
+expected_archives=$(printf '%s\n' khoist-product-check-darwin-amd64 khoist-product-check-darwin-arm64 khoist-product-check-linux-amd64 khoist-product-check-linux-arm64 khoist-product-check-windows-amd64 khoist-quickstart-linux-amd64 khoist-quickstart-linux-arm64)
 [ "$(printf '%s\n' "$archives" | tr ' ' '\n' | LC_ALL=C sort)" = "$expected_archives" ] ||
 	fail 'CD must publish the Linux, Mac and Windows checker archives and both quickstart bundles'
+for mac_workflow in "$workflow" "$quickstart_workflow"; do
+	yq -e '(.jobs."mac-product-check".strategy.matrix.include | [.[] | [.arch, .runner] | join(":")] | sort | join(" ")) == "amd64:macos-15-intel arm64:macos-latest"' "$mac_workflow" >/dev/null ||
+		fail 'CD and the quickstart must both exercise the checker on native Intel and Apple Silicon runners'
+done
+# shellcheck disable=SC2016 # Literal GitHub matrix expression.
+yq -e '.jobs."mac-product-check".steps | [.[] | select((.run // "" | test("scripts/product-check-archive[.]test[.]sh")) or (.with.name == "khoist-product-check-darwin-${{ matrix.arch }}"))] | (length == 2 and (.[0].run != null) and (.[1].with.name != null))' "$workflow" >/dev/null ||
+	fail 'CD must test each Mac checker archive before handing it to the release'
 # shellcheck disable=SC2016 # Literal GitHub matrix expression.
 yq -e '.jobs."quickstart-bundle".steps | [.[] | select((.run // "" | test("scripts/product-check-archive[.]test[.]sh")) or (.with.name == "khoist-product-check-linux-${{ matrix.arch }}"))] | (length == 2 and (.[0].run != null) and (.[1].with.name != null))' "$workflow" >/dev/null ||
 	fail 'CD must test the Linux checker archive before handing it to the release'

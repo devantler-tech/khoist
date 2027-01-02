@@ -96,8 +96,15 @@ jobs:
           bash scripts/product-check-archive.test.sh "$RUNNER_TEMP/khoist-product-check-artifacts" "linux-$ARCH"
 
   mac-product-check:
-    name: Check a declaration on a Mac without Go
-    runs-on: macos-latest
+    name: Check a declaration on a Mac without Go (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: macos-15-intel
+          - arch: arm64
+            runner: macos-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -109,7 +116,9 @@ jobs:
         run: bash scripts/package-product-check.sh "$RUNNER_TEMP/khoist-product-check-artifacts"
       - name: Follow the guide with the download
         working-directory: khoist
-        run: bash scripts/product-check-archive.test.sh "$RUNNER_TEMP/khoist-product-check-artifacts"
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: bash scripts/product-check-archive.test.sh "$RUNNER_TEMP/khoist-product-check-artifacts" "darwin-$ARCH"
 
   cluster-guides:
     name: Follow Install the controller and Publish an API
