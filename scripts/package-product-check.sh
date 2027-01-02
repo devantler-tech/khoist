@@ -2,8 +2,17 @@
 # Build the product-check download for the current platform.
 set -euo pipefail
 
-if [[ $# != 1 || -e $1 || -L $1 ]]; then
-	echo 'Usage: package-product-check.sh <new output directory>' >&2
+description='Build the product-check download for amd64 or arm64 on Darwin, Linux or Windows.'
+usage() {
+	printf '%s\n' 'Usage: package-product-check.sh <new output directory>' "$description"
+}
+
+if [[ $# == 1 && ($1 == --help || $1 == -h) ]]; then
+	usage
+	exit 0
+fi
+if [[ $# != 1 || $1 == -* || -e $1 || -L $1 ]]; then
+	usage >&2
 	exit 2
 fi
 

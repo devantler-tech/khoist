@@ -2,8 +2,17 @@
 # Build a portable copy of the local publication example for the current Linux architecture.
 set -euo pipefail
 
-if [[ $# != 1 || -e $1 || -L $1 ]]; then
-	echo 'Usage: package-quickstart.sh <new output directory>' >&2
+description='Build the quickstart bundle for Linux amd64 or arm64.'
+usage() {
+	printf '%s\n' 'Usage: package-quickstart.sh <new output directory>' "$description"
+}
+
+if [[ $# == 1 && ($1 == --help || $1 == -h) ]]; then
+	usage
+	exit 0
+fi
+if [[ $# != 1 || $1 == -* || -e $1 || -L $1 ]]; then
+	usage >&2
 	exit 2
 fi
 
@@ -15,7 +24,7 @@ platform=$(go env GOOS GOARCH | paste -sd / -)
 case "$platform" in
 linux/amd64 | linux/arm64) ;;
 *)
-	echo 'Build the quickstart bundle for Linux amd64 or arm64.' >&2
+	printf '%s\n' "$description" >&2
 	exit 1
 	;;
 esac

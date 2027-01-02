@@ -11,13 +11,16 @@ KHOIST_PACKAGE_TEST_TAR=$(command -v tar)
 KHOIST_PACKAGE_TEST_SHASUM=$(command -v shasum)
 KHOIST_PACKAGE_TEST_MV=$(command -v mv)
 KHOIST_PACKAGE_TEST_BINARY="$work/fake-product-check"
+KHOIST_PACKAGE_TEST_GO_LOG="$work/go.log"
 export KHOIST_PACKAGE_TEST_TAR KHOIST_PACKAGE_TEST_SHASUM KHOIST_PACKAGE_TEST_MV KHOIST_PACKAGE_TEST_BINARY
+export KHOIST_PACKAGE_TEST_GO_LOG
 printf '#!/bin/sh\necho packaged-product-check\n' >"$KHOIST_PACKAGE_TEST_BINARY"
 chmod +x "$KHOIST_PACKAGE_TEST_BINARY"
 
 cat >"$work/stubs/go" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
+printf '%s\n' "$*" >>"$KHOIST_PACKAGE_TEST_GO_LOG"
 case "$*" in
 'env GOOS') printf '%s\n' "$KHOIST_PACKAGE_TEST_GOOS"; exit ;;
 'env GOARCH') printf '%s\n' "$KHOIST_PACKAGE_TEST_GOARCH"; exit ;;
@@ -141,3 +144,32 @@ run unsupported 1 'unsupported output' linux-386
 [[ ! -e 'unsupported output' && ! -L 'unsupported output' ]] || fail 'unsupported platform left a destination behind'
 run unsupported 1 'unsupported Windows output' windows-386
 [[ ! -e 'unsupported Windows output' && ! -L 'unsupported Windows output' ]] || fail 'unsupported Windows platform left a destination behind'
+
+check_option() {
+	local script=$1 option=$2 expected=$3 status=0
+	local stdout="$work/stdout" stderr="$work/stderr"
+	local usage=$stdout empty=$stderr
+	local label="$script $option"
+	if [[ $expected != 0 ]]; then
+		usage=$stderr
+		empty=$stdout
+	fi
+
+	: >"$KHOIST_PACKAGE_TEST_GO_LOG"
+	KHOIST_PACKAGE_TEST_FAILURE=success KHOIST_PACKAGE_TEST_GOOS=linux KHOIST_PACKAGE_TEST_GOARCH=amd64 \
+		bash "$root/scripts/$script" "$option" >"$stdout" 2>"$stderr" || status=$?
+	output=$(cat -- "$stdout" "$stderr")
+
+	[[ ! -e $option && ! -L $option ]] || fail "$label created an output path"
+	[[ ! -s $KHOIST_PACKAGE_TEST_GO_LOG ]] || fail "$label invoked Go"
+	[[ $status == "$expected" ]] || fail "$label exited $status, expected $expected"
+	[[ ! -s $empty ]] || fail "$label wrote to ${empty##*/}"
+	[[ $(<"$usage") == *"Usage:"*"$script"* ]] || fail "$label did not print usage on ${usage##*/}"
+}
+
+for script in package-product-check.sh package-quickstart.sh; do
+	check_option "$script" -h 0
+	check_option "$script" --help 0
+	check_option "$script" --unknown-option 2
+	printf 'PASS: %s handles help and rejects unknown options\n' "$script"
+done
