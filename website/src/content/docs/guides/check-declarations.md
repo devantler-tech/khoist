@@ -159,25 +159,35 @@ and the two downloaded files.
 
 ## Check files on Windows without Go
 
-On Windows x64 (amd64), choose a [KHoist release](https://github.com/devantler-tech/khoist/releases)
-that lists both `khoist-product-check-windows-amd64.tar.gz` and its `.sha256`
-file. Open PowerShell in an empty folder and enter that release's tag when prompted.
+Choose a [KHoist release](https://github.com/devantler-tech/khoist/releases) that lists the archive
+for your Windows architecture and its matching `.sha256` file. Look for
+`khoist-product-check-windows-amd64.tar.gz` on Windows x64 or
+`khoist-product-check-windows-arm64.tar.gz` on Windows Arm64.
+Open PowerShell in an empty folder, paste the first block and enter your architecture
+and the chosen release tag when prompted.
 
 ```powershell
-$tag = Read-Host 'Tag of the chosen KHoist release'
-$archive = 'khoist-product-check-windows-amd64.tar.gz'
-$release = "https://github.com/devantler-tech/khoist/releases/download/$tag"
-Invoke-WebRequest -UseBasicParsing -Uri "$release/$archive" -OutFile $archive
-Invoke-WebRequest -UseBasicParsing -Uri "$release/$archive.sha256" -OutFile "$archive.sha256"
+$archive = & {
+    $ErrorActionPreference = 'Stop'
+    $architecture = (Read-Host 'Windows architecture (amd64 or arm64)').Trim().ToLowerInvariant()
+    if ($architecture -notin 'amd64', 'arm64') {
+        throw 'Enter amd64 for Windows x64 or arm64 for Windows Arm64.'
+    }
+    $tag = Read-Host 'Tag of the chosen KHoist release'
+    $archive = "khoist-product-check-windows-$architecture.tar.gz"
+    $release = "https://github.com/devantler-tech/khoist/releases/download/$tag"
+    Invoke-WebRequest -UseBasicParsing -Uri "$release/$archive" -OutFile $archive
+    Invoke-WebRequest -UseBasicParsing -Uri "$release/$archive.sha256" -OutFile "$archive.sha256"
+    $archive
+}
 ```
 
-Paste the next block to verify the archive, unpack it with `tar.exe` and check
-the bundled declaration.
+In the same PowerShell window, paste the next block to verify the archive,
+unpack it with `tar.exe` and check the bundled declaration.
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $archive = 'khoist-product-check-windows-amd64.tar.gz'
     $pattern = '^([a-fA-F0-9]{64})[ \t]+\*?' + [regex]::Escape($archive) + '$'
     $checksum = [regex]::Match((Get-Content -LiteralPath "$archive.sha256" -Raw).Trim(), $pattern)
     if (-not $checksum.Success -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $checksum.Groups[1].Value) {
