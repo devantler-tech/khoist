@@ -82,6 +82,7 @@ jobs:
   mac-product-check:
     name: Check a declaration on a Mac without Go (${{ matrix.arch }})
     strategy:
+      fail-fast: false
       matrix:
         include:
           - arch: amd64
