@@ -27,12 +27,13 @@ mkdir -p "$bundle/bin"
 
 CGO_ENABLED=0 go build -trimpath -o "$bundle/bin/" . ./examples/quickstart ./examples/api-consumer ./cmd/product-check
 install -m 0755 scripts/quickstart.sh "$bundle/quickstart.sh"
+install -m 0644 LICENSE "$bundle/LICENSE"
 for path in config/crd/bases/data.devantler.tech_dataproducts.yaml website/public/examples/harbour-product.yaml; do
 	install -D -m 0644 "$path" "$bundle/$path"
 done
 
 archive=khoist-quickstart-linux-${platform#linux/}.tar.gz
-tar -czf "$work/$archive" -C "$bundle" quickstart.sh bin config website
+tar -czf "$work/$archive" -C "$bundle" quickstart.sh LICENSE bin config website
 (cd "$work" && sha256sum "$archive" >"$archive.sha256")
 
 mkdir -- "$output"
