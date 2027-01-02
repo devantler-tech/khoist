@@ -32,7 +32,7 @@ change `release` to a tag that includes both the archive and its `.sha256` file.
       exit 1
       ;;
   esac
-  release=v12.2.1
+  release=v12.2.2
   archive="khoist-quickstart-linux-${architecture}.tar.gz"
   base="https://github.com/devantler-tech/khoist/releases/download/$release"
 
