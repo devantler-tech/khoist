@@ -22,10 +22,15 @@ import (
 )
 
 func controlPlane(dir string) *envtest.Environment {
+	apiServer := &envtest.APIServer{Path: filepath.Join(dir, "kube-apiserver")}
+	// This example runs one API server. Kubernetes 1.35 puts the hostname in
+	// its identity lease, which retries during shutdown if the label is too long.
+	apiServer.Configure().Set("feature-gates", "APIServerIdentity=false")
+
 	return &envtest.Environment{
 		UseExistingCluster: new(bool),
 		ControlPlane: envtest.ControlPlane{
-			APIServer:   &envtest.APIServer{Path: filepath.Join(dir, "kube-apiserver")},
+			APIServer:   apiServer,
 			Etcd:        &envtest.Etcd{Path: filepath.Join(dir, "etcd")},
 			KubectlPath: filepath.Join(dir, "kubectl"),
 		},

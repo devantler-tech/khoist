@@ -104,6 +104,10 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
         run: bash scripts/product-check-archive.test.sh "$RUNNER_TEMP/khoist-product-check-artifacts" "darwin-$ARCH"
+      - name: Publish and query Harbour from source on Apple Silicon
+        if: matrix.arch == 'arm64'
+        working-directory: khoist
+        run: bash scripts/quickstart-harbour.test.sh
 
   cluster-guides:
     name: Follow Install the controller and Publish an API

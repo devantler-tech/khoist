@@ -47,8 +47,15 @@ linux/arm64)
 	client_sha=58f82f9fe796c375c5c4b8439850b0f3f4d401a52434052f2df46035a8789e25
 	etcd_sha=8a15f5427c111ff4692753682374970fb68878401d946c2c28bdad6857db652f
 	;;
+darwin/arm64)
+	envtest_sha=bb5d0bb3975956331b0aa0c039955b4c4dc6c5c288e5af369364c7d2fbeac11a025227dabb127569080b259dd29b697cc77fa77abd27ae26721ddb23e8ee0613
+	;;
 *)
-	echo 'Run the publication example on Linux (amd64 or arm64).' >&2
+	if [[ $prebuilt == true ]]; then
+		echo 'Run the publication example on Linux (amd64 or arm64).' >&2
+	else
+		echo 'Run the source publication example on Linux (amd64 or arm64) or macOS (Apple Silicon).' >&2
+	fi
 	exit 1
 	;;
 esac
@@ -79,8 +86,15 @@ if [[ $prebuilt == true ]]; then
 	require_bundle_file "$product_fixture"
 fi
 
-if ! command -v sha256sum >/dev/null; then
-	echo 'The quickstart requires sha256sum. Install GNU Coreutils and try again.' >&2
+if [[ $platform == darwin/arm64 ]]; then
+	checksum=(shasum -a 512 --check)
+	checksum_error='The macOS quickstart requires shasum.'
+else
+	checksum=(sha256sum --check)
+	checksum_error='The quickstart requires sha256sum. Install GNU Coreutils and try again.'
+fi
+if ! command -v "${checksum[0]}" >/dev/null; then
+	printf '%s\n' "$checksum_error" >&2
 	exit 1
 fi
 
@@ -95,7 +109,10 @@ cleanup() {
 	fi
 	if [[ -n ${helper:-} ]]; then
 		kill "$helper" 2>/dev/null || true
-		wait "$helper" || status=1
+		if ! wait "$helper"; then
+			tail -n 100 "$dir/control-plane.log" >&2
+			status=1
+		fi
 	fi
 	rm -rf -- "$dir"
 	exit "$status"
@@ -116,23 +133,34 @@ fi
 download() {
 	curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
 		--max-time 180 --retry 3 --retry-all-errors "$1" -o "$dir/$2"
-	printf '%s  %s\n' "$3" "$dir/$2" | sha256sum --check
+	(cd "$dir" && printf '%s  %s\n' "$3" "$2" | "${checksum[@]}")
 }
 
 echo 'Downloading and checking the local Kubernetes tools…'
-kubernetes=https://dl.k8s.io/release/v1.35.0/bin/$platform
-download "$kubernetes/kube-apiserver" kube-apiserver "$server_sha"
-download "$kubernetes/kubectl" kubectl "$client_sha"
-archive=etcd-v3.6.6-linux-${platform#linux/}
-download "https://storage.googleapis.com/etcd/v3.6.6/$archive.tar.gz" etcd.tar.gz "$etcd_sha"
-tar -xzf "$dir/etcd.tar.gz" -C "$dir" --strip-components=1 "$archive/etcd"
-chmod +x "$dir/kube-apiserver" "$dir/kubectl"
+if [[ $platform == darwin/arm64 ]]; then
+	download https://github.com/kubernetes-sigs/controller-tools/releases/download/envtest-v1.35.0/envtest-v1.35.0-darwin-arm64.tar.gz \
+		envtest.tar.gz "$envtest_sha"
+	tar -xzf "$dir/envtest.tar.gz" -C "$dir" --strip-components=2 \
+		controller-tools/envtest/kube-apiserver controller-tools/envtest/kubectl controller-tools/envtest/etcd
+else
+	kubernetes=https://dl.k8s.io/release/v1.35.0/bin/$platform
+	download "$kubernetes/kube-apiserver" kube-apiserver "$server_sha"
+	download "$kubernetes/kubectl" kubectl "$client_sha"
+	archive=etcd-v3.6.6-linux-${platform#linux/}
+	download "https://storage.googleapis.com/etcd/v3.6.6/$archive.tar.gz" etcd.tar.gz "$etcd_sha"
+	tar -xzf "$dir/etcd.tar.gz" -C "$dir" --strip-components=1 "$archive/etcd"
+fi
+chmod +x "$dir/kube-apiserver" "$dir/kubectl" "$dir/etcd"
 
 if [[ $prebuilt == false ]]; then
 	echo 'Building the controller, demo and consumer…'
 	go build -o "$dir/" . ./examples/quickstart ./examples/api-consumer ./cmd/product-check
 fi
-(cd "$dir" && exec ./quickstart) &
+(
+	cd "$dir"
+	export KUBEBUILDER_ATTACH_CONTROL_PLANE_OUTPUT="${KUBEBUILDER_ATTACH_CONTROL_PLANE_OUTPUT:-true}"
+	exec ./quickstart
+) >"$dir/control-plane.log" 2>&1 &
 helper=$!
 for ((i = 0; i < 180; i++)); do
 	[[ -s $dir/state/url ]] && break
