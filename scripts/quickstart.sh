@@ -109,7 +109,10 @@ cleanup() {
 	fi
 	if [[ -n ${helper:-} ]]; then
 		kill "$helper" 2>/dev/null || true
-		wait "$helper" || status=1
+		if ! wait "$helper"; then
+			tail -n 100 "$dir/control-plane.log" >&2
+			status=1
+		fi
 	fi
 	rm -rf -- "$dir"
 	exit "$status"
@@ -153,8 +156,12 @@ if [[ $prebuilt == false ]]; then
 	echo 'Building the controller, demo and consumer…'
 	go build -o "$dir/" . ./examples/quickstart ./examples/api-consumer ./cmd/product-check
 fi
-# Give the API server its one-minute request drain before envtest sends SIGKILL.
-(cd "$dir" && KUBEBUILDER_CONTROLPLANE_STOP_TIMEOUT="${KUBEBUILDER_CONTROLPLANE_STOP_TIMEOUT:-75s}" exec ./quickstart) &
+(
+	cd "$dir"
+	export KUBEBUILDER_CONTROLPLANE_STOP_TIMEOUT="${KUBEBUILDER_CONTROLPLANE_STOP_TIMEOUT:-75s}"
+	export KUBEBUILDER_ATTACH_CONTROL_PLANE_OUTPUT="${KUBEBUILDER_ATTACH_CONTROL_PLANE_OUTPUT:-true}"
+	exec ./quickstart
+) >"$dir/control-plane.log" 2>&1 &
 helper=$!
 for ((i = 0; i < 180; i++)); do
 	[[ -s $dir/state/url ]] && break

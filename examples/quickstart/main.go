@@ -22,10 +22,16 @@ import (
 )
 
 func controlPlane(dir string) *envtest.Environment {
+	apiServer := &envtest.APIServer{Path: filepath.Join(dir, "kube-apiserver")}
+	// This local API serves a small example. Bound request draining on exit,
+	// and keep graceful-shutdown messages available in the launcher log.
+	apiServer.Configure().Set("request-timeout", "15s")
+	apiServer.Configure().Set("v", "1")
+
 	return &envtest.Environment{
 		UseExistingCluster: new(bool),
 		ControlPlane: envtest.ControlPlane{
-			APIServer:   &envtest.APIServer{Path: filepath.Join(dir, "kube-apiserver")},
+			APIServer:   apiServer,
 			Etcd:        &envtest.Etcd{Path: filepath.Join(dir, "etcd")},
 			KubectlPath: filepath.Join(dir, "kubectl"),
 		},
