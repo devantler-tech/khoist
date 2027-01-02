@@ -8,10 +8,19 @@ if [[ $# != 2 || ! -d $1 || ! $2 =~ ^(amd64|arm64)$ ]]; then
 fi
 
 arch=$2
-guide=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/website/src/content/docs/start/quickstart.md
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+guide=$root/website/src/content/docs/start/quickstart.md
 QUICKSTART_ARTIFACTS=$(cd -- "$1" && pwd)
 QUICKSTART_CURL=$(command -v curl)
 QUICKSTART_ARCHIVE=khoist-quickstart-linux-$arch.tar.gz
+
+archive=$QUICKSTART_ARTIFACTS/$QUICKSTART_ARCHIVE
+if ! license_entry=$(tar --list --verbose --gzip --file "$archive" --no-recursion -- LICENSE) ||
+	[[ $license_entry != -*' LICENSE' || $license_entry == *$'\n'* ]] ||
+	! tar -xOzf "$archive" -- LICENSE | cmp -s -- "$root/LICENSE" -; then
+	echo 'The quickstart archive must contain the repository LICENSE as a regular file at its root.' >&2
+	exit 1
+fi
 
 work=$(mktemp -d)
 trap 'rm -r -- "$work"' EXIT
