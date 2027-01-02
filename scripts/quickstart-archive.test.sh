@@ -58,9 +58,10 @@ fi
 
 cd "$work/reader"
 printf '%s\nrefshaleoen\n\n' "$QUICKSTART_RELEASE_TAG" | bash -eu "$work/steps" | tee output
-grep -F "Published products/harbour-observations. Open http://127.0.0.1:$registry_port while this runs." output
+grep -F 'Published products/harbour-observations' output
 # The consumer prints one JSON envelope for each query.
 grep '^{' output | jq -es 'length == 2 and
 	(.[0].items | length == 1 and .[0].station == "nordhavn" and
 		.[0].temperatureCelsius == 16.8 and .[0].salinityPsu == 14.2) and
 	(.[1].items | map(.station) == ["refshaleoen"])'
+grep -Fq "Open http://127.0.0.1:$registry_port while this runs." output
