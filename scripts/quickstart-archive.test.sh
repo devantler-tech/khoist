@@ -48,9 +48,17 @@ SH
 chmod +x "$work/stubs/go" "$work/stubs/curl"
 export PATH="$work/stubs:$PATH"
 
+# Exercise both port choices without running the cluster twice on either runner.
+registry_port=18982
+unset KHOIST_QUICKSTART_REGISTRY_PORT
+if [[ $arch == arm64 ]]; then
+	registry_port=18983
+	export KHOIST_QUICKSTART_REGISTRY_PORT=$registry_port
+fi
+
 cd "$work/reader"
 printf '%s\nrefshaleoen\n\n' "$QUICKSTART_RELEASE_TAG" | bash -eu "$work/steps" | tee output
-grep -F 'Published products/harbour-observations' output
+grep -F "Published products/harbour-observations. Open http://127.0.0.1:$registry_port while this runs." output
 # The consumer prints one JSON envelope for each query.
 grep '^{' output | jq -es 'length == 2 and
 	(.[0].items | length == 1 and .[0].station == "nordhavn" and

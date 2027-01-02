@@ -60,8 +60,9 @@ stop_demo
 trap 'rm -rf -- "$work"' EXIT
 
 run_step 6 | grep -F 'Validated 1 product(s)'
-output=$(printf 'refshaleoen\n\n' | run_step 7)
+output=$(printf 'refshaleoen\n\n' | KHOIST_QUICKSTART_REGISTRY_PORT=18983 run_step 7)
 printf '%s\n' "$output"
+grep -F 'Published products/harbour-observations. Open http://127.0.0.1:18983 while this runs.' <<<"$output"
 # The consumer emits one JSON envelope for each query.
 grep '^{' <<<"$output" | jq -es "length == 2 and (.[0] | $north) and
 	(.[1].items | map(.station) == [\"refshaleoen\"])"
